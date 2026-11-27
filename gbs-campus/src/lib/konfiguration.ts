@@ -58,7 +58,8 @@ const PFLICHT: Pflichtpruefung[] = [
  *  - Eine Adresse ohne Host wie „https://" besteht den Schema-Test, ergibt aber
  *    keine Herkunft — die Middleware wies dann jede Änderung als
  *    `app-url-ungueltig` ab, obwohl der Start „vollständig" meldete.
- *  - APP_DOMAIN (Traefik-Regel `Host(...)` in docker-compose.yml) und APP_URL
+ *  - APP_DOMAIN (Traefik-Regel `Host(...)` in docker-compose.traefik.yml; hinter
+ *    Caddy die Site-Adresse in Caddyfile.gbs-campus) und APP_URL
  *    sind getrennte Variablen. Laufen sie auseinander, liefert Traefik das
  *    Portal unter APP_DOMAIN aus, die Herkunftsprüfung erwartet aber APP_URL.
  *    Verglichen wird nur in Produktion und nur, wenn APP_DOMAIN gesetzt ist:
@@ -69,7 +70,7 @@ const PFLICHT: Pflichtpruefung[] = [
  *    https um. Browser schicken deshalb immer `https://APP_DOMAIN` als Herkunft
  *    — mit APP_URL=http://… wiese die Middleware jede Änderung ab, auch die
  *    Anmeldung selbst. Den Port prüft der Start nicht (hängt an der
- *    Port-Zuordnung in docker-compose.yml).
+ *    Port-Zuordnung in docker-compose.traefik.yml bzw. am Caddy).
  */
 export function pruefeAppUrl(
   wert: string | undefined,

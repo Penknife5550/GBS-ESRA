@@ -259,8 +259,8 @@ Ordnernamen; `--providers.docker.network` und Label `traefik.docker.network` an 
 Sicherheits-Header kommen aus dem Datei-Provider: **`docker/traefik-dynamisch.yml` gehört auf den Server
 neben `docker-compose.traefik.yml`** (Middleware `gbs-sicherheit@file`). Der traefik-Container hat keine Labels mehr,
 es entsteht kein Default-Router mehr. Beim ersten Deploy nach dieser Änderung legt Compose `gbs_edge` neu an,
-das alte Netz (`gbs-campus_edge`) bleibt verwaist: `docker compose up -d --force-recreate`, danach
-`docker network rm gbs-campus_edge`. **Vor dem Livegang auf Staging:** `docker compose config` ohne Fehler,
+das alte Netz (`gbs-campus_edge`) bleibt verwaist: `docker compose -f docker-compose.traefik.yml up -d --force-recreate`, danach
+`docker network rm gbs-campus_edge`. **Vor dem Livegang auf Staging:** `docker compose -f docker-compose.traefik.yml config` ohne Fehler,
 den Stack fünfmal neu starten, `/api/health` über Traefik darf dabei nie 502/504 liefern, und das Traefik-Log
 muss sauber sein.
 
@@ -610,9 +610,13 @@ in einer **Kopie außerhalb des synchronisierten Ordners**; das Repo wird nur ge
 ```bash
 SBR="$HOME/gbs-sandbox"; REPO="<Repo-Wurzel>"
 mkdir -p "$SBR/gbs-campus" && rsync -a --delete --exclude node_modules --exclude .next --exclude prisma/compiled --include .env.example --exclude '.env' --exclude '.env.*' --exclude '*.tsbuildinfo' "$REPO/gbs-campus/" "$SBR/gbs-campus/"
+cp "$REPO/docker-compose.yml" "$REPO/Caddyfile.gbs-campus" "$SBR/"
 ```
 
-`.env.example` muss mit (`pruefe-betrieb.ts` liest es), jede echte `.env` bleibt draußen. Dann in
+`.env.example` muss mit (`pruefe-betrieb.ts` liest es), jede echte `.env` bleibt draußen. Die
+Standard-Compose-Datei und der Caddy-Block liegen im Hauptordner des Repos und gehören deshalb eine Ebene
+über die Kopie (`$SBR/`): `pruefe-betrieb.ts` liest sie als `../docker-compose.yml` und
+`../Caddyfile.gbs-campus`; ohne sie ist Abschnitt 3b rot. Dann in
 `$SBR/gbs-campus` — `npm ci` nur, wenn sich `package-lock.json` geändert hat:
 
 ```bash

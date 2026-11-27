@@ -147,7 +147,7 @@ const imImageBuild = process.env.GBS_IMAGE_BUILD === "1";
 // Anzahl der Prüfungen in 3b OHNE die Gegenprobe am Ende des Blocks. Wird im
 // Image-Build für die Soll-Anzahl unten gutgeschrieben; in jedem vollen Lauf
 // (CI, lokal) prüft die Gegenprobe, dass die Zahl stimmt.
-const PRUEFUNGEN_3B = 16;
+const PRUEFUNGEN_3B = 17;
 let uebersprungen = 0;
 const vor3b = geprueft;
 if (imImageBuild && composeCaddy.length === 0) {
@@ -164,22 +164,35 @@ if (imImageBuild && composeCaddy.length === 0) {
     /\n {4}build:\n(?:\s*#[^\n]*\n)*\s+context: \.\/gbs-campus\n\s+dockerfile: Dockerfile\n/.test(composeCaddy) &&
       lies("Dockerfile").length > 0,
   );
+  const diensteCaddy = dienstBloecke(composeCaddy);
   const eingehaengt = [...composeCaddy.matchAll(/\n\s+- \.\/([^:\s]+):\/[^\n]*/g)].map((m) => m[1]);
   const fehlendeQuellen = eingehaengt.filter((q) => q !== "backups" && lies(join(WURZEL, q)).length === 0);
   pruefe(
     "jede eingehängte Datei existiert relativ zum Hauptordner (z. B. ./gbs-campus/docker/backup.sh)",
-    eingehaengt.includes("gbs-campus/docker/backup.sh") && fehlendeQuellen.length === 0,
+    eingehaengt.length > 0 && fehlendeQuellen.length === 0,
     { eingehaengt, fehlendeQuellen },
   );
+  // Je Dienst, nicht dateiweit: Ein Einhängen, das in einen anderen Dienst
+  // rutscht, bliebe sonst grün — und der Backup-Container liefe ohne Skript
+  // in eine Neustartschleife, ohne je einen Dump zu schreiben.
+  const backupDienst = (diensteCaddy.get("backup") ?? "") + "\n";
   pruefe(
-    "Backups landen in ./backups neben der Compose-Datei",
-    /\n\s+- \.\/backups:\/backups\n/.test(composeCaddy),
+    "der Dienst backup hängt ./gbs-campus/docker/backup.sh als /backup.sh ein und startet genau dieses Skript",
+    /\n\s+- \.\/gbs-campus\/docker\/backup\.sh:\/backup\.sh:ro\n/.test(backupDienst) &&
+      backupDienst.includes('entrypoint: ["/bin/sh", "/backup.sh"]'),
   );
   pruefe(
-    "app und worker lesen die .env neben der Compose-Datei",
-    (composeCaddy.match(/\n {4}env_file:\n {6}- \.env\n/g) ?? []).length === 2,
+    "der Dienst backup schreibt nach ./backups neben der Compose-Datei",
+    /\n\s+- \.\/backups:\/backups\n/.test(backupDienst),
   );
-  const diensteCaddy = dienstBloecke(composeCaddy);
+  // Genau app und worker: Ohne env_file fehlten dem Worker SMTP-Zugang und
+  // Absender (Erinnerungen gingen still nicht raus), und jeder andere Dienst mit
+  // env_file bekäme alle Geheimnisse der .env ohne Not.
+  const mitEnvFile = [...diensteCaddy]
+    .filter(([, b]) => /\n {4}env_file:\n {6}- \.env\n/.test(b + "\n"))
+    .map(([n]) => n)
+    .sort();
+  pruefe("genau app und worker lesen die .env neben der Compose-Datei", mitEnvFile.join() === "app,worker", mitEnvFile);
   pruefe(
     "die Dienste app, worker, db und backup werden gefunden, kein eigener traefik",
     ["app", "worker", "db", "backup"].every((d) => diensteCaddy.has(d)) && !diensteCaddy.has("traefik"),
@@ -1016,7 +1029,7 @@ console.log("\n19. Oberfläche: gemeinsame Bausteine statt Kopien (Code-Review 4
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
 // Im Image-Build zählen die übersprungenen Prüfungen aus 3b mit (siehe dort).
-const ERWARTET = 135;
+const ERWARTET = 136;
 const gelaufen = geprueft + 1 + uebersprungen;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

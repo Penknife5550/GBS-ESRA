@@ -8,7 +8,7 @@
 # unabhaengig von jedem Container: Sie bleiben auch definiert, waehrend die App
 # neu startet, und der traefik-Container bleibt ohne Router.
 #
-# Eingebunden in docker-compose.yml (--providers.file.filename) und fuer den
+# Eingebunden in docker-compose.traefik.yml (--providers.file.filename) und fuer den
 # Entrypoint websecure als gbs-sicherheit@file gesetzt — so werden sie nicht pro
 # Route vergessen.
 # =============================================================================

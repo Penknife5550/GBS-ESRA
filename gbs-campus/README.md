@@ -190,7 +190,8 @@ Pflicht-Check für `main` einzutragen (Branch-Schutz).
 > diesem Ordner); gestartet wird dort. Die Schritt-für-Schritt-Anleitung steht in
 > [`../DEPLOY.md`](../DEPLOY.md). Der folgende Abschnitt beschreibt die Variante mit eigenem Traefik. Sie
 > liegt weiter hier in `gbs-campus/docker-compose.traefik.yml` (mit eigener `gbs-campus/.env`) und wird in
-> diesem Ordner mit `docker compose -f docker-compose.traefik.yml up -d --build` gestartet.
+> diesem Ordner mit `docker compose -f docker-compose.traefik.yml up -d --build` gestartet. **Immer mit
+> `-f`:** Ohne findet Compose hier keine Datei, sucht im Hauptordner weiter und nimmt den Caddy-Stack.
 
 ```bash
 # Caddy-Variante, im Hauptordner des Repos (siehe ../DEPLOY.md):
@@ -210,9 +211,9 @@ kommen aus dem Traefik-Datei-Provider: **`docker/traefik-dynamisch.yml` gehört 
 entsteht kein Default-Router. Die Referrer-Policy darf nie `no-referrer` lauten, sonst scheitert die
 Herkunftsprüfung.
 
-**Erster Deploy nach Code-Review 4:** `docker compose up -d --force-recreate` (Compose legt `gbs_edge` neu an),
+**Erster Deploy nach Code-Review 4:** `docker compose -f docker-compose.traefik.yml up -d --force-recreate` (Compose legt `gbs_edge` neu an),
 danach das verwaiste alte Netz entfernen (`docker network rm gbs-campus_edge`). Vor dem Livegang auf Staging:
-`docker compose config` ohne Fehler, den Stack fünfmal neu starten, `/api/health` über Traefik darf nie
+`docker compose -f docker-compose.traefik.yml config` ohne Fehler, den Stack fünfmal neu starten, `/api/health` über Traefik darf nie
 502/504 liefern, das Traefik-Log muss sauber sein.
 
 Die Anwendung läuft unter **`gbs.fes-credo.de`** (in `.env.example` eingetragen).

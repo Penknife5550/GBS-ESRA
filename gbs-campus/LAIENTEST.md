@@ -331,8 +331,8 @@ Zusammengetragen aus [`UEBERGABE.md`](UEBERGABE.md). Der Laientest ist nur der e
   wie `APP_DOMAIN`) — sonst startet der Container nicht bzw. jede Änderung scheitert mit 403
 - [ ] `DMS_EMAIL` gesetzt (sonst bleiben Honorar-Belege und Zeugnis-Archivkopien als „noch nicht im DMS“ stehen)
 - [ ] (nur Traefik-Variante) `docker/traefik-dynamisch.yml` liegt auf dem Server neben `docker-compose.traefik.yml`; erster Deploy mit
-  `docker compose up -d --force-recreate`, danach das alte Netz entfernen (`docker network rm gbs-campus_edge`)
-- [ ] **Staging-Probe des ganzen Stacks mit TLS:** `docker compose config` ohne Fehler, Stack fünfmal neu
+  `docker compose -f docker-compose.traefik.yml up -d --force-recreate`, danach das alte Netz entfernen (`docker network rm gbs-campus_edge`)
+- [ ] **Staging-Probe des ganzen Stacks mit TLS:** `docker compose -f docker-compose.traefik.yml config` ohne Fehler (Traefik-Variante; hinter Caddy im Hauptordner `docker compose config`), Stack fünfmal neu
   starten, `/api/health` über Traefik liefert dabei nie 502/504, Traefik-Log sauber
 - [ ] Worker-Healthcheck grün, Betriebsansicht zeigt „Worker zuletzt gelaufen“ ohne Warnung
 - [ ] In GitHub unter Branch-Schutz den Job „Typpruefung und Pruefskripte“ als Pflicht-Check für `main`

@@ -75,7 +75,7 @@ Den Inhalt von `Caddyfile.gbs-campus` in das Caddyfile des Servers übernehmen (
 `hr.fes-credo.de`). Danach Caddy neu laden:
 
 ```bash
-docker exec <caddy-container> caddy reload --config /etc/caddy/Caddyfile
+sudo docker exec <caddy-container> caddy reload --config /etc/caddy/Caddyfile
 ```
 
 **Die Zeile `header_up X-Real-IP {remote_host}` darf nicht fehlen.** Die App liest die IP des
@@ -95,7 +95,7 @@ Erwartet: `{"data":{"status":"ok","datenbank":"erreichbar","smtp":"konfiguriert"
 Auf einem frischen Server gibt es noch niemanden, der sich anmelden kann. E-Mail und Namen anpassen:
 
 ```bash
-docker exec -i gbs-db psql -U gbs -d gbs_campus -v ON_ERROR_STOP=1 \
+sudo docker exec -i gbs-db psql -U gbs -d gbs_campus -v ON_ERROR_STOP=1 \
   -v email="vorname.nachname@example.de" -v vorname="Vorname" -v nachname="Nachname" <<'EOF'
 INSERT INTO personen (id, vorname, nachname, email, "statusCode", "erstelltAm", "aktualisiertAm")
 VALUES (gen_random_uuid(), :'vorname', :'nachname', lower(:'email'), 'AKTIV', now(), now())
@@ -135,10 +135,15 @@ Bis zum 27.11.2026 lag die Compose-Datei in `gbs-campus/`. Wer den Stack dort sc
 cd GBS-ESRA/gbs-campus && sudo docker compose down     # OHNE -v, die Daten bleiben im Volume
 cd .. && git pull
 mv gbs-campus/.env .env                                 # .env in den Hauptordner
-[ -d gbs-campus/backups ] && mv gbs-campus/backups backups
+[ -d gbs-campus/backups ] && sudo mv gbs-campus/backups backups   # gehoert root (Docker)
 sudo docker compose up -d --build
 ```
 
 Die Datenbank bleibt erhalten: Der Projektname ist fest `gbs-campus`, das Volume heißt weiter
 `gbs-campus_pgdata`.
+
+> **Achtung, Traefik-Variante:** In `gbs-campus/` gibt es keine `docker-compose.yml` mehr. Ein
+> `docker compose …` **ohne** `-f` sucht dann im übergeordneten Ordner weiter und erwischt den
+> Caddy-Stack im Hauptordner. Befehle für die Traefik-Variante deshalb immer mit
+> `-f docker-compose.traefik.yml`.
 

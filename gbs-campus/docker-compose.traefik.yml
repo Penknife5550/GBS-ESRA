@@ -1,7 +1,13 @@
 # =============================================================================
-# GBS Campus — Docker Compose (Produktion)
+# GBS Campus — Docker Compose (Produktion, Variante MIT eigenem Traefik)
 #
-# Start:  docker compose up -d --build
+# Nur fuer einen Server OHNE Caddy. Standard ist die docker-compose.yml im
+# Hauptordner des Repos (hinter dem gemeinsamen Caddy, siehe ../DEPLOY.md).
+#
+# Start (im Ordner gbs-campus, mit eigener gbs-campus/.env):
+#   docker compose -f docker-compose.traefik.yml up -d --build
+# IMMER mit -f: Ohne findet Compose hier keine docker-compose.yml, sucht im
+# uebergeordneten Ordner weiter und nimmt den Caddy-Stack aus dem Hauptordner.
 # Stack:  traefik (TLS) · app (Next.js) · db (PostgreSQL 16) · backup (restic)
 #
 # Netze (1_Bauplan.html Kap. 08):
