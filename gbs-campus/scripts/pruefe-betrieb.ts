@@ -1,6 +1,7 @@
 /**
  * Gegenprobe für den Betrieb (DB-frei): Passwort des Anwendungsnutzers, der
- * Umschalter auf gbs_app im Entrypoint, das Traefik-Netz in docker-compose.yml,
+ * Umschalter auf gbs_app im Entrypoint, das Traefik-Netz in docker-compose.traefik.yml,
+ * die Standard-Compose-Datei im Hauptordner (hinter Caddy),
  * der Seed (Einwilligungstexte und Semester nur anlegen, Mail-Betreffs ohne
  * Personendaten), die Trigger, die Einwilligungstexte einfrieren, und die
  * Bereinigung alter Betreffs im Versandprotokoll (Code-Review 4, M1, M2, M3,
@@ -132,61 +133,117 @@ pruefe(
   worker.includes("DATABASE_URL=postgresql://gbs:${DB_PASSWORD}@db") && !worker.includes("APP_DATABASE_URL"),
 );
 
-console.log("\n3b. docker-compose.yml: Standard hinter dem gemeinsamen Caddy");
-const composeCaddy = lies("docker-compose.yml");
-pruefe("docker-compose.yml ist lesbar", composeCaddy.length > 0);
-const diensteCaddy = dienstBloecke(composeCaddy);
+// Standard-Compose und Caddy-Block liegen wie beim HR-Portal im HAUPTORDNER des
+// Repos (eine Ebene über dem Anwendungsordner); Aufruf dieses Skripts weiter aus
+// gbs-campus/. Im Image-Build ist der Build-Kontext gbs-campus/ — die beiden
+// Dateien sind dort nicht vorhanden. Nur dann (das Dockerfile setzt in der
+// Builder-Stufe GBS_IMAGE_BUILD=1, UND die Datei fehlt) wird 3b sichtbar
+// übersprungen; geprüft wird es in der CI und bei jedem lokalen Lauf. Überall
+// sonst ist eine fehlende Datei rot.
+const WURZEL = "..";
+console.log("\n3b. docker-compose.yml (Hauptordner): Standard hinter dem gemeinsamen Caddy");
+const composeCaddy = lies(join(WURZEL, "docker-compose.yml"));
+const imImageBuild = process.env.GBS_IMAGE_BUILD === "1";
+// Anzahl der Prüfungen in 3b OHNE die Gegenprobe am Ende des Blocks. Wird im
+// Image-Build für die Soll-Anzahl unten gutgeschrieben; in jedem vollen Lauf
+// (CI, lokal) prüft die Gegenprobe, dass die Zahl stimmt.
+const PRUEFUNGEN_3B = 16;
+let uebersprungen = 0;
+const vor3b = geprueft;
+if (imImageBuild && composeCaddy.length === 0) {
+  console.log("  --    übersprungen: Image-Build (Build-Kontext gbs-campus/), die Compose-Datei liegt im Hauptordner");
+  uebersprungen = PRUEFUNGEN_3B + 1;
+} else {
+  pruefe("docker-compose.yml im Hauptordner ist lesbar", composeCaddy.length > 0);
+  pruefe(
+    "im Anwendungsordner liegt keine zweite Standard-Compose-Datei (nur die Traefik-Variante)",
+    lies("docker-compose.yml").length === 0 && lies("Caddyfile.gbs-campus").length === 0,
+  );
+  pruefe(
+    "Build-Kontext ist ./gbs-campus und dort liegt das Dockerfile",
+    /\n {4}build:\n(?:\s*#[^\n]*\n)*\s+context: \.\/gbs-campus\n\s+dockerfile: Dockerfile\n/.test(composeCaddy) &&
+      lies("Dockerfile").length > 0,
+  );
+  const eingehaengt = [...composeCaddy.matchAll(/\n\s+- \.\/([^:\s]+):\/[^\n]*/g)].map((m) => m[1]);
+  const fehlendeQuellen = eingehaengt.filter((q) => q !== "backups" && lies(join(WURZEL, q)).length === 0);
+  pruefe(
+    "jede eingehängte Datei existiert relativ zum Hauptordner (z. B. ./gbs-campus/docker/backup.sh)",
+    eingehaengt.includes("gbs-campus/docker/backup.sh") && fehlendeQuellen.length === 0,
+    { eingehaengt, fehlendeQuellen },
+  );
+  pruefe(
+    "Backups landen in ./backups neben der Compose-Datei",
+    /\n\s+- \.\/backups:\/backups\n/.test(composeCaddy),
+  );
+  pruefe(
+    "app und worker lesen die .env neben der Compose-Datei",
+    (composeCaddy.match(/\n {4}env_file:\n {6}- \.env\n/g) ?? []).length === 2,
+  );
+  const diensteCaddy = dienstBloecke(composeCaddy);
+  pruefe(
+    "die Dienste app, worker, db und backup werden gefunden, kein eigener traefik",
+    ["app", "worker", "db", "backup"].every((d) => diensteCaddy.has(d)) && !diensteCaddy.has("traefik"),
+    [...diensteCaddy.keys()],
+  );
+  pruefe(
+    "fester Projektname gbs-campus (Volumes hängen nicht am Ordnernamen)",
+    /^name: gbs-campus$/m.test(composeCaddy),
+  );
+  pruefe(
+    "das Netz reverse_proxy ist extern, data ist internal",
+    /\nnetworks:\n {2}reverse_proxy:\n\s+external: true\n/.test(composeCaddy) &&
+      /\n {2}data:\n\s+internal: true\n/.test(composeCaddy),
+  );
+  const appCaddy = diensteCaddy.get("app") ?? "";
+  pruefe(
+    "die App hängt an reverse_proxy und data, ohne Port nach außen",
+    /\n\s+- reverse_proxy\n/.test(appCaddy + "\n") && /\n\s+- data\n/.test(appCaddy + "\n") && !/\n\s+ports:/.test(appCaddy),
+  );
+  pruefe(
+    "die Datenbank hängt nur im data-Netz und hat keinen Port",
+    /networks:\n\s+- data\n?(\s*#[^\n]*\n?)*\s*$/.test((diensteCaddy.get("db") ?? "").trimEnd() + "\n") &&
+      !/\n\s+ports:/.test(diensteCaddy.get("db") ?? ""),
+  );
+  pruefe(
+    "nur die App hängt am Caddy-Netz",
+    [...diensteCaddy].filter(([, b]) => /\n\s+- reverse_proxy\n/.test(b + "\n")).map(([n]) => n).join() === "app",
+  );
+  const workerCaddy = diensteCaddy.get("worker") ?? "";
+  pruefe(
+    "der Worker verbindet sich als Eigentümer, nie über APP_DATABASE_URL",
+    workerCaddy.includes("DATABASE_URL=postgresql://gbs:${DB_PASSWORD}@db") && !workerCaddy.includes("APP_DATABASE_URL"),
+  );
+  const caddyfile = lies(join(WURZEL, "Caddyfile.gbs-campus"));
+  const caddyZiel = appCaddy.match(/container_name: (\S+)/)?.[1] ?? "";
+  pruefe(
+    "Caddyfile.gbs-campus leitet auf den Containernamen der App (Port 3000)",
+    caddyZiel.length > 0 && caddyfile.includes(`reverse_proxy ${caddyZiel}:3000`),
+    caddyZiel,
+  );
+  pruefe(
+    "Caddy setzt X-Real-IP selbst (die App vertraut dem Header, sonst wäre die IP fälschbar)",
+    /\n\s+header_up X-Real-IP \{remote_host\}\n/.test(caddyfile),
+  );
+  pruefe(
+    "Caddy setzt dieselben Sicherheits-Header wie Traefik, Referrer-Policy nie no-referrer",
+    caddyfile.includes('Strict-Transport-Security "max-age=31536000; includeSubDomains"') &&
+      caddyfile.includes('X-Frame-Options "DENY"') &&
+      caddyfile.includes('X-Content-Type-Options "nosniff"') &&
+      caddyfile.includes('Referrer-Policy "strict-origin-when-cross-origin"') &&
+      !/Referrer-Policy "no-referrer"/.test(caddyfile),
+  );
+  const in3b = geprueft - vor3b;
+  pruefe(`Abschnitt 3b umfasst genau PRUEFUNGEN_3B = ${PRUEFUNGEN_3B} Prüfungen (Gutschrift im Image-Build)`, in3b === PRUEFUNGEN_3B, in3b);
+}
 pruefe(
-  "die Dienste app, worker, db und backup werden gefunden, kein eigener traefik",
-  ["app", "worker", "db", "backup"].every((d) => diensteCaddy.has(d)) && !diensteCaddy.has("traefik"),
-  [...diensteCaddy.keys()],
-);
-pruefe(
-  "fester Projektname gbs-campus (Volumes hängen nicht am Ordnernamen)",
-  /^name: gbs-campus$/m.test(composeCaddy),
-);
-pruefe(
-  "das Netz reverse_proxy ist extern, data ist internal",
-  /\nnetworks:\n {2}reverse_proxy:\n\s+external: true\n/.test(composeCaddy) &&
-    /\n {2}data:\n\s+internal: true\n/.test(composeCaddy),
-);
-const appCaddy = diensteCaddy.get("app") ?? "";
-pruefe(
-  "die App hängt an reverse_proxy und data, ohne Port nach außen",
-  /\n\s+- reverse_proxy\n/.test(appCaddy + "\n") && /\n\s+- data\n/.test(appCaddy + "\n") && !/\n\s+ports:/.test(appCaddy),
-);
-pruefe(
-  "die Datenbank hängt nur im data-Netz und hat keinen Port",
-  /networks:\n\s+- data\n?(\s*#[^\n]*\n?)*\s*$/.test((diensteCaddy.get("db") ?? "").trimEnd() + "\n") &&
-    !/\n\s+ports:/.test(diensteCaddy.get("db") ?? ""),
-);
-pruefe(
-  "nur die App hängt am Caddy-Netz",
-  [...diensteCaddy].filter(([, b]) => /\n\s+- reverse_proxy\n/.test(b + "\n")).map(([n]) => n).join() === "app",
-);
-const workerCaddy = diensteCaddy.get("worker") ?? "";
-pruefe(
-  "der Worker verbindet sich als Eigentümer, nie über APP_DATABASE_URL",
-  workerCaddy.includes("DATABASE_URL=postgresql://gbs:${DB_PASSWORD}@db") && !workerCaddy.includes("APP_DATABASE_URL"),
-);
-const caddyfile = lies("Caddyfile.gbs-campus");
-const caddyZiel = appCaddy.match(/container_name: (\S+)/)?.[1] ?? "";
-pruefe(
-  "Caddyfile.gbs-campus leitet auf den Containernamen der App (Port 3000)",
-  caddyZiel.length > 0 && caddyfile.includes(`reverse_proxy ${caddyZiel}:3000`),
-  caddyZiel,
-);
-pruefe(
-  "Caddy setzt X-Real-IP selbst (die App vertraut dem Header, sonst wäre die IP fälschbar)",
-  /\n\s+header_up X-Real-IP \{remote_host\}\n/.test(caddyfile),
-);
-pruefe(
-  "Caddy setzt dieselben Sicherheits-Header wie Traefik, Referrer-Policy nie no-referrer",
-  caddyfile.includes('Strict-Transport-Security "max-age=31536000; includeSubDomains"') &&
-    caddyfile.includes('X-Frame-Options "DENY"') &&
-    caddyfile.includes('X-Content-Type-Options "nosniff"') &&
-    caddyfile.includes('Referrer-Policy "strict-origin-when-cross-origin"') &&
-    !/Referrer-Policy "no-referrer"/.test(caddyfile),
+  "das Dockerfile setzt GBS_IMAGE_BUILD=1 nur in der Builder-Stufe, vor npm run pruefen",
+  (() => {
+    const df = lies("Dockerfile");
+    const builderTeil = df.slice(df.indexOf("AS builder"), df.indexOf("AS runner"));
+    const runnerTeil = df.slice(df.indexOf("AS runner"));
+    const pos = builderTeil.indexOf("ENV GBS_IMAGE_BUILD=1");
+    return pos >= 0 && pos < builderTeil.indexOf("RUN npm run pruefen") && !runnerTeil.includes("GBS_IMAGE_BUILD");
+  })(),
 );
 
 console.log("\n4. Seed: Einwilligungstexte und Semester nur anlegen (M3, M8)");
@@ -958,8 +1015,9 @@ console.log("\n19. Oberfläche: gemeinsame Bausteine statt Kopien (Code-Review 4
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 128;
-const gelaufen = geprueft + 1;
+// Im Image-Build zählen die übersprungenen Prüfungen aus 3b mit (siehe dort).
+const ERWARTET = 135;
+const gelaufen = geprueft + 1 + uebersprungen;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 
 console.log(`\n${geprueft} Prüfungen, ${fehlgeschlagen} fehlgeschlagen.\n`);

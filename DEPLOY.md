@@ -1,14 +1,18 @@
 # GBS Campus — Deploy auf den CREDO-Server (hinter Caddy)
 
-Gleiches Muster wie das HR-Portal: Der Stack bringt **keinen eigenen Reverse Proxy** mit. TLS und
-Weiterleitung macht der bereits laufende Caddy; er erreicht die App über das externe Docker-Netz
-`reverse_proxy` unter dem Namen `gbs-app:3000`.
+Gleiches Muster wie das HR-Portal: `docker-compose.yml` und `.env` liegen im **Hauptordner** des Repos,
+gestartet wird dort mit `sudo docker compose up -d --build`. Der Stack bringt **keinen eigenen Reverse
+Proxy** mit. TLS und Weiterleitung macht der bereits laufende Caddy; er erreicht die App über das externe
+Docker-Netz `reverse_proxy` unter dem Namen `gbs-app:3000`.
 
-| Datei | Zweck |
+| Datei (relativ zum Hauptordner) | Zweck |
 |---|---|
 | `docker-compose.yml` | Standard: app · worker · db · backup, hinter Caddy |
+| `.env` | Geheimnisse und Einstellungen, **nur auf dem Server**, nie ins Repo |
 | `Caddyfile.gbs-campus` | Block für das Caddyfile des Servers |
-| `docker-compose.traefik.yml` | Nur für einen Server **ohne** Caddy (eigener Traefik auf 80/443) |
+| `gbs-campus/` | Anwendungscode; Build-Kontext des Images (Dockerfile, `.env.example`) |
+| `backups/` | nächtliche Datenbank-Dumps (legt der Stack selbst an) |
+| `gbs-campus/docker-compose.traefik.yml` | Nur für einen Server **ohne** Caddy (eigener Traefik auf 80/443), wird im Ordner `gbs-campus` gestartet |
 
 > Warum die alte Compose-Datei nicht lief: Sie startet einen eigenen Traefik auf Port 80/443, und
 > genau diese Ports belegt auf dem Server schon Caddy.
@@ -23,15 +27,17 @@ Weiterleitung macht der bereits laufende Caddy; er erreicht die App über das ex
 
 ```bash
 git clone https://github.com/Penknife5550/GBS-ESRA.git
-cd GBS-ESRA/gbs-campus
+cd GBS-ESRA
 ```
 
-Alle weiteren Befehle laufen im Ordner `gbs-campus`.
+Alle weiteren Befehle laufen im **Hauptordner** `GBS-ESRA` (dort, wo `docker-compose.yml` liegt).
 
 ## 3. `.env` anlegen
 
+Die Vorlage liegt beim Anwendungscode, die `.env` gehört in den Hauptordner neben `docker-compose.yml`:
+
 ```bash
-cp .env.example .env
+cp gbs-campus/.env.example .env
 ```
 
 Die Geheimnisse erzeugen und in die `.env` eintragen (Passwörter **nur** hex, keine Sonderzeichen):
@@ -53,9 +59,9 @@ sind schon richtig. `ACME_EMAIL` bleibt leer (Caddy holt die Zertifikate selbst)
 ## 4. Starten
 
 ```bash
-docker compose up -d --build
-docker compose ps
-docker compose logs -f app
+sudo docker compose up -d --build
+sudo docker compose ps
+sudo docker compose logs -f app
 ```
 
 Der Build führt zuerst alle Prüfungen aus (rund 1350). Ist eine davon rot, entsteht kein Image. Beim
@@ -107,7 +113,7 @@ Konten legt man in der Oberfläche an (Benutzerverwaltung).
 
 ```bash
 git pull
-docker compose up -d --build
+sudo docker compose up -d --build
 ```
 
 Die Daten liegen im Volume `gbs-campus_pgdata`. Der Projektname ist in der Compose-Datei fest auf
@@ -117,5 +123,22 @@ Die Daten liegen im Volume `gbs-campus_pgdata`. Der Projektname ist in der Compo
 ## Backups
 
 Der Dienst `backup` schreibt beim Start und jede Nacht um 02:30 Uhr einen Dump nach
-`gbs-campus/backups/` auf dem Host, so wie es das HR-Portal macht. Eine Kopie außer Haus fehlt
+`backups/` im Hauptordner auf dem Host, so wie es das HR-Portal macht. Der Dump direkt beim allerersten
+Start kann leer sein (er läuft, während die App noch migriert); ab dem nächtlichen Lauf enthält er die Daten. Eine Kopie außer Haus fehlt
 noch: Ein Backup auf demselben Server überlebt einen Ausfall des Servers nicht.
+
+## Umzug von der früheren Lage in `gbs-campus/`
+
+Bis zum 27.11.2026 lag die Compose-Datei in `gbs-campus/`. Wer den Stack dort schon einmal gestartet hat:
+
+```bash
+cd GBS-ESRA/gbs-campus && sudo docker compose down     # OHNE -v, die Daten bleiben im Volume
+cd .. && git pull
+mv gbs-campus/.env .env                                 # .env in den Hauptordner
+[ -d gbs-campus/backups ] && mv gbs-campus/backups backups
+sudo docker compose up -d --build
+```
+
+Die Datenbank bleibt erhalten: Der Projektname ist fest `gbs-campus`, das Volume heißt weiter
+`gbs-campus_pgdata`.
+

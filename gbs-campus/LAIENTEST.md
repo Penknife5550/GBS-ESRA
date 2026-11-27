@@ -330,7 +330,7 @@ Zusammengetragen aus [`UEBERGABE.md`](UEBERGABE.md). Der Laientest ist nur der e
 - [ ] `APP_URL` = genau die Adresse, unter der das Portal im Browser geöffnet wird (`https://`, derselbe Host
   wie `APP_DOMAIN`) — sonst startet der Container nicht bzw. jede Änderung scheitert mit 403
 - [ ] `DMS_EMAIL` gesetzt (sonst bleiben Honorar-Belege und Zeugnis-Archivkopien als „noch nicht im DMS“ stehen)
-- [ ] `docker/traefik-dynamisch.yml` liegt auf dem Server neben `docker-compose.yml`; erster Deploy mit
+- [ ] (nur Traefik-Variante) `docker/traefik-dynamisch.yml` liegt auf dem Server neben `docker-compose.traefik.yml`; erster Deploy mit
   `docker compose up -d --force-recreate`, danach das alte Netz entfernen (`docker network rm gbs-campus_edge`)
 - [ ] **Staging-Probe des ganzen Stacks mit TLS:** `docker compose config` ohne Fehler, Stack fünfmal neu
   starten, `/api/health` über Traefik liefert dabei nie 502/504, Traefik-Log sauber

@@ -257,7 +257,7 @@ Anfragerümpfe bis 10 MB — bei einem künftigen Datei-Upload unter `/api` bede
 **Traefik und Deploy.** Traefik ist auf das Netz **`gbs_edge`** festgelegt (fester Name, unabhängig vom
 Ordnernamen; `--providers.docker.network` und Label `traefik.docker.network` an `app`). Die
 Sicherheits-Header kommen aus dem Datei-Provider: **`docker/traefik-dynamisch.yml` gehört auf den Server
-neben `docker-compose.yml`** (Middleware `gbs-sicherheit@file`). Der traefik-Container hat keine Labels mehr,
+neben `docker-compose.traefik.yml`** (Middleware `gbs-sicherheit@file`). Der traefik-Container hat keine Labels mehr,
 es entsteht kein Default-Router mehr. Beim ersten Deploy nach dieser Änderung legt Compose `gbs_edge` neu an,
 das alte Netz (`gbs-campus_edge`) bleibt verwaist: `docker compose up -d --force-recreate`, danach
 `docker network rm gbs-campus_edge`. **Vor dem Livegang auf Staging:** `docker compose config` ohne Fehler,
@@ -1300,7 +1300,7 @@ Token-im-Log-Punkt ist am 29.07. erledigt):
 |---|---|
 | **Wer sieht die Betriebsansicht?** | Sie hängt an `SYSTEM_EINSTELLUNGEN` — nur der Administrator. Die neuen Warnungen (hängende Mails, Empfänger null, Aufräumlauf tot) sieht damit ein einziges Konto. Beim Protokoll ist die Schulleitung inzwischen dabei. |
 | **Token im Zugriffsprotokoll des Proxy** — ✅ erledigt (29.07., ergänzt 27.09.) | Anmelde-, Bestätigungs- und Auskunftslink tragen den Token jetzt im **Adressfragment** (`…#token=…`), das der Browser nicht an den Server schickt — Traefik protokolliert ihn damit nicht mehr. Die Bestätigungsseiten lesen ihn clientseitig aus `location.hash`. Seit Code-Review 4 gilt das auch für den E-Mail-Bestätigungslink (`/meine-daten/email#token=…`) und den Zwischenstand der Anmeldung (`/anmeldung#fortsetzen=…`); alte Links mit `?token=` bzw. `?fortsetzen=` werden noch gelesen und clientseitig ins Fragment verschoben. |
-| **Speichergrenze für den App-Container** — ✅ erledigt (29.07.) | `mem_limit: 768m` für die App und `256m` für den Worker sind im `docker-compose.yml` gesetzt — ohne sie holt sich der OOM-Killer im Zweifel die Datenbank statt der Anwendung. |
+| **Speichergrenze für den App-Container** — ✅ erledigt (29.07.) | `mem_limit: 768m` für die App und `256m` für den Worker sind in der `docker-compose.yml` (Hauptordner) und in `docker-compose.traefik.yml` gesetzt — ohne sie holt sich der OOM-Killer im Zweifel die Datenbank statt der Anwendung. |
 
 ---
 

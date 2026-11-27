@@ -17,6 +17,13 @@ WORKDIR /app
 # Abendtermine). In UTC blieben sie gruen, ohne etwas zu beweisen — deshalb
 # dieselbe Zeitzone wie die Laufzeit-Stufe und der Server.
 ENV TZ=Europe/Berlin
+# Kennzeichen fuer die Pruefskripte: Hier ist der Build-Kontext gbs-campus/, die
+# Standard-Compose-Datei und der Caddy-Block liegen aber im Hauptordner des Repos
+# (Muster HR-Portal) und sind im Image nicht vorhanden. Nur mit diesem
+# Kennzeichen UND fehlender Datei ueberspringt scripts/pruefe-betrieb.ts diese
+# Pruefungen; die CI prueft sie mit vollem Checkout. Gilt nur in dieser Stufe —
+# die Laufzeit-Stufe kennt die Variable nicht.
+ENV GBS_IMAGE_BUILD=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # Ohne gruene Pruefungen kein Image: die DB-freien Prueflaeufe (Sekunden) gaten

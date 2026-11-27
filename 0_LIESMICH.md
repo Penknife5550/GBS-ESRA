@@ -36,6 +36,7 @@ Aktualisierung einer bestehenden).
 | **Release 0.2** | gebaut — Stundenplan, Selbstbestätigung, Dozentenhonorar, Semesterüberleitung, Worker, Löschkonzept |
 | **Release 0.3** | im Code teilweise — Honorar-Abrechnung, Dozenten- und Schülerbereich; offen: Optigem, Beitragslauf |
 | **Release 0.4** | im Code — Noten, Zeugnisse, UI-Umbau |
+| **Deploy** | wie beim HR-Portal im Hauptordner: `docker-compose.yml`, `.env`, `Caddyfile.gbs-campus` — Anleitung in [`DEPLOY.md`](DEPLOY.md) |
 
 ---
 

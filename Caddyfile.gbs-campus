@@ -1,10 +1,11 @@
 # =============================================================================
 # GBS Campus — Block fuer den gemeinsamen Caddy (gleiches Muster wie
-# Caddyfile.hr-portal im HR-Portal). In das Caddyfile des Servers einfuegen
-# und Caddy neu laden:  docker exec <caddy-container> caddy reload --config /etc/caddy/Caddyfile
+# Caddyfile.hr-portal im HR-Portal; liegt wie dort im Hauptordner neben der
+# docker-compose.yml). In das Caddyfile des Servers einfuegen und Caddy neu
+# laden:  docker exec <caddy-container> caddy reload --config /etc/caddy/Caddyfile
 #
-# Der Domainname muss zu APP_DOMAIN / APP_URL in der .env passen, sonst weist
-# die Herkunftspruefung der App jede Aenderung ab.
+# Der Domainname muss zu APP_DOMAIN / APP_URL in der .env (Hauptordner) passen,
+# sonst weist die Herkunftspruefung der App jede Aenderung ab.
 # =============================================================================
 gbs.fes-credo.de {
     # Beleg-Fotos (Zugticket o. ae.); Next puffert intern bis 10 MB.
@@ -27,7 +28,7 @@ gbs.fes-credo.de {
 
     reverse_proxy gbs-app:3000 {
         # PFLICHT: Die App liest die Besucher-IP zuerst aus X-Real-IP
-        # (src/lib/request-kontext.ts). Traefik hat den Header immer selbst
+        # (gbs-campus/src/lib/request-kontext.ts). Traefik hat den Header immer selbst
         # gesetzt, Caddy tut das NICHT und reicht einen vom Besucher
         # mitgeschickten Wert sonst unveraendert durch. Ohne diese Zeile liesse
         # sich die IP faelschen: Rate-Limit gegen Massenanmeldungen umgangen,

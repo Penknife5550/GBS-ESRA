@@ -184,14 +184,17 @@ Pflicht-Check für `main` einzutragen (Branch-Schutz).
 
 ## Produktivbetrieb
 
-> **Stand 14.11.2026:** Standard ist jetzt der Betrieb hinter dem gemeinsamen **Caddy** des
-> CREDO-Servers (Muster HR-Portal), ohne eigenen Traefik. Die Schritt-für-Schritt-Anleitung steht in
-> [`DEPLOY.md`](DEPLOY.md). Der folgende Abschnitt beschreibt die Variante mit eigenem Traefik. Sie
-> liegt jetzt in `docker-compose.traefik.yml` und wird mit
-> `docker compose -f docker-compose.traefik.yml up -d --build` gestartet.
+> **Stand 27.11.2026:** Standard ist der Betrieb hinter dem gemeinsamen **Caddy** des
+> CREDO-Servers (Muster HR-Portal), ohne eigenen Traefik. Wie beim HR-Portal liegen
+> `docker-compose.yml`, `.env` und `Caddyfile.gbs-campus` im **Hauptordner des Repos** (eine Ebene über
+> diesem Ordner); gestartet wird dort. Die Schritt-für-Schritt-Anleitung steht in
+> [`../DEPLOY.md`](../DEPLOY.md). Der folgende Abschnitt beschreibt die Variante mit eigenem Traefik. Sie
+> liegt weiter hier in `gbs-campus/docker-compose.traefik.yml` (mit eigener `gbs-campus/.env`) und wird in
+> diesem Ordner mit `docker compose -f docker-compose.traefik.yml up -d --build` gestartet.
 
 ```bash
-cp .env.example .env && docker compose up -d --build   # Caddy-Variante, siehe DEPLOY.md
+# Caddy-Variante, im Hauptordner des Repos (siehe ../DEPLOY.md):
+cp gbs-campus/.env.example .env && sudo docker compose up -d --build
 ```
 
 Der Stack (Traefik-Variante) besteht aus **traefik** (TLS, Let's Encrypt), **app** (Next.js Standalone), **worker**
@@ -203,7 +206,7 @@ aus `data`, und alle Anfragen liefen in einen 504 (Code-Review 4, M1).
 
 **Die Sicherheits-Header** (HSTS, `frameDeny`, `nosniff`, Referrer-Policy `strict-origin-when-cross-origin`)
 kommen aus dem Traefik-Datei-Provider: **`docker/traefik-dynamisch.yml` gehört auf den Server neben
-`docker-compose.yml`** (Middleware `gbs-sicherheit@file`). Der traefik-Container hat keine Labels mehr, es
+`docker-compose.traefik.yml`** (Middleware `gbs-sicherheit@file`). Der traefik-Container hat keine Labels mehr, es
 entsteht kein Default-Router. Die Referrer-Policy darf nie `no-referrer` lauten, sonst scheitert die
 Herkunftsprüfung.
 

@@ -1,14 +1,21 @@
 # =============================================================================
 # GBS Campus — Docker Compose (Produktion, hinter dem gemeinsamen Caddy)
 #
-# Gleiches Muster wie das CREDO HR-Portal: KEIN eigener Reverse Proxy im Stack.
-# TLS und die Weiterleitung uebernimmt der bereits laufende Caddy auf dem
-# Server; er erreicht die App ueber das externe Docker-Netz `reverse_proxy`.
-# Den passenden Caddy-Block liefert Caddyfile.gbs-campus.
+# Gleiches Muster wie das CREDO HR-Portal: Diese Datei liegt im HAUPTORDNER des
+# Repos, daneben die .env. Kein eigener Reverse Proxy im Stack — TLS und die
+# Weiterleitung uebernimmt der bereits laufende Caddy auf dem Server; er
+# erreicht die App ueber das externe Docker-Netz `reverse_proxy`. Den passenden
+# Caddy-Block liefert Caddyfile.gbs-campus (ebenfalls im Hauptordner).
 #
-# Start:  docker compose up -d --build
+# Start (im Hauptordner):  sudo docker compose up -d --build
+# Anleitung:               DEPLOY.md
 # Stack:  app (Next.js) · worker (Erinnerungen/Aufraeumen) · db (PostgreSQL 16)
 #         · backup (naechtlicher pg_dump)
+#
+# Der Anwendungscode liegt in gbs-campus/ — das ist der Build-Kontext des
+# Images. Die .env gehoert dagegen HIER in den Hauptordner (neben diese Datei):
+# Compose liest sie fuer die ${...}-Platzhalter und als env_file. Vorlage:
+#   cp gbs-campus/.env.example .env
 #
 # Voraussetzung auf dem Server (einmalig, existiert schon fuer das HR-Portal):
 #   docker network create reverse_proxy
@@ -22,7 +29,9 @@
 #                   Caddy-Netz zu haengen.
 #
 # Fuer einen Server OHNE Caddy (eigener Traefik auf 80/443) gibt es weiterhin
-# docker-compose.traefik.yml:  docker compose -f docker-compose.traefik.yml up -d
+# gbs-campus/docker-compose.traefik.yml — die Variante ist eigenstaendig und
+# wird IM ORDNER gbs-campus gestartet (mit eigener gbs-campus/.env):
+#   cd gbs-campus && docker compose -f docker-compose.traefik.yml up -d --build
 # =============================================================================
 
 # Fester Projektname: Volumes heissen damit immer gbs-campus_pgdata usw. —
@@ -33,20 +42,21 @@ name: gbs-campus
 services:
   app:
     build:
-      context: .
+      # Anwendungscode samt Dockerfile und .dockerignore liegt in gbs-campus/.
+      context: ./gbs-campus
       dockerfile: Dockerfile
     image: gbs-campus:latest
     container_name: gbs-app
     restart: unless-stopped
     # Speichergrenze: Ohne sie holt sich der OOM-Killer im Zweifel die Datenbank
-    # statt der Anwendung (siehe UEBERGABE.md).
+    # statt der Anwendung (siehe gbs-campus/UEBERGABE.md).
     mem_limit: 768m
     environment:
       - TZ=Europe/Berlin
       - NODE_ENV=production
       # DATABASE_URL = Eigentuemer (Migration, Setup gbs_app, Seed im Entrypoint).
       # Mit gesetztem APP_DB_PASSWORD schaltet der Server danach auf gbs_app um
-      # (siehe docker/entrypoint.sh). Ueberschreibt eine DATABASE_URL aus der .env.
+      # (siehe gbs-campus/docker/entrypoint.sh). Ueberschreibt eine DATABASE_URL aus der .env.
       - DATABASE_URL=postgresql://gbs:${DB_PASSWORD}@db:5432/gbs_campus?schema=public
       - APP_DB_PASSWORD=${APP_DB_PASSWORD:-}
       - APP_DATABASE_URL=postgresql://gbs_app:${APP_DB_PASSWORD:-}@db:5432/gbs_campus?schema=public
@@ -126,9 +136,10 @@ services:
       BACKUP_AUFBEWAHRUNG_TAGE: ${BACKUP_AUFBEWAHRUNG_TAGE:-60}
       TZ: Europe/Berlin
     volumes:
-      - ./docker/backup.sh:/backup.sh:ro
-      # Wie beim HR-Portal als Ordner neben der docker-compose.yml — so liegen
-      # die Dumps sichtbar auf dem Host und lassen sich einfach wegkopieren.
+      - ./gbs-campus/docker/backup.sh:/backup.sh:ro
+      # Wie beim HR-Portal als Ordner neben der docker-compose.yml (Hauptordner,
+      # ./backups) — so liegen die Dumps sichtbar auf dem Host und lassen sich
+      # einfach wegkopieren.
       - ./backups:/backups
     entrypoint: ["/bin/sh", "/backup.sh"]
     depends_on:

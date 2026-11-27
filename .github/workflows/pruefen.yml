@@ -8,6 +8,7 @@
 #   2. Typpruefung (tsc --noEmit)
 #   3. DB-freie Pruefskripte (npm run pruefen) in Europe/Berlin — in UTC
 #      blieben die Datums- und Sommerzeitpruefungen gruen, ohne etwas zu beweisen.
+#   4. docker compose config fuer die Standard-Compose-Datei im Hauptordner
 #
 # Bewusst NICHT hier: `npm run pruefen:db` und scripts/durchstich.sh (brauchen
 # eine Datenbank bzw. Docker) — die laufen vor jedem Release von Hand.
@@ -58,3 +59,13 @@ jobs:
 
       - name: Pruefskripte (DB-frei, Europe/Berlin)
         run: npm run pruefen
+
+      # Die Standard-Compose-Datei liegt wie beim HR-Portal im Hauptordner. Pfade
+      # und Struktur prueft scripts/pruefe-betrieb.ts (Abschnitt 3b, im vollen
+      # Checkout hier immer aktiv); dieser Schritt prueft, dass Compose die Datei
+      # ueberhaupt annimmt. Die .env ist nur eine leere Vorlage fuer env_file.
+      - name: Compose-Datei im Hauptordner (docker compose config)
+        working-directory: .
+        run: |
+          cp gbs-campus/.env.example .env
+          docker compose config -q
