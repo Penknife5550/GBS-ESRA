@@ -54,6 +54,11 @@ Außerdem setzen: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_
 `MAIL_ANTWORT_AN`, `DMS_EMAIL`. `APP_DOMAIN=gbs.fes-credo.de` und `APP_URL=https://gbs.fes-credo.de`
 sind schon richtig. `ACME_EMAIL` bleibt leer (Caddy holt die Zertifikate selbst).
 
+**Ohne SMTP kommt niemand ins Portal.** Für ein neues Konto ist der Anmeldelink per Mail der einzige
+Weg hinein, ein Passwort lässt sich erst danach unter „Meine Daten“ setzen. Fehlt SMTP, bleibt
+`gbs-app` außerdem `unhealthy` (siehe Abschnitt „Störungen“ unten). `MAIL_ABSENDER_ADRESSE` ist
+vorbelegt (`no-reply@gbs-minden.de`); das SMTP-Konto muss mit dieser Adresse senden dürfen.
+
 **Der `ENCRYPTION_KEY` muss sofort in den Notfall-Tresor.** Ohne ihn ist jedes Backup wertlos.
 
 ## 4. Starten
@@ -67,7 +72,8 @@ sudo docker compose logs -f app
 Der Build führt zuerst alle Prüfungen aus (rund 1350). Ist eine davon rot, entsteht kein Image. Beim
 Start spielt die App die Migrationen ein, richtet den DB-Nutzer `gbs_app` ein und setzt die
 Grunddaten. Fertig ist der Start, wenn im Log `[START] Konfiguration vollständig.` steht und
-`gbs-app` den Zustand `healthy` hat.
+`gbs-app` den Zustand `healthy` hat. Die Log-Zeile prüft nur die Pflichtwerte: Steht darüber
+`[START] SMTP ist nicht konfiguriert …`, bleibt `gbs-app` trotzdem `unhealthy`.
 
 ## 5. Caddy einhängen
 
@@ -92,6 +98,19 @@ Erwartet: `{"data":{"status":"ok","datenbank":"erreichbar","smtp":"konfiguriert"
 
 ## 6. Erstes Admin-Konto anlegen
 
+Anmelden kann sich das Konto erst, wenn SMTP eingetragen ist und `gbs-app` auf `healthy` steht:
+Der erste Zugang läuft nur über den Anmeldelink per Mail.
+
+Erst nachsehen, ob schon ein Admin-Konto angelegt wurde:
+
+```bash
+sudo docker exec -i gbs-db psql -U gbs -d gbs_campus <<'EOF'
+SELECT p.email, p."statusCode"
+FROM personen p JOIN person_rolle r ON r."personId" = p.id
+WHERE r."rolleCode" = 'ADMIN';
+EOF
+```
+
 Auf einem frischen Server gibt es noch niemanden, der sich anmelden kann. E-Mail und Namen anpassen:
 
 ```bash
@@ -109,6 +128,9 @@ EOF
 Danach auf `https://gbs.fes-credo.de` mit dieser Adresse den Anmeldelink anfordern. Alle weiteren
 Konten legt man in der Oberfläche an (Benutzerverwaltung).
 
+`gbs-campus/scripts/testperson-anlegen.ts` taugt dafür nicht: Es ist ein Entwicklungsskript, liegt
+nicht im Image und trägt einen festen Testnamen ein.
+
 ## 7. Updates einspielen
 
 ```bash
@@ -119,6 +141,43 @@ sudo docker compose up -d --build
 Die Daten liegen im Volume `gbs-campus_pgdata`. Der Projektname ist in der Compose-Datei fest auf
 `gbs-campus` gesetzt, deshalb bleibt der Volume-Name gleich, auch wenn der Ordner anders heißt.
 **Nie `docker compose down -v` ausführen**, das löscht die Datenbank.
+
+## Störungen
+
+### `gbs-app` bleibt `unhealthy`
+
+Den Grund nennt der Healthcheck selbst (nur Namen, nie Werte):
+
+```bash
+sudo docker exec gbs-app curl -s http://localhost:3000/api/health; echo
+```
+
+- `SMTP nicht konfiguriert — ohne Passwort kann sich niemand anmelden`: In der `.env` im
+  Hauptordner `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` und `SMTP_SECURE` eintragen;
+  `MAIL_ABSENDER_ADRESSE` muss ebenfalls gesetzt sein. Port 587 mit `SMTP_SECURE=false` (STARTTLS),
+  Port 465 mit `SMTP_SECURE=true`.
+- `Datenbank nicht erreichbar`: `sudo docker compose ps` und `sudo docker compose logs db`.
+
+Änderungen an der `.env` übernimmt nur ein Neuanlegen der Container. `docker compose restart`
+reicht **nicht**, es startet sie mit den alten Werten:
+
+```bash
+sudo docker compose up -d --force-recreate app worker
+sudo docker compose ps
+```
+
+Nach etwa einer Minute steht `gbs-app` auf `healthy`. Das heißt nur, dass SMTP eingetragen ist. Ob
+Mails wirklich rausgehen, zeigt erst ein angeforderter Anmeldelink. Kommt keiner an:
+
+```bash
+sudo docker compose logs app | grep MAIL
+```
+
+`[MAIL] Versand fehlgeschlagen …` nennt die Antwort des Mailservers (Adressen ausgeblendet).
+
+**Kein Ausweg:** `NODE_ENV` nicht auf `development` umstellen, um ohne SMTP weiterzukommen. Dann
+schreibt die App die Anmeldelinks ins Container-Log, und jeder Link ist ein vollwertiger
+Kontoschlüssel.
 
 ## Backups
 
