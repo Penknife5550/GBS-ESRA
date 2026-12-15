@@ -1,10 +1,17 @@
 # GBS Campus — Software für die Gemeindebibelschule Minden
 
-**Stand: 27.09.2026** · Träger: Christliches Werk Esra e.V. · Kursstart Jahrgang 2026–29: 15.09.2026
+**Stand: 27.09.2026, Inbetriebnahme: 15.12.2026** · Träger: Christliches Werk Esra e.V. · Kursstart Jahrgang 2026–29: 15.09.2026
 
 ---
 
 ## Wo das Projekt steht
+
+> **Neu (15.12.2026): Inbetriebnahme auf dem Server.** Der Stack läuft in der Caddy-Variante, `gbs-app` steht
+> aber auf `unhealthy`: In der `.env` fehlen die SMTP-Werte, und ohne Mailversand bekommt niemand einen
+> Anmeldelink. Was zu tun ist, steht im Abschnitt „Neuester Stand“ von
+> [`gbs-campus/UEBERGABE.md`](gbs-campus/UEBERGABE.md). Die Anleitung dazu steht in [`DEPLOY.md`](DEPLOY.md),
+> Abschnitt „Störungen“. Bis zum Merge von Pull Request #1 liegt beides nur auf dem Branch
+> `claude/peaceful-hawking-uolumq`.
 
 **Gebaut sind die Releases 0.1 bis 0.4** — Anmeldung, Formular-Builder, Akte, Semester und Excel-Export
 (0.1), Stundenplan, Anwesenheit, Semesterüberleitung, Worker und Löschkonzept (0.2), Honorar-Abrechnung und
@@ -25,8 +32,8 @@ Aktualisierung einer bestehenden).
 > **🟢 Durchstich gegen das gebaute Image: 850/850 grün**, dazu die DB-Prüfungen (`pruefen:db`) 19 + 18 grün.
 > Code-Review 4, durchgängig „Sie“ und der Schutz vor Massenanmeldungen (Entscheidungen E-22/E-23) sind in
 > `main`; die sieben Empfehlungen für den Semesterbetrieb (E-24) sind umgesetzt und geprüft, aber noch nicht
-> committet — Befehle zum Wiederholen ganz
-> oben in [`gbs-campus/UEBERGABE.md`](gbs-campus/UEBERGABE.md).
+> committet — Befehle zum Wiederholen im Abschnitt „Stand 27.09.2026, spät“
+> in [`gbs-campus/UEBERGABE.md`](gbs-campus/UEBERGABE.md).
 
 | | |
 |---|---|
@@ -96,15 +103,18 @@ der Plan zum UI-Umbau ([`8_UI-Neustrukturierung-Plan.html`](8_UI-Neustrukturieru
 
 ## Was als Nächstes ansteht
 
-1. **Neuen Stand ausrollen** — `main` enthält Code-Review 4, Anrede „Sie“ und den Schutz vor
+1. **Inbetriebnahme abschließen** — SMTP in die `.env` auf dem Server eintragen, das erste Admin-Konto anlegen
+   und einen Anmeldelink testen. Die Schritte stehen im Abschnitt „Neuester Stand“ von
+   [`gbs-campus/UEBERGABE.md`](gbs-campus/UEBERGABE.md).
+2. **Neuen Stand ausrollen** — `main` enthält Code-Review 4, Anrede „Sie“ und den Schutz vor
    Massenanmeldungen; dazu kommen die Empfehlungen für den Semesterbetrieb (E-24, mit einer neuen Migration für
    den Zeugnis-Storno); alle Prüfungen grün (Durchstich 850). Nach dem Deploy das Anmeldeformular einmal neu
    veröffentlichen (Sie-Form, siehe UEBERGABE). Offene Fachentscheidungen stehen in [`gbs-campus/UEBERGABE.md`](gbs-campus/UEBERGABE.md).
-2. **Den ganzen Stack auf Staging mit TLS durchspielen** — Traefik-Netz `gbs_edge`, mehrere Neustarts, keine
+3. **Den ganzen Stack auf Staging mit TLS durchspielen** — Traefik-Netz `gbs_edge`, mehrere Neustarts, keine
    502/504 (Go-Live-Checkliste in [`gbs-campus/LAIENTEST.md`](gbs-campus/LAIENTEST.md)).
-3. **Laientest** — eine projektfremde Person klickt die Anmeldung durch (die eigene Methode des Schulleiters),
+4. **Laientest** — eine projektfremde Person klickt die Anmeldung durch (die eigene Methode des Schulleiters),
    dazu die Handprüfungen im Browser.
-4. **Offene Entscheidungen aus Code-Review 4** mit der Schulleitung klären — Liste mit Empfehlungen in
+5. **Offene Entscheidungen aus Code-Review 4** mit der Schulleitung klären — Liste mit Empfehlungen in
    [`gbs-campus/UEBERGABE.md`](gbs-campus/UEBERGABE.md).
 
 ---
@@ -113,6 +123,7 @@ der Plan zum UI-Umbau ([`8_UI-Neustrukturierung-Plan.html`](8_UI-Neustrukturieru
 
 | Punkt | Bei wem | Warum es drängt |
 |---|---|---|
+| **SMTP-Zugang** für `no-reply@gbs-minden.de` (Server, Port, Benutzer, Passwort) | wer die Mail von `gbs-minden.de` verwaltet (IT-Dienstleister) | Show-Stopper: Ohne ihn bleibt `gbs-app` `unhealthy`, und niemand kommt ins Portal. Er gehört in die `.env` auf dem Server; in der Oberfläche lässt er sich nicht eintragen. |
 | **SPF/DKIM/DMARC** für die Absenderdomain `gbs-minden.de` (Absender `no-reply@gbs-minden.de` steht fest) | der IT-Dienstleister | Show-Stopper. Der Magic-Link ist für alle ohne Passwort der einzige Zugang; ohne zugestellte Mail kommt niemand ins Portal. Die Angaben gelten für die *Absender*domain, nicht für `gbs.fes-credo.de`. |
 | **Offene Entscheidungen aus Code-Review 4** (u. a. Rollenvergabe durch den Administrator, Honorar-Selbstabrechnung, Widerruf der Art.-9-Einwilligung, Löschfrist für abgelehnte Bewerber, Aufbewahrung von Zeugnissen) | der Schulleiter, der Projektverantwortliche | Liste mit Optionen und Empfehlung in `gbs-campus/UEBERGABE.md`. Keine davon blockiert den Merge. |
 | **Branch-Schutz in GitHub** — Job „Typpruefung und Pruefskripte“ als Pflicht-Check für `main` | der Projektverantwortliche | Die CI läuft, gatet den Merge aber erst mit dieser Einstellung. |

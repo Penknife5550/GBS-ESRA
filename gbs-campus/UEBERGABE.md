@@ -1,4 +1,4 @@
-# Übergabe — Stand 27.09.2026
+# Übergabe — Stand 15.12.2026
 
 Diese Datei ist der Einstieg in eine neue Arbeitssitzung. Sie enthält, was man wissen muss, ohne den
 bisherigen Gesprächsverlauf zu kennen: was zuerst zu tun ist, wie man das Projekt zum Laufen bringt,
@@ -13,7 +13,80 @@ Fachliche Fragen beantwortet [`../1_Bauplan.html`](../1_Bauplan.html), technisch
 
 ---
 
-## Neuester Stand (27.09.2026, spät): Empfehlungen für den Semesterbetrieb
+## Neuester Stand (15.12.2026): Inbetriebnahme — es fehlt nur SMTP
+
+**Lage auf dem Server** (Caddy-Variante, gestartet im Hauptordner des Repos):
+
+- `sudo docker compose up -d --build` ist durchgelaufen: 25 Migrationen, Seed, Worker und Backup in Ordnung,
+  im Log steht `[START] Konfiguration vollständig.`
+- `gbs-app` steht trotzdem auf `unhealthy`. `/api/health` antwortet mit 503:
+  `{"error":"Nicht betriebsbereit","stoerungen":["SMTP nicht konfiguriert — ohne Passwort kann sich niemand anmelden"]}`
+- **Ursache:** In der `.env` auf dem Server fehlen die SMTP-Werte. Das ist kein Fehler im Code: In Produktion
+  gilt fehlendes SMTP absichtlich als Störung, weil der Anmeldelink per Mail für ein neues Konto der einzige Weg
+  hinein ist. Ein Passwort lässt sich erst nach der ersten Anmeldung setzen.
+- `DMS_EMAIL` ist leer. Der Start warnt, blockiert aber nichts.
+- Nicht geprüft: ob der Caddy-Block schon eingehängt ist und ob es schon ein Admin-Konto gibt.
+
+**Entstanden am 15.12.2026** auf dem Branch `claude/peaceful-hawking-uolumq`,
+[Pull Request #1](https://github.com/Penknife5550/GBS-ESRA/pull/1) nach `main` (noch offen):
+
+- [`../DEPLOY.md`](../DEPLOY.md):
+  - Abschnitt 3: SMTP ist Pflicht, das Passwort gehört in einfache Anführungszeichen, dazu SPF/DKIM/DMARC.
+  - Abschnitt 4: `Konfiguration vollständig.` prüft SMTP nicht.
+  - Abschnitt 6: zuerst abfragen, ob es schon ein Admin-Konto gibt.
+  - Neuer Abschnitt „Störungen“: Health-Abfrage, `.env`-Änderungen übernehmen, `DB_PASSWORD` ändern, Anmeldelink
+    kommt nicht an, Fehlercodes, Drossel zurücksetzen, warum `NODE_ENV` kein Umweg ist.
+- [`.env.example`](.env.example): Hinweis zu den Anführungszeichen beim `SMTP_PASSWORD`.
+- Code-Review (Stufe max) über die neuen Texte: 8 Befunde, alle behoben. Geprüft gegen PostgreSQL 16 mit allen
+  25 Migrationen, mit Docker Compose v5.7.1 und mit nodemailer 8.0.11 (Fehlercodes). Kein Code geändert.
+
+Bis zum Merge steht die neue Anleitung nur auf dem Branch. Für die Schritte unten ist auf dem Server weder ein
+`git pull` noch ein Neubau nötig.
+
+**Geklärt: SMTP lässt sich nicht in der Oberfläche eintragen.**
+
+- Verwaltung → Einstellungen kennt nur die Bereiche `ANMELDUNG`, `AUTH`, `BEITRAG`, `BETRIEB` und `SEMESTER`
+  (`src/lib/einstellungen.ts`). Der Mailer liest SMTP nur aus Umgebungsvariablen (`src/lib/mailer.ts`,
+  `smtpKonfiguriert()` in `src/lib/konfiguration.ts`).
+- Henne-Ei-Problem: Die Einstellungsseite verlangt eine Anmeldung mit dem Recht `SYSTEM_EINSTELLUNGEN`, und ohne
+  SMTP gibt es keinen Anmeldelink.
+- Eine Erweiterung „SMTP in den Einstellungen“ wurde besprochen und **nicht empfohlen**. Für den ersten Start
+  braucht es trotzdem die `.env`. Das Mail-Passwort läge zusätzlich in der Datenbank. Und wer Admin-Zugang hat,
+  könnte die Mails über einen eigenen Server umleiten und die Anmeldelinks aller Nutzer mitlesen. Nicht
+  beauftragt; falls gewünscht, zuerst als SPEC.
+
+**Nächste Schritte auf dem Server** (im Hauptordner des Repos, Einzelheiten in `DEPLOY.md`, Abschnitt „Störungen“):
+
+1. Den SMTP-Zugang für `no-reply@gbs-minden.de` besorgen: Server, Port, Benutzer, Passwort. Den hat, wer die Mail
+   von `gbs-minden.de` verwaltet. Bei Google Workspace oder Microsoft 365 reicht das normale Kontopasswort meist
+   nicht, dort braucht es ein App-Passwort bzw. eine freigeschaltete SMTP-Anmeldung.
+2. In der `.env` die vorhandenen Zeilen ausfüllen: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD='…'`
+   (einfache Anführungszeichen) und `SMTP_SECURE` (Port 587: `false`, Port 465: `true`).
+3. `sudo docker compose config -q` ausführen. Keine Ausgabe ist gut. Erscheint `The "…" variable is not set`,
+   steht das Passwort nicht in einfachen Anführungszeichen.
+4. `sudo docker compose up -d` ausführen, nicht `restart`. Nach etwa einer Minute zeigt `sudo docker compose ps`
+   `gbs-app` als `healthy`.
+5. `curl -sS --max-time 15 https://gbs.fes-credo.de/api/health` ausführen. Kommt kein JSON zurück, den
+   Caddy-Block nach `DEPLOY.md` Abschnitt 5 einhängen.
+6. Das Admin-Konto nach `DEPLOY.md` Abschnitt 6 anlegen: erst abfragen, dann anlegen.
+7. Auf `https://gbs.fes-credo.de/anmelden` den Link anfordern, danach unter „Meine Daten“ ein Passwort setzen.
+
+Kommt kein Link an, zeigt `sudo docker compose logs app | grep -F '[MAIL]'` den Grund. Die Fehlercodes und das
+Zurücksetzen der Drossel erklärt `DEPLOY.md`, Abschnitt „Störungen“.
+
+**Offen:**
+
+- Merge von Pull Request #1 (Entscheidung des Projektverantwortlichen).
+- SMTP-Zugang sowie SPF/DKIM/DMARC für `gbs-minden.de`, beim IT-Dienstleister (siehe
+  [`../0_LIESMICH.md`](../0_LIESMICH.md), „Was blockiert“).
+- Beifang, gemeldet, aber nicht geändert: `../0_LIESMICH.md` ist an vier Stellen veraltet.
+  - „Wo das Projekt steht“: Code-Review 4 und E-24 seien „noch nicht committet“. Beides ist seit dem 27.09. in
+    `main` (`7014aba`, `782e34f`).
+  - „Was fertig ist“ nennt Traefik als Docker-Stack.
+  - „Was als Nächstes ansteht“ plant Staging mit dem Traefik-Netz `gbs_edge`.
+  - Standard ist seit November der Betrieb hinter Caddy.
+
+## Stand 27.09.2026, spät: Empfehlungen für den Semesterbetrieb
 
 Umgesetzt sind die sieben Empfehlungen für den laufenden Semesterbetrieb, die der Projektverantwortliche
 freigegeben hat. Verifiziert mit Docker gegen PostgreSQL 16: Build mit **1341 Prüfungen in 20 Skripten** grün
@@ -1201,7 +1274,7 @@ Wer daran weiterbaut, drei Sätze zum Merken:
 ## Was als Nächstes gebaut wird (Stand 29.07.2026)
 
 > Dieser Abschnitt beschreibt den Ausbau bis zum 29.07.2026. Was heute ansteht, steht ganz oben unter
-> „Neuester Stand (27.09.2026)“; die Releases 0.3 und 0.4 (Honorar-Abrechnung, Dozenten- und Schülerbereich,
+> „Neuester Stand“ und „Stand 27.09.2026, spät“; die Releases 0.3 und 0.4 (Honorar-Abrechnung, Dozenten- und Schülerbereich,
 > Noten, Zeugnisse, UI-Umbau) beschreibt das README.
 
 **Der Verifikationslauf ist am 28.07. grün durchgelaufen** — siehe weiter oben. Damit ist der Weg für
