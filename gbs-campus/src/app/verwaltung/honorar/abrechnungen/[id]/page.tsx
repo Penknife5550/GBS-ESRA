@@ -48,7 +48,7 @@ export default async function AbrechnungDetailSeite({
   // Ausgang der Freigabe (?freigabe=…, gesetzt vom Freigabe-Knopf, der mit dem
   // Statuswechsel aushängt). Nur, solange er zum Stand passt: Nach einem
   // Nachversand ist „nicht zugestellt“ überholt, und „keine DMS-Adresse“ ist es,
-  // sobald DMS_EMAIL eingerichtet ist (dann ist Nachsenden erstmals möglich).
+  // sobald ein DMS-Postfach eingerichtet ist (dann ist Nachsenden erstmals möglich).
   const freigabe = istDmsVersand(sp.freigabe) ? sp.freigabe : null;
   const keineAdresseGemeldet = freigabe === "KEINE_ADRESSE" && !dmsEingerichtet;
   const freigabeText =
@@ -222,7 +222,7 @@ export default async function AbrechnungDetailSeite({
         {a.status === "FREIGEGEBEN" && (
           <>
             {/* Direkt nach einer Freigabe ohne DMS-Adresse sagt die Freigabe-Meldung oben schon dasselbe —
-                aber nur, solange DMS_EMAIL fehlt; danach ist hier zum Nachsenden aufzufordern. */}
+                aber nur, solange das DMS-Postfach fehlt; danach ist hier zum Nachsenden aufzufordern. */}
             {!a.dmsGesendetAm && !keineAdresseGemeldet && (
               <p className="mb-3 rounded-lg bg-credo-gelb/10 px-3 py-2 text-sm text-foreground">
                 {dmsEingerichtet

@@ -1624,8 +1624,8 @@ pruefe "und es entsteht kein Satz" \
 # (500 mit Hinweis), kein Eingabefehler.
 SATZ_ID=$($PSQL "select id from honorar_saetze where betrag=95;")
 SATZ_NACH=$(rumpf_und_status -X POST "${BASIS}/api/honorar/saetze/${SATZ_ID}/beleg-senden" -H "Cookie: ${KEKS}")
-pruefe "Satz-Beleg nachsenden ohne DMS-Adresse: 500 mit Hinweis auf DMS_EMAIL" \
-  "$([ "$SATZ_NACH" = "500" ] && grep -q 'DMS_EMAIL' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$SATZ_NACH $(cat /tmp/gbs-rumpf.txt)"
+pruefe "Satz-Beleg nachsenden ohne DMS-Adresse: 500 mit Hinweis auf die Einstellungen" \
+  "$([ "$SATZ_NACH" = "500" ] && grep -q 'Einstellungen → E-Mail-Versand, Administrator' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$SATZ_NACH $(cat /tmp/gbs-rumpf.txt)"
 SATZ_NACH_T=$(status_von -X POST "${BASIS}/api/honorar/saetze/${SATZ_ID}/beleg-senden" -H "Cookie: ${KEKS2}")
 pruefe "ein Teilnehmer darf keinen Satz-Beleg nachsenden (403)" "$(gleich "$SATZ_NACH_T" "403")" "$SATZ_NACH_T"
 SATZ_NACH_404=$(status_von -X POST "${BASIS}/api/honorar/saetze/$(neuer_token)/beleg-senden" -H "Cookie: ${KEKS}")
@@ -1840,8 +1840,8 @@ NACH_T=$(status_von -X POST "${BASIS}/api/honorar/abrechnungen/${ABR_ID}/beleg-s
 pruefe "Nachsenden: Schulleitung ohne IBAN-Recht und Teilnehmer abgewiesen (403/403)" \
   "$([ "$NACH_S" = "403" ] && [ "$NACH_T" = "403" ] && echo 1 || echo 0)" "${NACH_S}/${NACH_T}"
 NACH_V=$(rumpf_und_status -X POST "${BASIS}/api/honorar/abrechnungen/${ABR_ID}/beleg-senden" -H "Cookie: ${KEKS_V}")
-pruefe "Nachsenden ohne DMS-Adresse: 500 mit Hinweis auf DMS_EMAIL" \
-  "$([ "$NACH_V" = "500" ] && grep -q 'DMS_EMAIL' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$NACH_V $(cat /tmp/gbs-rumpf.txt)"
+pruefe "Nachsenden ohne DMS-Adresse: 500 mit Hinweis auf die Einstellungen" \
+  "$([ "$NACH_V" = "500" ] && grep -q 'Einstellungen → E-Mail-Versand, Administrator' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$NACH_V $(cat /tmp/gbs-rumpf.txt)"
 pruefe "dabei bleibt der Beleg offen und ohne Nachversand-Eintrag" \
   "$(gleich "$($PSQL "select (select \"dmsGesendetAm\" is null from honorar_abrechnungen where id='${ABR_ID}') || '/' || (select count(*) from audit_log where aktion='HONORAR_ABRECHNUNG_BELEG_NACHVERSAND');")" "true/0")"
 NACH_404=$(status_von -X POST "${BASIS}/api/honorar/abrechnungen/$(neuer_token)/beleg-senden" -H "Cookie: ${KEKS_V}")
@@ -1857,14 +1857,14 @@ pruefe "die Schulleitung sieht die Abrechnungs-Detailseite (200)" "$(gleich "$DE
 # Ohne DMS-Adresse endete „Beleg erneut senden" sicher in einer 500 — die Seiten
 # zeigen dann den Grund statt des Knopfs, fuer jede Rolle.
 DET_V=$(curl -s "${BASIS}/verwaltung/honorar/abrechnungen/${ABR_ID}" -H "Cookie: ${KEKS_V}")
-pruefe "Detailseite (Verwaltung): Hinweis auf DMS_EMAIL statt „Beleg erneut senden“" \
-  "$([ "$(enthaelt "$DET_V" 'DMS_EMAIL')" = "1" ] && [ "$(fehlt_in "$DET_V" 'Beleg erneut senden')" = "1" ] && echo 1 || echo 0)"
+pruefe "Detailseite (Verwaltung): Hinweis auf die Einstellungen statt „Beleg erneut senden“" \
+  "$([ "$(enthaelt "$DET_V" 'Einstellungen → E-Mail-Versand, Administrator')" = "1" ] && [ "$(fehlt_in "$DET_V" 'Beleg erneut senden')" = "1" ] && echo 1 || echo 0)"
 DET_S_HTML=$(curl -s "${BASIS}/verwaltung/honorar/abrechnungen/${ABR_ID}" -H "Cookie: ${KEKS}")
 pruefe "Detailseite (Schulleitung): derselbe Hinweis hat Vorrang vor dem Rechtehinweis" \
-  "$([ "$(enthaelt "$DET_S_HTML" 'DMS_EMAIL')" = "1" ] && [ "$(fehlt_in "$DET_S_HTML" 'Nachsenden erfordert das Recht')" = "1" ] && echo 1 || echo 0)"
+  "$([ "$(enthaelt "$DET_S_HTML" 'Einstellungen → E-Mail-Versand, Administrator')" = "1" ] && [ "$(fehlt_in "$DET_S_HTML" 'Nachsenden erfordert das Recht')" = "1" ] && echo 1 || echo 0)"
 SAETZE_HTML=$(curl -s "${BASIS}/verwaltung/honorar/saetze" -H "Cookie: ${KEKS}")
-pruefe "Satz-Verwaltung: Hinweis auf DMS_EMAIL statt „Beleg erneut senden“" \
-  "$([ "$(enthaelt "$SAETZE_HTML" 'DMS_EMAIL')" = "1" ] && [ "$(fehlt_in "$SAETZE_HTML" 'Beleg erneut senden')" = "1" ] && echo 1 || echo 0)"
+pruefe "Satz-Verwaltung: Hinweis auf die Einstellungen statt „Beleg erneut senden“" \
+  "$([ "$(enthaelt "$SAETZE_HTML" 'Einstellungen → E-Mail-Versand, Administrator')" = "1" ] && [ "$(fehlt_in "$SAETZE_HTML" 'Beleg erneut senden')" = "1" ] && echo 1 || echo 0)"
 
 # Eine ausgezahlte Abrechnung und ein genehmigter Satz sind auch fuer den
 # Eigentuemer eingefroren: kein Loeschen, kein Zurueck in der Statuskette, kein

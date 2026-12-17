@@ -114,7 +114,10 @@ Zurücksetzen der Drossel erklärt `DEPLOY.md`, Abschnitt „Störungen“.
     - Code-Review: beide Befunde behoben. Die Warnung nach einer Änderung geht nacheinander über eine
       Verbindung; „Verbindung prüfen“ und Speichern lehnen den Server des Portals selbst ab (`EZIEL`),
       private Netze bleiben erlaubt. Einzelheiten und die Schritte für den Deploy in Abschnitt 8.1 der SPEC.
-  - **Als Nächstes:** Traefik und die offenen Bau-Entscheidungen bestätigen, dann der Deploy nach Freigabe.
+  - **Entschieden am 17.12.2026:** alle Bau-Entscheidungen aus P2 bis P4 bestätigt, private Netze bei der
+    Zielsperre erlaubt, Traefik und der Versand-Pool bleiben, die Honorar-Hinweise verweisen jetzt auf die
+    Einstellungen (SPEC 8.1).
+  - **Als Nächstes:** der Deploy auf dem Server (Schritte in SPEC 8.1).
 - SMTP-Zugang sowie SPF/DKIM/DMARC für `gbs-minden.de`, beim IT-Dienstleister (siehe
   [`../0_LIESMICH.md`](../0_LIESMICH.md), „Was blockiert“).
 - Beifang, gemeldet, aber nicht geändert: `../0_LIESMICH.md` ist an vier Stellen veraltet.

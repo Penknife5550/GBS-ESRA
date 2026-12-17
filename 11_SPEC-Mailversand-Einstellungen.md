@@ -3,8 +3,8 @@
 **Status: freigegeben am 17.12.2026** (Projektverantwortlicher): E-25 bis E-29 wie empfohlen. E-30 ist mit der
 Freigabe von P3 entschieden: Die Konten liegen nicht bei Microsoft, der Versand läuft über SMTP mit Benutzer und
 Passwort, ohne Anbieter-Vorlagen. Umsetzung in Phasen nach Abschnitt 8, jede einzeln freizugeben. Stand:
-P1 bis P4 umgesetzt, P5 geprüft (Durchstich 880 von 880, beide Review-Befunde behoben), der Deploy wartet auf
-Freigabe (8.1).
+P1 bis P4 umgesetzt, P5 geprüft (Durchstich 880 von 880, beide Review-Befunde behoben). Die offenen Punkte sind
+am 17.12.2026 entschieden (8.1, „Entscheidungen vom 17.12.2026“); es steht nur noch der Deploy auf dem Server aus.
 
 ---
 
@@ -390,7 +390,7 @@ verhält sich weiter alles wie bisher.
     hat (Weg, Empfänger, zugestellt), hält deshalb ein zweiter Eintrag fest.
   - **Im Audit heißt das Feld `passwortAenderung`** mit den Werten „geändert“ und „unverändert“. Unter dem
     Schlüssel `passwort` würde das Audit den Wert ohnehin durch „[entfernt]“ ersetzen.
-- **Entscheidungen im Bau (bitte bestätigen):**
+- **Entscheidungen im Bau (bestätigt am 17.12.2026):**
   - **Rückfall der Warnung:** Kommt über den bisherigen Zugang keine einzige Warnung an, etwa weil der alte
     Anbieter abgeschaltet ist, geht sie über den neuen. Das steht im Text der Warnung und im Audit. Ein
     teilweiser Ausfall löst keinen Rückfall aus; er liegt dann meist am Postfach, nicht am Server.
@@ -461,7 +461,7 @@ alles wie bisher; die Seite zeigt dann „Aus der Server-Konfiguration“ und sc
   - E-30 = A: keine Anbieter-Vorlagen; die beiden Fehlertexte, die Microsoft nannten, sind allgemein gefasst.
   - Rot ist der Status nur, wenn eine gespeicherte Konfiguration nicht greift („Störung“) oder gar nichts
     eingerichtet ist. Gescheiterte Versände färben ihn nicht.
-- **Entscheidungen im Bau (bitte bestätigen):**
+- **Entscheidungen im Bau (bestätigt am 17.12.2026):**
   - **Vorschlag aus der `.env`:** Ist nichts gespeichert, füllt die Seite Server, Port, Benutzer und Absender
     aus der `.env` vor, ohne Passwort. Die Verschlüsselung wird dabei auf STARTTLS gesetzt (erzwungen statt „wenn
     angeboten“). Ein Port, den die Seite nicht erlaubt, wird zu 587, mit Hinweis. Das DMS-Feld bleibt leer,
@@ -515,7 +515,7 @@ alles wie bisher; die Seite zeigt dann „Aus der Server-Konfiguration“ und sc
   - **Anonymisierte Personen und Personen in einem Endzustand lehnt das Skript ab.** Die Passwort-Anmeldung
     ließe sie ohnehin nicht hinein, und aus einem Endzustand führt kein Weg heraus. Den Status still
     zurückzusetzen hieße, am Statusverlauf vorbei zu arbeiten.
-- **Entscheidungen im Bau (bitte bestätigen):**
+- **Entscheidungen im Bau (bestätigt am 17.12.2026):**
   - **Das neue Konto bekommt nur die Rolle ADMIN,** wie das bisherige SQL in `DEPLOY.md`, nicht zusätzlich
     TEILNEHMER wie Konten aus der Benutzerverwaltung. ADMIN enthält schon „Eigene Daten sehen und ändern“.
   - **Statusverlauf mit eigenem Systemgrund:** „Auf dem Server per Skript als Administrator angelegt“. Er
@@ -534,9 +534,9 @@ alles wie bisher; die Seite zeigt dann „Aus der Server-Konfiguration“ und sc
     Strg+C.
   - **`DEPLOY.md`, Abschnitt 3: SMTP gehört nicht mehr in die `.env`,** sie bleibt Rückfall. Das gilt nur
     hinter Caddy (siehe „Befund“).
-- **Befund (bitte entscheiden): In der Traefik-Variante hilft P4 nicht.** Traefik leitet standardmäßig nicht
-  an einen Container weiter, dessen Healthcheck nicht `healthy` ist (im Quelltext des Docker-Providers
-  nachgesehen, Option `allowEmptyServices`). Ohne SMTP antwortet `/api/health` in Produktion mit 503, die App
+- **Befund (entschieden am 17.12.2026: so lassen, siehe P5): In der Traefik-Variante hilft P4 nicht.**
+  Traefik leitet standardmäßig nicht an einen Container weiter, dessen Healthcheck nicht `healthy` ist
+  (im Quelltext des Docker-Providers nachgesehen, Option `allowEmptyServices`). Ohne SMTP antwortet `/api/health` in Produktion mit 503, die App
   ist hinter Traefik also gar nicht erreichbar, und die Oberfläche kann SMTP nicht nachtragen. Hinter Caddy
   (der Normalfall laut `DEPLOY.md`) besteht das Problem nicht; Caddy prüft den Docker-Healthcheck nicht. `DEPLOY.md`
   und `.env.example` sagen das. Abnahmekriterium 1 (Abschnitt 6) gilt damit nur für Caddy. Möglich wären:
@@ -564,8 +564,8 @@ alles wie bisher; die Seite zeigt dann „Aus der Server-Konfiguration“ und sc
     über eine Pipe aufrufen und sich danach mit dem Passwort anmelden.
   - Ein Docker-Build ist hier nicht gelaufen (kein Docker-Daemon). Das esbuild-Bündel wurde mit demselben
     Befehl außerhalb des Images gebaut und ausgeführt.
-  - Beifang, nicht umgesetzt: Drei Meldungen zum Honorar-Beleg in `src/lib/honorar-korrektur.ts` nennen
-    noch nur `DMS_EMAIL` (Zeilen um 109, 129 und 184), wie zuvor die beiden beim Zeugnis-Nachversand. Die
+  - Beifang, mit P5 umgesetzt: Drei Meldungen zum Honorar-Beleg in `src/lib/honorar-korrektur.ts` nannten
+    nur `DMS_EMAIL` (Zeilen um 109, 129 und 184), wie zuvor die beiden beim Zeugnis-Nachversand. Die
     Seite „Betrieb“ zeigt schon auf die Oberfläche.
 
 **P5 ist geprüft (17.12.2026), der Deploy steht aus.** Build, Durchstich mit Mailpit, DB-Prüfungen, Sichtprüfung
@@ -648,7 +648,7 @@ behoben. Auf den Server geht es erst nach eigener Freigabe.
        in IPv6. `localhost` und IP-Adressen werden ohne Auflösung erkannt, Namen nach der Auflösung über beide
        Wege von nodemailer (DNS und `/etc/hosts`), je Abfrage höchstens 3 Sekunden. Ergebnis: Code `EZIEL`
        mit der Meldung „Dieser Server ist nicht erlaubt …“. Speichern geht über dieselbe Prüfung.
-     - **Entscheidung im Bau (bitte bestätigen): Private Netze bleiben erlaubt** (10/8, 172.16/12,
+     - **Entscheidung im Bau (bestätigt am 17.12.2026): Private Netze bleiben erlaubt** (10/8, 172.16/12,
        192.168/16). Sonst ginge kein Relay im Schulnetz und kein Mailserver auf dem Docker-Host
        (`host.docker.internal`, so auch Mailpit im Durchstich). Damit bleibt etwa der Datenbank-Container auf
        den vier Ports erreichbar; er antwortet dort nur mit „Verbindung abgelehnt“, und sein Port 5432 ist
@@ -660,16 +660,31 @@ behoben. Auf den Server geht es erst nach eigener Freigabe.
        Prüfung stellt sicher, dass im Code der Anwendung nur `mail-verbindung.ts` diese Ausnahme kennt.
      - Geprüft: 7 neue Prüfungen in `pruefe-mailversand.ts`, 2 im Durchstich gegen das Image. Gegenproben:
        Ohne Sperre und ohne die Erkennung von IPv4 in IPv6 wurden die Prüfungen jeweils rot.
-  - Beifang, nicht umgesetzt: Der allgemeine Versand-Pool (`poolOptionen`) hält weiter bis zu drei
-    Verbindungen gleichzeitig offen. Das ist älter als diese SPEC. Erlaubt ein Anbieter weniger als drei
-    Sitzungen, könnten gleichzeitige Mails dort scheitern; sie stehen dann als FEHLER im Versandprotokoll.
+  - Beifang, entschieden am 17.12.2026: so lassen. Der allgemeine Versand-Pool (`poolOptionen`) hält weiter
+    bis zu drei Verbindungen gleichzeitig offen. Das ist älter als diese SPEC. Erlaubt ein Anbieter weniger als
+    drei Sitzungen, könnten gleichzeitige Mails dort scheitern; sie stehen dann als FEHLER im Versandprotokoll.
+    Erst dann wird geändert, denn weniger Verbindungen bremsen den Massenversand des Workers.
 - **Deploy (nach Freigabe):** Pull Request mergen, auf dem Server nach `DEPLOY.md` Abschnitt 7 aktualisieren
   (`git pull`, `sudo docker compose up -d --build`; die Migration läuft beim Start), `sudo docker exec -it gbs-app node admin-anlegen.js` nur falls noch kein Admin da ist,
   anmelden, unter Einstellungen → E-Mail-Versand den Zugang eintragen, „Prüfen und speichern“, Testmail an
   sich selbst, dann `docker ps` zeigt `gbs-app` als `healthy`. Steht SMTP schon in der `.env`, ändert sich
   nichts; die Seite zeigt dann „Aus der Server-Konfiguration“, und der Eintrag in der Oberfläche ist freiwillig.
-- **Weiter offen:** die Traefik-Variante (Befund aus P4), die Entscheidungen im Bau aus P2 bis P4, die noch
-  nicht bestätigt sind, und die Entscheidung zur Zielsperre (private Netze erlaubt).
+- **Entscheidungen vom 17.12.2026** (Interview mit dem Projektverantwortlichen, jeweils wie empfohlen):
+  - **Entscheidungen im Bau aus P2 bis P4: alle bestätigt.** Ausdrücklich auch:
+    - das Admin-Skript als Notfallweg für vorhandene Personen (ADMIN, neues Passwort, Sitzungen enden), weil
+      es ohne Mailversand sonst keinen Weg zurück ins Portal gibt;
+    - der Rückfall der Warnung über den neuen Zugang, weil sonst in diesem Fall gar keine Warnung ankäme.
+  - **Zielsperre:** Private Netze bleiben erlaubt (Relay im Schulnetz, Docker-Host).
+  - **Traefik:** bleibt wie dokumentiert. Der Server läuft hinter Caddy; wer Traefik nutzt, trägt SMTP zuerst
+    in die `.env` ein (`DEPLOY.md`).
+  - **Versand-Pool mit drei Verbindungen:** bleibt, siehe Beifang oben.
+  - **Honorar-Hinweise:** jetzt angepasst. Die drei Meldungen ohne DMS-Postfach verweisen auf „Einstellungen →
+    E-Mail-Versand, Administrator“, wie beim Zeugnis. Dazu sind 3 Prüfungen in `pruefe-honorar-abrechnung.ts`
+    und 5 im Durchstich auf den neuen Text umgestellt; die Zahlen bleiben gleich. Der Satz auf „Betrieb“ bleibt
+    (Entscheidung aus P3).
+  - **Merge:** Claude merged Pull Request #1 per Merge-Commit, sobald alle Prüfungen grün sind; so bleiben die
+    Phasen als einzelne Commits erhalten. Den Server-Teil macht der Projektverantwortliche.
+- **Weiter offen:** nur der Deploy auf dem Server (Schritte oben).
 
 ## 9. Risiken und offene Punkte
 
@@ -679,8 +694,10 @@ behoben. Auf den Server geht es erst nach eigener Freigabe.
   weist nur darauf hin.
 - **Die Doku aus Pull Request #1** ist nach der Umsetzung teilweise überholt. Bis dahin gilt sie, denn der
   Server braucht SMTP jetzt, und das geht heute nur über die `.env`.
-- **Beim Bau festgelegt:** der Text der Benachrichtigung (P2), `DELETE` (P1), die Regel für das gespeicherte
-  Passwort (P3) und der Umgang mit vorhandenen Personen im Admin-Skript (P4), alles in 8.1.
-- **Traefik-Variante (Befund aus P4):** Ohne SMTP ist die App hinter Traefik nicht erreichbar, siehe 8.1.
+- **Beim Bau festgelegt und am 17.12.2026 bestätigt:** der Text der Benachrichtigung (P2), `DELETE` (P1), die
+  Regel für das gespeicherte Passwort (P3) und der Umgang mit vorhandenen Personen im Admin-Skript (P4), alles
+  in 8.1.
+- **Traefik-Variante (Befund aus P4):** Ohne SMTP ist die App hinter Traefik nicht erreichbar. Entschieden: so
+  lassen, SMTP dort zuerst in die `.env`, siehe 8.1.
 - **Zielsperre (P5):** Sie sperrt nur den Server des Portals selbst, nicht private Netze, und sie prüft beim
   Prüfen und Speichern, nicht bei jedem Versand. Siehe 8.1.
