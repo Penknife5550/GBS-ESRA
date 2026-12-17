@@ -77,6 +77,10 @@ Zurücksetzen der Drossel erklärt `DEPLOY.md`, Abschnitt „Störungen“.
 **Offen:**
 
 - Merge von Pull Request #1 (Entscheidung des Projektverantwortlichen).
+- Auf Wunsch des Projektverantwortlichen soll der Admin SMTP künftig in der Oberfläche einrichten. Die Planung
+  steht in [`../11_SPEC-Mailversand-Einstellungen.md`](../11_SPEC-Mailversand-Einstellungen.md) (17.12.2026).
+  Sie wartet auf Freigabe und auf die Entscheidungen E-25 bis E-30. Noch kein Code; bis zur Umsetzung gilt der
+  Weg über die `.env`.
 - SMTP-Zugang sowie SPF/DKIM/DMARC für `gbs-minden.de`, beim IT-Dienstleister (siehe
   [`../0_LIESMICH.md`](../0_LIESMICH.md), „Was blockiert“).
 - Beifang, gemeldet, aber nicht geändert: `../0_LIESMICH.md` ist an vier Stellen veraltet.
