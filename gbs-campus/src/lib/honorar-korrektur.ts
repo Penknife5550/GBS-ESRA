@@ -83,7 +83,7 @@ export function dozentWechselSperre(
 /**
  * Ausgang eines Belegversands an das DMS.
  *  - GESENDET: Der Mailserver hat den Beleg angenommen, `dmsGesendetAm` ist gesetzt.
- *  - KEINE_ADRESSE: Es ist keine DMS-Adresse eingerichtet (DMS_EMAIL) — nichts versucht.
+ *  - KEINE_ADRESSE: Es ist kein DMS-Postfach eingerichtet (Einstellungen → E-Mail-Versand, sonst DMS_EMAIL) — nichts versucht.
  *  - FEHLGESCHLAGEN: versucht, aber nicht zugestellt (SMTP-Fehler, PDF-Fehler …);
  *    ein SMTP-Fehler steht mit Ursache in der Betriebsansicht (`email_versand`).
  *    Die sieht nur der Administrator (Recht SYSTEM_EINSTELLUNGEN) — die Texte
@@ -101,12 +101,12 @@ export function istDmsVersand(wert: unknown): wert is DmsVersand {
 }
 
 /**
- * Hinweis statt „Beleg erneut senden“, wenn keine DMS-Adresse (DMS_EMAIL)
- * eingerichtet ist: Der Nachversand lieferte dann sicher eine 500 — Knopf und
+ * Hinweis statt „Beleg erneut senden“, wenn kein DMS-Postfach eingerichtet ist
+ * (Einstellungen → E-Mail-Versand, sonst DMS_EMAIL): Der Nachversand lieferte dann sicher eine 500 — Knopf und
  * Aufforderung zum Nachsenden liefen ins Leere.
  */
 export const DMS_NICHT_EINGERICHTET =
-  "Es ist keine DMS-Adresse (DMS_EMAIL) eingerichtet — nachsenden lässt sich der Beleg erst, wenn der Administrator sie eingerichtet hat.";
+  "Es ist keine DMS-Adresse eingerichtet (Einstellungen → E-Mail-Versand, Administrator) — nachsenden lässt sich der Beleg erst, wenn der Administrator sie eingerichtet hat.";
 
 /** Ausgang eines Versandversuchs; zusaetzlich: war inzwischen schon gesendet. */
 export type BelegAusgang = DmsVersand | "SCHON_GESENDET";
@@ -126,7 +126,7 @@ export function dmsVersandText(belegNr: string, versand: DmsVersand): string {
       return `Beleg ${belegNr} an das DMS gesendet.`;
     case "KEINE_ADRESSE":
       return (
-        `Beleg ${belegNr} erzeugt, aber nicht an das DMS gesendet: Es ist keine DMS-Adresse eingerichtet (DMS_EMAIL). ` +
+        `Beleg ${belegNr} erzeugt, aber nicht an das DMS gesendet: Es ist keine DMS-Adresse eingerichtet (Einstellungen → E-Mail-Versand, Administrator). ` +
         `Nach der Einrichtung lässt er sich über „Beleg erneut senden“ nachsenden.`
       );
     case "FEHLGESCHLAGEN":
@@ -181,7 +181,7 @@ export function nachversandErgebnis(belegNr: string, ausgang: BelegAusgang): Nac
       return {
         ok: false,
         code: "server",
-        meldung: "Es ist keine DMS-Adresse eingerichtet (DMS_EMAIL) — der Beleg kann nicht gesendet werden.",
+        meldung: "Es ist keine DMS-Adresse eingerichtet (Einstellungen → E-Mail-Versand, Administrator) — der Beleg kann nicht gesendet werden.",
       };
     case "FEHLGESCHLAGEN":
       return {

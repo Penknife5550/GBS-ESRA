@@ -4,7 +4,7 @@ import { RECHT } from "@/lib/constants";
 import { euro } from "@/lib/honorar";
 import { ladeHonorarSaetze } from "@/lib/honorar-io";
 import { DMS_NICHT_EINGERICHTET, pruefeSatzNachversand } from "@/lib/honorar-korrektur";
-import { dmsAdresse } from "@/lib/konfiguration";
+import { dmsAdresse } from "@/lib/mail-konfiguration-io";
 import { datum, datumZeit } from "@/lib/datum";
 import { ZurueckLeiste } from "@/components/ui/zurueck-leiste";
 import { BelegNachsendenKnopf } from "../beleg-nachsenden-knopf";
@@ -23,7 +23,7 @@ export default async function HonorarSaetzeSeite() {
 
   const saetze = await ladeHonorarSaetze();
   // Ohne DMS-Adresse endete „Beleg erneut senden“ sicher in einer 500 — dann der Grund statt des Knopfs.
-  const dmsEingerichtet = dmsAdresse() !== null;
+  const dmsEingerichtet = (await dmsAdresse()) !== null;
 
   return (
     <main className="mx-auto max-w-3xl px-6 py-12">

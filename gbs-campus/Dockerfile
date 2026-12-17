@@ -62,6 +62,15 @@ RUN npx --yes esbuild@0.24 prisma/setup-app-nutzer.ts \
       --outfile=prisma/compiled/setup-app-nutzer.js \
  && test -f prisma/compiled/setup-app-nutzer.js
 
+# Erstes Admin-Konto ohne Mail (11_SPEC-Mailversand-Einstellungen.md, 5.5):
+# "sudo docker exec -it gbs-app node admin-anlegen.js". Gleiches Bundle-Verfahren.
+RUN npx --yes esbuild@0.24 scripts/admin-anlegen.ts \
+      --bundle --platform=node --target=node24 --format=cjs \
+      --tsconfig=tsconfig.json \
+      --external:@prisma/client \
+      --outfile=prisma/compiled/admin-anlegen.js \
+ && test -f prisma/compiled/admin-anlegen.js
+
 # --- Stage 3: Laufzeit -------------------------------------------------------
 FROM node:24-alpine AS runner
 WORKDIR /app
@@ -82,6 +91,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
 COPY --from=builder --chown=nextjs:nodejs /app/prisma/compiled/seed.js ./prisma/seed.js
 COPY --from=builder --chown=nextjs:nodejs /app/prisma/compiled/worker.js ./worker.js
 COPY --from=builder --chown=nextjs:nodejs /app/prisma/compiled/setup-app-nutzer.js ./prisma/setup-app-nutzer.js
+COPY --from=builder --chown=nextjs:nodejs /app/prisma/compiled/admin-anlegen.js ./admin-anlegen.js
 COPY --from=deps --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=deps --chown=nextjs:nodejs /app/node_modules/@prisma ./node_modules/@prisma
 

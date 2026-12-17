@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { ladeMitRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { datum } from "@/lib/datum";
-import { dmsAdresse } from "@/lib/konfiguration";
+import { dmsAdresse } from "@/lib/mail-konfiguration-io";
 import { teilnahmeformName } from "@/lib/semester";
 import { istGewaehlterTyp, zeugnisTitel, type GewaehlterTyp } from "@/lib/zeugnis";
 import { ladeSammelVorschau, ladeZeugnisUebersicht, zaehleOffeneDmsArchivierungen } from "@/lib/zeugnis-io";
@@ -53,7 +53,11 @@ export default async function ZeugnisSeite({
   const semester = semesters.find((s) => s.id === gewaehltId) ?? semesters[0];
   const typ: GewaehlterTyp = istGewaehlterTyp(sp.typ ?? "") ? (sp.typ as GewaehlterTyp) : "SEMESTER";
 
-  const [zeilen, offenImDms] = await Promise.all([ladeZeugnisUebersicht(semester.id, typ), zaehleOffeneDmsArchivierungen()]);
+  const [zeilen, offenImDms, dms] = await Promise.all([
+    ladeZeugnisUebersicht(semester.id, typ),
+    zaehleOffeneDmsArchivierungen(),
+    dmsAdresse(),
+  ]);
   // Rückfrage vor „Alle ausstellen“: die Zahlen hier serverseitig ermitteln, nicht
   // im Browser schätzen.
   const vorschau = await ladeSammelVorschau(semester, typ, zeilen);
@@ -70,7 +74,7 @@ export default async function ZeugnisSeite({
         mindestens einen Abend besucht haben; ohne besuchten Abend gibt es keine.
       </p>
 
-      <DmsNachversand offen={offenImDms} dmsEingerichtet={dmsAdresse() !== null} />
+      <DmsNachversand offen={offenImDms} dmsEingerichtet={dms !== null} />
 
       <ZeugnisClient
         semesters={semesters.map((s) => ({ id: s.id, bezeichnung: s.bezeichnung }))}

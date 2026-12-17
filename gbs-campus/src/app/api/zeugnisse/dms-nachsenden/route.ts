@@ -28,7 +28,10 @@ export async function POST(request: NextRequest) {
     if (ergebnis.fehler === "laeuft") {
       return fehler("Der Nachversand an das DMS läuft gerade schon (etwa in einem zweiten Fenster). Bitte die Seite gleich neu laden.", 409);
     }
-    return fehler("Es ist keine DMS-Adresse eingerichtet (DMS_EMAIL). Der Nachversand ist erst danach möglich.", 409);
+    return fehler(
+      "Es ist keine DMS-Adresse eingerichtet (Einstellungen → E-Mail-Versand, Administrator). Der Nachversand ist erst danach möglich.",
+      409,
+    );
   }
   return erfolg(ergebnis);
 }

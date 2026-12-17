@@ -1098,6 +1098,52 @@ model Einstellung {
 }
 
 // =============================================================================
+// Mailversand — SMTP-Zugang und DMS-Postfach aus der Oberflaeche
+// (11_SPEC-Mailversand-Einstellungen.md, E-25 bis E-29)
+//
+// Genau eine Zeile (CHECK id = 1 in der Migration). Fehlt sie, gilt wie bisher
+// die .env (E-25: Oberflaeche vor .env). Gelesen wird ueber
+// src/lib/mail-konfiguration-io.ts, nie direkt — dort stehen Rueckfall,
+// Zwischenspeicher und Entschluesselung.
+// =============================================================================
+
+enum MailVerschluesselung {
+  STARTTLS // Port 587: verschluesselt nach dem Verbindungsaufbau, erzwungen (requireTLS)
+  TLS // Port 465: von Anfang an verschluesselt
+}
+
+model MailKonfiguration {
+  /// Immer 1 — genau eine Zeile.
+  id Int @id @default(1)
+
+  host                   String
+  /// Nur 25, 465, 587, 2525 (CHECK in der Migration, Zod in der Kernlogik):
+  /// „Verbindung pruefen" soll keine internen Dienste wie db:5432 abtasten.
+  port                   Int
+  verschluesselung       MailVerschluesselung
+  benutzer               String?
+  /// verschluesseln() aus src/lib/encryption.ts — nie Klartext, nie an den Browser.
+  passwortVerschluesselt String?
+
+  absenderName    String
+  absenderAdresse String
+  antwortAn       String?
+  /// Postfach des Dokumentenmanagements (E-29). Leer: Rueckfall auf DMS_EMAIL.
+  dmsEmail        String?
+
+  zuletztGeprueftAm     DateTime?
+  letztePruefungOk      Boolean?
+  letztePruefungMeldung String?
+
+  aktualisiertAm    DateTime @updatedAt
+  /// Akteur-Id, bewusst keine Relation (wie erstelltVonId): Das Loeschen eines
+  /// Kontos soll den Nachweis nicht mitziehen. Das Audit haelt ihn ohnehin.
+  aktualisiertVonId String?
+
+  @@map("mail_konfiguration")
+}
+
+// =============================================================================
 // Authentisierung — passwortlos per Magic-Link
 // =============================================================================
 

@@ -9,6 +9,10 @@
 # Berliner Kalendertag gerechnet, jeder Abend mit Vergangenheits- oder
 # Zukunftsbezug ist ein eigener, per Id referenzierter Termin. Der Lauf muss an
 # jedem Tag des Jahres dasselbe Ergebnis liefern.
+#
+# Abschnitt 52 (Mailversand aus den Einstellungen) startet zusaetzlich Mailpit
+# (Image axllent/mailpit:v1.35.1) auf den Ports 2525 (SMTP) und 18025 (API) und
+# einen zweiten Server auf Port 3103. Die Ports muessen frei sein.
 # =============================================================================
 set -u
 
@@ -140,6 +144,19 @@ docker exec -i gbs-campus-db-dev psql -U gbs -d postgres \
 
 echo "=== Container starten (Migration + Seed laufen im Entrypoint) ==="
 docker rm -f gbs-durchstich > /dev/null 2>&1
+# Mailpit (Abschnitt 52) bietet STARTTLS mit einem selbst signierten Zertifikat
+# fuer host.docker.internal an. Node liest NODE_EXTRA_CA_CERTS nur beim Start —
+# deshalb entsteht das Zertifikat hier und nicht erst in Abschnitt 52. SMTP hat
+# der Server bis dahin trotzdem nicht. Konfigurationsdatei statt -addext, damit
+# auch das LibreSSL von macOS es erzeugt.
+MAIL_ZERT=$(mktemp -d /tmp/gbs-durchstich-mail.XXXXXX)
+printf '%s\n' '[req]' 'distinguished_name = dn' 'x509_extensions = ext' 'prompt = no' '[dn]' \
+  'CN = host.docker.internal' '[ext]' 'subjectAltName = DNS:host.docker.internal' 'basicConstraints = critical,CA:TRUE' \
+  > "${MAIL_ZERT}/zert.cnf"
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -config "${MAIL_ZERT}/zert.cnf" \
+  -keyout "${MAIL_ZERT}/smtp.key" -out "${MAIL_ZERT}/smtp.crt" > /dev/null 2>&1
+# Lesbar fuer die Container-Nutzer (Server: nextjs, Mailpit); nur ein Testschluessel.
+chmod 755 "${MAIL_ZERT}"; chmod 644 "${MAIL_ZERT}/smtp.key" "${MAIL_ZERT}/smtp.crt"
 # APP_DB_PASSWORD/APP_DATABASE_URL gesetzt: der Entrypoint richtet gbs_app ein und
 # der laufende Server verbindet sich als dieser rechtebeschraenkte Nutzer — der
 # ganze Durchstich laeuft also gegen die App als gbs_app, nicht als Eigentuemer.
@@ -155,6 +172,7 @@ docker run -d --name gbs-durchstich -p ${PORT}:3000 \
   -e ENCRYPTION_KEY="$(openssl rand -hex 32)" \
   -e APP_URL="https://durchstich.example.org" \
   -e TZ=Europe/Berlin \
+  -v "${MAIL_ZERT}:/mail-zert:ro" -e NODE_EXTRA_CA_CERTS=/mail-zert/smtp.crt \
   gbs-campus-test:local > /dev/null
 
 # Der Healthcheck meldet ohne SMTP absichtlich eine Stoerung (503) — geprueft
@@ -1606,8 +1624,8 @@ pruefe "und es entsteht kein Satz" \
 # (500 mit Hinweis), kein Eingabefehler.
 SATZ_ID=$($PSQL "select id from honorar_saetze where betrag=95;")
 SATZ_NACH=$(rumpf_und_status -X POST "${BASIS}/api/honorar/saetze/${SATZ_ID}/beleg-senden" -H "Cookie: ${KEKS}")
-pruefe "Satz-Beleg nachsenden ohne DMS-Adresse: 500 mit Hinweis auf DMS_EMAIL" \
-  "$([ "$SATZ_NACH" = "500" ] && grep -q 'DMS_EMAIL' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$SATZ_NACH $(cat /tmp/gbs-rumpf.txt)"
+pruefe "Satz-Beleg nachsenden ohne DMS-Adresse: 500 mit Hinweis auf die Einstellungen" \
+  "$([ "$SATZ_NACH" = "500" ] && grep -q 'Einstellungen → E-Mail-Versand, Administrator' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$SATZ_NACH $(cat /tmp/gbs-rumpf.txt)"
 SATZ_NACH_T=$(status_von -X POST "${BASIS}/api/honorar/saetze/${SATZ_ID}/beleg-senden" -H "Cookie: ${KEKS2}")
 pruefe "ein Teilnehmer darf keinen Satz-Beleg nachsenden (403)" "$(gleich "$SATZ_NACH_T" "403")" "$SATZ_NACH_T"
 SATZ_NACH_404=$(status_von -X POST "${BASIS}/api/honorar/saetze/$(neuer_token)/beleg-senden" -H "Cookie: ${KEKS}")
@@ -1822,8 +1840,8 @@ NACH_T=$(status_von -X POST "${BASIS}/api/honorar/abrechnungen/${ABR_ID}/beleg-s
 pruefe "Nachsenden: Schulleitung ohne IBAN-Recht und Teilnehmer abgewiesen (403/403)" \
   "$([ "$NACH_S" = "403" ] && [ "$NACH_T" = "403" ] && echo 1 || echo 0)" "${NACH_S}/${NACH_T}"
 NACH_V=$(rumpf_und_status -X POST "${BASIS}/api/honorar/abrechnungen/${ABR_ID}/beleg-senden" -H "Cookie: ${KEKS_V}")
-pruefe "Nachsenden ohne DMS-Adresse: 500 mit Hinweis auf DMS_EMAIL" \
-  "$([ "$NACH_V" = "500" ] && grep -q 'DMS_EMAIL' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$NACH_V $(cat /tmp/gbs-rumpf.txt)"
+pruefe "Nachsenden ohne DMS-Adresse: 500 mit Hinweis auf die Einstellungen" \
+  "$([ "$NACH_V" = "500" ] && grep -q 'Einstellungen → E-Mail-Versand, Administrator' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$NACH_V $(cat /tmp/gbs-rumpf.txt)"
 pruefe "dabei bleibt der Beleg offen und ohne Nachversand-Eintrag" \
   "$(gleich "$($PSQL "select (select \"dmsGesendetAm\" is null from honorar_abrechnungen where id='${ABR_ID}') || '/' || (select count(*) from audit_log where aktion='HONORAR_ABRECHNUNG_BELEG_NACHVERSAND');")" "true/0")"
 NACH_404=$(status_von -X POST "${BASIS}/api/honorar/abrechnungen/$(neuer_token)/beleg-senden" -H "Cookie: ${KEKS_V}")
@@ -1839,14 +1857,14 @@ pruefe "die Schulleitung sieht die Abrechnungs-Detailseite (200)" "$(gleich "$DE
 # Ohne DMS-Adresse endete „Beleg erneut senden" sicher in einer 500 — die Seiten
 # zeigen dann den Grund statt des Knopfs, fuer jede Rolle.
 DET_V=$(curl -s "${BASIS}/verwaltung/honorar/abrechnungen/${ABR_ID}" -H "Cookie: ${KEKS_V}")
-pruefe "Detailseite (Verwaltung): Hinweis auf DMS_EMAIL statt „Beleg erneut senden“" \
-  "$([ "$(enthaelt "$DET_V" 'DMS_EMAIL')" = "1" ] && [ "$(fehlt_in "$DET_V" 'Beleg erneut senden')" = "1" ] && echo 1 || echo 0)"
+pruefe "Detailseite (Verwaltung): Hinweis auf die Einstellungen statt „Beleg erneut senden“" \
+  "$([ "$(enthaelt "$DET_V" 'Einstellungen → E-Mail-Versand, Administrator')" = "1" ] && [ "$(fehlt_in "$DET_V" 'Beleg erneut senden')" = "1" ] && echo 1 || echo 0)"
 DET_S_HTML=$(curl -s "${BASIS}/verwaltung/honorar/abrechnungen/${ABR_ID}" -H "Cookie: ${KEKS}")
 pruefe "Detailseite (Schulleitung): derselbe Hinweis hat Vorrang vor dem Rechtehinweis" \
-  "$([ "$(enthaelt "$DET_S_HTML" 'DMS_EMAIL')" = "1" ] && [ "$(fehlt_in "$DET_S_HTML" 'Nachsenden erfordert das Recht')" = "1" ] && echo 1 || echo 0)"
+  "$([ "$(enthaelt "$DET_S_HTML" 'Einstellungen → E-Mail-Versand, Administrator')" = "1" ] && [ "$(fehlt_in "$DET_S_HTML" 'Nachsenden erfordert das Recht')" = "1" ] && echo 1 || echo 0)"
 SAETZE_HTML=$(curl -s "${BASIS}/verwaltung/honorar/saetze" -H "Cookie: ${KEKS}")
-pruefe "Satz-Verwaltung: Hinweis auf DMS_EMAIL statt „Beleg erneut senden“" \
-  "$([ "$(enthaelt "$SAETZE_HTML" 'DMS_EMAIL')" = "1" ] && [ "$(fehlt_in "$SAETZE_HTML" 'Beleg erneut senden')" = "1" ] && echo 1 || echo 0)"
+pruefe "Satz-Verwaltung: Hinweis auf die Einstellungen statt „Beleg erneut senden“" \
+  "$([ "$(enthaelt "$SAETZE_HTML" 'Einstellungen → E-Mail-Versand, Administrator')" = "1" ] && [ "$(fehlt_in "$SAETZE_HTML" 'Beleg erneut senden')" = "1" ] && echo 1 || echo 0)"
 
 # Eine ausgezahlte Abrechnung und ein genehmigter Satz sind auch fuer den
 # Eigentuemer eingefroren: kein Loeschen, kein Zurueck in der Statuskette, kein
@@ -2487,11 +2505,11 @@ pruefe "die Zeugnisseite nennt die Sperre („nur im letzten Semester der Ausbil
 DMS_T=$(status_von -X POST "${BASIS}/api/zeugnisse/dms-nachsenden" -H "Cookie: ${KEKS2}")
 pruefe "ein Teilnehmer darf keine Archivkopien nachsenden (403)" "$(gleich "$DMS_T" "403")" "$DMS_T"
 DMS_S=$(rumpf_und_status -X POST "${BASIS}/api/zeugnisse/dms-nachsenden" -H "Cookie: ${KEKS}")
-pruefe "ohne DMS-Adresse: 409 mit Hinweis auf DMS_EMAIL" \
-  "$([ "$DMS_S" = "409" ] && grep -q 'DMS_EMAIL' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$DMS_S $(cat /tmp/gbs-rumpf.txt)"
+pruefe "ohne DMS-Adresse: 409 mit Hinweis auf Einstellungen → E-Mail-Versand" \
+  "$([ "$DMS_S" = "409" ] && grep -q 'Einstellungen → E-Mail-Versand, Administrator' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$DMS_S $(cat /tmp/gbs-rumpf.txt)"
 ZS_DMS=$(curl -s "${BASIS}/verwaltung/zeugnisse" -H "Cookie: ${KEKS}")
-pruefe "die Zeugnisseite zeigt die offenen Archivkopien samt Grund (DMS_EMAIL)" \
-  "$([ "$(enthaelt "$ZS_DMS" 'noch nicht im DMS archiviert')" = "1" ] && [ "$(enthaelt "$ZS_DMS" 'DMS_EMAIL')" = "1" ] && echo 1 || echo 0)"
+pruefe "die Zeugnisseite zeigt die offenen Archivkopien samt Grund (keine DMS-Adresse, wo sie einzutragen ist)" \
+  "$([ "$(enthaelt "$ZS_DMS" 'noch nicht im DMS archiviert')" = "1" ] && [ "$(enthaelt "$ZS_DMS" 'Einstellungen → E-Mail-Versand, Administrator')" = "1" ] && echo 1 || echo 0)"
 
 echo
 echo "=== 36b. Zeugnisse: Hoerer ohne besuchten Abend, Storno ohne Ersatz ==="
@@ -3698,10 +3716,200 @@ pruefe "Zeugnis-Snapshots: ebenso" \
 pruefe "Gegenprobe: alle vier Stellen sind gefuellt" \
   "$(gleich "$($PSQL "select (select count(*) from audit_log) > 0 and (select count(*) from email_versand) > 0 and (select count(*) from honorar_abrechnung_posten) > 0 and (select count(*) from zeugnisse) > 0;")" "t")"
 
-# 849 Pruefungen plus diese eine, die sich selbst mitzaehlt. Im Text stehen 834
+echo
+echo "=== 52. Mailversand aus den Einstellungen: erstes Admin-Konto per Skript, SMTP gegen Mailpit ==="
+# Abnahme der SPEC 11-Mailversand-Einstellungen (Abschnitt 6) gegen das gebaute
+# Image. Bis hier lief der Server ohne SMTP — deshalb steht dieser Abschnitt am
+# Ende. Jetzt entsteht ein Admin-Konto ohne Mail (Skript im Container), es
+# meldet sich mit Passwort an und traegt SMTP in der Oberflaeche ein, ohne dass
+# der Server neu startet. Mailpit spielt den Mailserver: STARTTLS mit
+# Zertifikatspruefung (Zertifikat siehe „Container starten“) und Anmeldung mit
+# Benutzer und Passwort, wie bei einem echten Anbieter.
+MP_API="http://localhost:18025/api/v1"
+MP_BENUTZER="versand@durchstich.example.org"
+MP_PASSWORT="Mailpit-Zugang-52"
+MAIL_ADMIN="mail.admin@beispiel.de"
+MAIL_ADMIN_PW="Durchstich-Admin-52"
+STARTZEIT=$(docker inspect -f '{{.State.StartedAt}}' gbs-durchstich)
+mp_anzahl() { # $1 = Mailpit-Suche, etwa „to:x@beispiel.de subject:Testmail“ -> Zahl der Treffer
+  curl -s -G "${MP_API}/search" --data-urlencode "query=$1" | grep -o '"messages_count":[0-9]*' | head -1 | cut -d: -f2
+}
+mp_warte() { # $1 = Mailpit-Suche, $2 = Mindestzahl; wartet bis 20 s und gibt die Zahl aus
+  local n=0 i
+  for i in $(seq 1 20); do
+    n=$(mp_anzahl "$1"); [ "${n:-0}" -ge "$2" ] && break
+    sleep 1
+  done
+  echo "${n:-0}"
+}
+mp_text() { # $1 = Mailpit-Suche -> Text der neuesten passenden Mail
+  local id
+  id=$(curl -s -G "${MP_API}/search" --data-urlencode "query=$1" | grep -o '"ID":"[^"]*"' | head -1 | cut -d'"' -f4)
+  [ -n "$id" ] && curl -s "${MP_API}/message/${id}" | grep -o '"Text":"[^"]*"'
+}
+mail_form() { # $1 = SMTP-Passwort (leer = das gespeicherte behalten), $2 = Absendername
+  printf '{"host":"host.docker.internal","port":2525,"verschluesselung":"STARTTLS","benutzer":"%s","passwort":"%s","absenderName":"%s","absenderAdresse":"%s","antwortAn":"","dmsEmail":""}' \
+    "$MP_BENUTZER" "$1" "$2" "$MP_BENUTZER"
+}
+health_warte() { # $1 = Basis-URL, $2 = erwarteter Status; wartet bis 40 s und gibt den letzten Status aus
+  local h="" i
+  for i in $(seq 1 40); do
+    h=$(status_von "$1/api/health"); [ "$h" = "$2" ] && break
+    sleep 1
+  done
+  echo "$h"
+}
+
+pruefe "vorher: ohne SMTP meldet der Healthcheck eine Stoerung (503, SMTP)" \
+  "$([ "$(rumpf_und_status "${BASIS}/api/health")" = "503" ] && grep -q 'SMTP' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$(cat /tmp/gbs-rumpf.txt)"
+
+# --- Erstes Admin-Konto ohne Mail (SPEC 5.5). Im Betrieb mit -it und verdeckter
+# Eingabe; hier ueber eine Pipe (das Skript laeuft dann ohne Terminal weiter).
+SKRIPT_AUSGABE=$(printf '%s\n' "$MAIL_ADMIN" "Mara" "Mailbeauftragt" "$MAIL_ADMIN_PW" "$MAIL_ADMIN_PW" \
+  | docker exec -i gbs-durchstich node admin-anlegen.js 2>&1)
+SKRIPT_EXIT=$?
+pruefe "admin-anlegen.js legt das Konto an (Exit 0) und nennt die Anmeldeseite" \
+  "$([ "$SKRIPT_EXIT" = "0" ] && [ "$(enthaelt "$SKRIPT_AUSGABE" 'https://durchstich.example.org/anmelden/passwort')" = "1" ] && echo 1 || echo 0)" "$SKRIPT_EXIT $SKRIPT_AUSGABE"
+pruefe "die Ausgabe des Skripts enthaelt das Passwort nicht" "$(fehlt_in "$SKRIPT_AUSGABE" "$MAIL_ADMIN_PW")"
+MA_ID=$($PSQL "select id from personen where email='${MAIL_ADMIN}';")
+pruefe "das Konto ist AKTIV, hat nur die Rolle ADMIN und ein scrypt-Passwort" \
+  "$(gleich "$($PSQL "select p.\"statusCode\" || '/' || (select string_agg(\"rolleCode\", ',') from person_rolle where \"personId\"=p.id) || '/' || case when p.\"passwortHash\" like 'scrypt\$%' then 'scrypt' else 'anders' end from personen p where p.id='${MA_ID}';")" "AKTIV/ADMIN/scrypt")"
+pruefe "Anlage und Passwort stehen im Audit (SYSTEM, ohne Akteur, Anlass ADMIN_SKRIPT), ohne Hash" \
+  "$(gleich "$($PSQL "select (select count(*) from audit_log where \"objektId\"='${MA_ID}' and quelle='SYSTEM' and \"akteurId\" is null and nachher->>'anlass'='ADMIN_SKRIPT' and aktion in ('PERSON_ANGELEGT','PASSWORT_GESETZT')) || '/' || (select count(*) from audit_log where \"objektId\"='${MA_ID}' and coalesce(vorher::text,'') || coalesce(nachher::text,'') like '%scrypt%');")" "2/0")"
+
+rm -f /tmp/gbs-kopf-mail.txt
+PW_STATUS=$(curl -s -D /tmp/gbs-kopf-mail.txt -o /tmp/gbs-rumpf.txt -w '%{http_code}' -X POST "${BASIS}/api/auth/passwort" \
+  -H 'Content-Type: application/json' -H 'X-Real-Ip: 203.0.113.152' \
+  -d "{\"email\":\"${MAIL_ADMIN}\",\"passwort\":\"${MAIL_ADMIN_PW}\"}")
+KEKS_MAIL=$(grep -i '^set-cookie:' /tmp/gbs-kopf-mail.txt | head -1 | sed 's/^[^:]*: //' | cut -d';' -f1)
+pruefe "Anmeldung mit dem Passwort aus dem Skript, ohne jede Mail (200, Sitzung)" \
+  "$([ "$PW_STATUS" = "200" ] && [ -n "$KEKS_MAIL" ] && echo 1 || echo 0)" "$PW_STATUS $(cat /tmp/gbs-rumpf.txt)"
+SEITE=$(curl -s "${BASIS}/verwaltung/einstellungen/mailversand" -H "Cookie: ${KEKS_MAIL}")
+pruefe "die Seite „E-Mail-Versand“ zeigt „Nicht eingerichtet“, eine Testmail geht noch nicht" \
+  "$([ "$(enthaelt "$SEITE" 'Nicht eingerichtet')" = "1" ] && [ "$(enthaelt "$SEITE" 'Eine Testmail geht erst, wenn ein Zugang gilt.')" = "1" ] && echo 1 || echo 0)"
+
+# --- Mailpit: STARTTLS Pflicht, Anmeldung nur mit Benutzer und Passwort.
+printf '%s:%s\n' "$MP_BENUTZER" "$MP_PASSWORT" > "${MAIL_ZERT}/smtp-zugang.txt"
+chmod 644 "${MAIL_ZERT}/smtp-zugang.txt"
+docker rm -f gbs-durchstich-mailpit > /dev/null 2>&1
+docker run -d --name gbs-durchstich-mailpit -p 2525:2525 -p 18025:8025 -v "${MAIL_ZERT}:/mail-zert:ro" \
+  axllent/mailpit:v1.35.1 --smtp 0.0.0.0:2525 --smtp-require-starttls \
+  --smtp-tls-cert /mail-zert/smtp.crt --smtp-tls-key /mail-zert/smtp.key \
+  --smtp-auth-file /mail-zert/smtp-zugang.txt > /dev/null
+for i in $(seq 1 30); do curl -s -o /dev/null "${MP_API}/messages" && break; sleep 1; done
+pruefe "Mailpit laeuft (STARTTLS Pflicht, Anmeldung mit Passwort)" \
+  "$(gleich "$(mp_anzahl "to:${MAIL_ADMIN}")" "0")"
+
+# --- Bestehende Installation mit SMTP in der .env (Abnahme 6): ein zweiter
+# Server gegen dieselbe Datenbank, noch ohne gespeicherte Konfiguration.
+docker rm -f gbs-durchstich-envsmtp > /dev/null 2>&1
+docker run -d --name gbs-durchstich-envsmtp -p 3103:3000 \
+  -e DATABASE_URL="postgresql://gbs:gbs_dev_2026@host.docker.internal:5434/${DBNAME}?schema=public" \
+  -e SESSION_SECRET="$(openssl rand -hex 32)" \
+  -e ENCRYPTION_KEY="$(openssl rand -hex 32)" \
+  -e APP_URL="https://durchstich.example.org" \
+  -e TZ=Europe/Berlin \
+  -e SMTP_HOST="host.docker.internal" -e SMTP_PORT="2525" \
+  -e SMTP_USER="$MP_BENUTZER" -e SMTP_PASSWORD="$MP_PASSWORT" -e MAIL_ABSENDER_ADRESSE="$MP_BENUTZER" \
+  -v "${MAIL_ZERT}:/mail-zert:ro" -e NODE_EXTRA_CA_CERTS=/mail-zert/smtp.crt \
+  gbs-campus-test:local > /dev/null
+ENV_H=$(health_warte "http://localhost:3103" "200")
+rm -f /tmp/gbs-kopf-env.txt
+curl -s -D /tmp/gbs-kopf-env.txt -o /dev/null -X POST "http://localhost:3103/api/auth/passwort" \
+  -H 'Content-Type: application/json' -H 'X-Real-Ip: 203.0.113.153' \
+  -d "{\"email\":\"${MAIL_ADMIN}\",\"passwort\":\"${MAIL_ADMIN_PW}\"}"
+KEKS_ENV=$(grep -i '^set-cookie:' /tmp/gbs-kopf-env.txt | head -1 | sed 's/^[^:]*: //' | cut -d';' -f1)
+ENV_API=$(curl -s "http://localhost:3103/api/einstellungen/mailversand" -H "Cookie: ${KEKS_ENV}")
+ENV_SEITE=$(curl -s "http://localhost:3103/verwaltung/einstellungen/mailversand" -H "Cookie: ${KEKS_ENV}")
+pruefe "SMTP aus der .env (ohne Speicherung): healthy, die Seite zeigt „Aus der Server-Konfiguration“" \
+  "$([ "$ENV_H" = "200" ] && [ "$(enthaelt "$ENV_API" '"quelle":"ENV"')" = "1" ] && [ "$(enthaelt "$ENV_SEITE" 'Aus der Server-Konfiguration')" = "1" ] && echo 1 || echo 0)" "HTTP ${ENV_H}"
+pruefe "die API zeigt das Passwort aus der .env nicht" "$(fehlt_in "$ENV_API" "$MP_PASSWORT")"
+ENV_TM=$(status_von -X POST "http://localhost:3103/api/einstellungen/mailversand/testmail" -H "Cookie: ${KEKS_ENV}")
+pruefe "die Testmail geht wie bisher ueber die .env (Mailpit)" \
+  "$([ "$ENV_TM" = "200" ] && [ "$(mp_warte "to:${MAIL_ADMIN} subject:Testmail" 1)" = "1" ] && echo 1 || echo 0)" "$ENV_TM"
+docker rm -f gbs-durchstich-envsmtp > /dev/null 2>&1
+
+# --- SMTP in der Oberflaeche eintragen (Abnahme 1, 2 und 4).
+M="${BASIS}/api/einstellungen/mailversand"
+FALSCH1=$(rumpf_und_status -X PUT "$M" -H "Cookie: ${KEKS_MAIL}" -H 'Content-Type: application/json' -d "$(mail_form 'falsches-Passwort' 'GBS Campus')")
+pruefe "falsches SMTP-Passwort: nicht gespeichert (400) mit verstaendlicher Meldung" \
+  "$([ "$FALSCH1" = "400" ] && grep -q 'Benutzer oder Passwort abgelehnt' /tmp/gbs-rumpf.txt && grep -q 'Nicht gespeichert' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$FALSCH1 $(cat /tmp/gbs-rumpf.txt)"
+pruefe "dabei bleibt die Datenbank leer, der Server ohne SMTP (503)" \
+  "$([ "$($PSQL "select count(*) from mail_konfiguration;")" = "0" ] && [ "$(status_von "${BASIS}/api/health")" = "503" ] && echo 1 || echo 0)"
+# Zielsperre: Der Server des Portals selbst ist kein erlaubter Mailserver —
+# weder beim Pruefen noch beim Speichern, und es entsteht keine Verbindung.
+EIGENER=$(mail_form 'egal-1234' 'GBS Campus' | sed 's/"host":"host.docker.internal"/"host":"localhost"/')
+ZIEL_P=$(rumpf_und_status -X POST "${M}/pruefen" -H "Cookie: ${KEKS_MAIL}" -H 'Content-Type: application/json' -d "$EIGENER")
+pruefe "Verbindung pruefen an localhost: abgelehnt (EZIEL) mit Erklaerung" \
+  "$([ "$ZIEL_P" = "200" ] && grep -q '"verbunden":false' /tmp/gbs-rumpf.txt && grep -q 'EZIEL' /tmp/gbs-rumpf.txt && grep -q 'nicht erlaubt' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$ZIEL_P $(cat /tmp/gbs-rumpf.txt)"
+ZIEL_S=$(rumpf_und_status -X PUT "$M" -H "Cookie: ${KEKS_MAIL}" -H 'Content-Type: application/json' -d "$EIGENER")
+pruefe "Speichern mit localhost: nicht gespeichert (400), die Datenbank bleibt leer" \
+  "$([ "$ZIEL_S" = "400" ] && grep -q 'nicht erlaubt' /tmp/gbs-rumpf.txt && [ "$($PSQL "select count(*) from mail_konfiguration;")" = "0" ] && echo 1 || echo 0)" "$ZIEL_S $(cat /tmp/gbs-rumpf.txt)"
+RICHTIG=$(rumpf_und_status -X PUT "$M" -H "Cookie: ${KEKS_MAIL}" -H 'Content-Type: application/json' -d "$(mail_form "$MP_PASSWORT" 'GBS Campus')")
+pruefe "richtiges Passwort: geprueft und gespeichert (200); die Warnung geht erstmals ueber den neuen Zugang" \
+  "$([ "$RICHTIG" = "200" ] && grep -q '"weg":"NEU_ERSTMALS"' /tmp/gbs-rumpf.txt && grep -q '"gesendet":[1-9]' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$RICHTIG $(cat /tmp/gbs-rumpf.txt)"
+H_NACH=$(health_warte "$BASIS" "200")
+pruefe "der Healthcheck steht auf 200 — ohne Neustart des Servers" \
+  "$([ "$H_NACH" = "200" ] && [ "$(docker inspect -f '{{.State.StartedAt}}' gbs-durchstich)" = "$STARTZEIT" ] && echo 1 || echo 0)" "$H_NACH"
+pruefe "die Warnung ist bei Mailpit angekommen (an die Administratorin)" \
+  "$([ "$(mp_warte "to:${MAIL_ADMIN} subject:Sicherheitshinweis" 1)" -ge 1 ] && echo 1 || echo 0)" "$(mp_anzahl "to:${MAIL_ADMIN}")"
+API_NACH=$(curl -s "$M" -H "Cookie: ${KEKS_MAIL}")
+pruefe "die API nennt den gespeicherten Zugang als aktiv (Quelle Oberflaeche), ohne das Passwort" \
+  "$([ "$(enthaelt "$API_NACH" '"quelle":"OBERFLAECHE"')" = "1" ] && [ "$(fehlt_in "$API_NACH" "$MP_PASSWORT")" = "1" ] && echo 1 || echo 0)" "$API_NACH"
+pruefe "in der Datenbank steht das Passwort nur verschluesselt" \
+  "$(gleich "$($PSQL "select count(*) from mail_konfiguration where \"passwortVerschluesselt\" is not null and \"passwortVerschluesselt\" not like '%${MP_PASSWORT}%';")" "1")"
+SEITE=$(curl -s "${BASIS}/verwaltung/einstellungen/mailversand" -H "Cookie: ${KEKS_MAIL}")
+pruefe "die Seite zeigt „Aktiv“, die Testmail geht an die eigene Adresse" \
+  "$([ "$(enthaelt "$SEITE" 'Aktiv')" = "1" ] && [ "$(enthaelt "$SEITE" "Die Testmail geht an ${MAIL_ADMIN}")" = "1" ] && echo 1 || echo 0)"
+TM=$(status_von -X POST "${M}/testmail" -H "Cookie: ${KEKS_MAIL}")
+pruefe "die Testmail aus der Oberflaeche kommt bei Mailpit an" \
+  "$([ "$TM" = "200" ] && [ "$(mp_warte "to:${MAIL_ADMIN} subject:Testmail" 2)" = "2" ] && echo 1 || echo 0)" "$TM"
+
+# Zweite Aenderung: gleicher Server und Benutzer, Passwortfeld leer — das
+# gespeicherte gilt weiter. Die Warnung geht jetzt ueber den bisherigen Zugang.
+ZWEITE=$(rumpf_und_status -X PUT "$M" -H "Cookie: ${KEKS_MAIL}" -H 'Content-Type: application/json' -d "$(mail_form '' 'GBS Campus Verwaltung')")
+pruefe "Aenderung ohne erneutes Passwort: 200, Warnung ueber den bisherigen Zugang" \
+  "$([ "$ZWEITE" = "200" ] && grep -q '"weg":"BISHERIG"' /tmp/gbs-rumpf.txt && grep -q '"gesendet":[1-9]' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$ZWEITE $(cat /tmp/gbs-rumpf.txt)"
+FALSCH2=$(rumpf_und_status -X PUT "$M" -H "Cookie: ${KEKS_MAIL}" -H 'Content-Type: application/json' -d "$(mail_form 'wieder-falsch' 'Fremder Absender')")
+pruefe "falsches Passwort bei aktiver Konfiguration: abgelehnt (400), die bisherige gilt weiter" \
+  "$([ "$FALSCH2" = "400" ] && [ "$($PSQL "select \"absenderName\" from mail_konfiguration;")" = "GBS Campus Verwaltung" ] && [ "$(status_von "${BASIS}/api/health")" = "200" ] && echo 1 || echo 0)" "$FALSCH2 $(cat /tmp/gbs-rumpf.txt)"
+pruefe "beide Aenderungen stehen im Audit, die Warnungen im Versandprotokoll als gesendet" \
+  "$(gleich "$($PSQL "select (select count(*) from audit_log where aktion='MAIL_KONFIGURATION_GEAENDERT') || '/' || (select count(*) > 0 from email_versand where \"vorlageCode\"='MAIL_KONFIGURATION_GEAENDERT' and status='GESENDET');")" "2/true")"
+
+# --- Anmeldelink per Mail: anfordern, aus Mailpit lesen, anmelden.
+LINK_ANF=$(status_von -X POST "${BASIS}/api/auth/anmelden" -H 'Content-Type: application/json' -H 'X-Real-Ip: 203.0.113.154' -d "{\"email\":\"${MAIL_ADMIN}\"}")
+mp_warte "to:${MAIL_ADMIN} subject:Zugang" 1 > /dev/null
+LINK_TOKEN=$(mp_text "to:${MAIL_ADMIN} subject:Zugang" | grep -o 'anmelden/token#token=[A-Za-z0-9_-]*' | head -1 | sed 's/^.*#token=//')
+pruefe "der Anmeldelink kommt bei Mailpit an" \
+  "$([ "$LINK_ANF" = "200" ] && [ -n "$LINK_TOKEN" ] && echo 1 || echo 0)" "$LINK_ANF"
+rm -f /tmp/gbs-kopf-link.txt
+LINK_STATUS=$(curl -s -D /tmp/gbs-kopf-link.txt -o /dev/null -w '%{http_code}' -X POST "${BASIS}/api/auth/token" \
+  -H 'Content-Type: application/json' -d "{\"token\":\"${LINK_TOKEN}\"}")
+KEKS_LINK=$(grep -i '^set-cookie:' /tmp/gbs-kopf-link.txt | head -1 | sed 's/^[^:]*: //' | cut -d';' -f1)
+pruefe "die Anmeldung mit diesem Link klappt" \
+  "$([ "$LINK_STATUS" = "200" ] && [ -n "$KEKS_LINK" ] && [ "$(status_von "${M}" -H "Cookie: ${KEKS_LINK}")" = "200" ] && echo 1 || echo 0)" "$LINK_STATUS"
+
+# --- Worker: eigener Prozess wie der worker-Dienst, ohne SMTP in der Umgebung.
+# Eine offene Einladung am Erinnerungsstichtag T-14 (wie in Abschnitt 26).
+W_SEM=$($PSQL "insert into semester (id, code, bezeichnung, start, ende, \"erstelltAm\") values (gen_random_uuid(), 'MAIL-T14', 'Erinnerung ueber Mailpit', '$(tag 14)', '$(tag 100)', now()) returning id;")
+W_PERSON=$(person_anlegen Wilma Worker AKTIV)
+$PSQL "insert into teilnahmen (id, \"personId\", \"semesterId\", teilnahmeform, \"eingeladenAm\", \"bestaetigungTokenHash\", \"bestaetigungLaeuftAb\", \"erstelltAm\") values (gen_random_uuid(), '${W_PERSON}', '${W_SEM}', 'SCHUELER', now(), '$(hash_von "$(neuer_token)")', '$(tag 14)', now());" > /dev/null
+docker exec -e WORKER_EINMAL=1 gbs-durchstich node worker.js > /tmp/gbs-worker-mail.log 2>&1
+pruefe "der Worker verschickt die Erinnerung ueber den gespeicherten Zugang (Mailpit, Protokoll GESENDET)" \
+  "$([ "$(mp_warte "to:wilma.worker@beispiel.de" 1)" -ge 1 ] && [ "$($PSQL "select count(*) from email_versand where \"personId\"='${W_PERSON}' and \"vorlageCode\"='UEBERLEITUNG_ERINNERUNG' and status='GESENDET';")" = "1" ] && echo 1 || echo 0)" "$(tail -3 /tmp/gbs-worker-mail.log)"
+
+# --- Das SMTP-Passwort steht nirgends im Klartext (Abnahme 4).
+pruefe "kein Audit-Eintrag und keine Zeile im Versandprotokoll enthaelt das SMTP-Passwort" \
+  "$(gleich "$($PSQL "select (select count(*) from audit_log where coalesce(vorher::text,'') || coalesce(nachher::text,'') like '%${MP_PASSWORT}%') + (select count(*) from email_versand where coalesce(fehler,'') || betreff like '%${MP_PASSWORT}%');")" "0")"
+pruefe "weder das Server-Log noch das Worker-Log enthaelt das SMTP-Passwort" \
+  "$([ -z "$( { docker logs gbs-durchstich 2>&1; cat /tmp/gbs-worker-mail.log; } | grep -F "$MP_PASSWORT")" ] && echo 1 || echo 0)"
+docker rm -f gbs-durchstich-mailpit > /dev/null 2>&1
+rm -rf "${MAIL_ZERT}"
+
+# 879 Pruefungen plus diese eine, die sich selbst mitzaehlt. Im Text stehen 864
 # Aufrufe; der in der Protokoll-Schleife von Abschnitt 19 laeuft 17-mal
-# (833 + 17 = 850). Kein Aufruf steht in einem if-Zweig — die Zahl ist fest.
-SOLL=850
+# (863 + 17 = 880). Kein Aufruf steht in einem if-Zweig — die Zahl ist fest.
+SOLL=880
 pruefe "alle ${SOLL} Pruefungen sind gelaufen" "$(gleich "$((ok + fehler + 1))" "${SOLL}")" "$((ok + fehler + 1))"
 
 echo

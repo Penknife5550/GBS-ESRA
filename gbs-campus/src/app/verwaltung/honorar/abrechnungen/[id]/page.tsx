@@ -4,7 +4,7 @@ import { ladeMitRecht, hatRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { euro } from "@/lib/honorar";
 import { datum, datumZeit, heuteBerlin } from "@/lib/datum";
-import { dmsAdresse } from "@/lib/konfiguration";
+import { dmsAdresse } from "@/lib/mail-konfiguration-io";
 import { ladeAbrechnung } from "@/lib/honorar-abrechnung-io";
 import {
   DMS_NICHT_EINGERICHTET,
@@ -44,11 +44,11 @@ export default async function AbrechnungDetailSeite({
   const nachsendbar = pruefeAbrechnungNachversand(a) === null;
   // Ohne DMS-Adresse endete „Beleg erneut senden“ sicher in einer 500 — dann
   // weder Knopf noch Aufforderung zum Nachsenden, sondern der Grund.
-  const dmsEingerichtet = dmsAdresse() !== null;
+  const dmsEingerichtet = (await dmsAdresse()) !== null;
   // Ausgang der Freigabe (?freigabe=…, gesetzt vom Freigabe-Knopf, der mit dem
   // Statuswechsel aushängt). Nur, solange er zum Stand passt: Nach einem
   // Nachversand ist „nicht zugestellt“ überholt, und „keine DMS-Adresse“ ist es,
-  // sobald DMS_EMAIL eingerichtet ist (dann ist Nachsenden erstmals möglich).
+  // sobald ein DMS-Postfach eingerichtet ist (dann ist Nachsenden erstmals möglich).
   const freigabe = istDmsVersand(sp.freigabe) ? sp.freigabe : null;
   const keineAdresseGemeldet = freigabe === "KEINE_ADRESSE" && !dmsEingerichtet;
   const freigabeText =
@@ -222,7 +222,7 @@ export default async function AbrechnungDetailSeite({
         {a.status === "FREIGEGEBEN" && (
           <>
             {/* Direkt nach einer Freigabe ohne DMS-Adresse sagt die Freigabe-Meldung oben schon dasselbe —
-                aber nur, solange DMS_EMAIL fehlt; danach ist hier zum Nachsenden aufzufordern. */}
+                aber nur, solange das DMS-Postfach fehlt; danach ist hier zum Nachsenden aufzufordern. */}
             {!a.dmsGesendetAm && !keineAdresseGemeldet && (
               <p className="mb-3 rounded-lg bg-credo-gelb/10 px-3 py-2 text-sm text-foreground">
                 {dmsEingerichtet

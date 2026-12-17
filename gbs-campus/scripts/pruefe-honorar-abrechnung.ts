@@ -150,8 +150,8 @@ pruefe(
 );
 const ohneAdresse = nachversandErgebnis("HONA-X", "KEINE_ADRESSE");
 pruefe(
-  "keine DMS-Adresse ⇒ 500 mit Nennung von DMS_EMAIL",
-  !ohneAdresse.ok && statusFuer(ohneAdresse.code) === 500 && ohneAdresse.meldung.includes("DMS_EMAIL"),
+  "keine DMS-Adresse ⇒ 500 mit Verweis auf Einstellungen → E-Mail-Versand",
+  !ohneAdresse.ok && statusFuer(ohneAdresse.code) === 500 && ohneAdresse.meldung.includes("Einstellungen → E-Mail-Versand"),
   ohneAdresse,
 );
 const laeuft = nachversandErgebnis("HONA-X", "LAEUFT");
@@ -173,7 +173,10 @@ pruefe(
   textFehl.includes("Administrator") && textFehl.includes("Betrieb") && textFehl.includes("Beleg erneut senden"),
   textFehl,
 );
-pruefe("keine DMS-Adresse: nennt DMS_EMAIL", dmsVersandText("HONA-X", "KEINE_ADRESSE").includes("DMS_EMAIL"));
+pruefe(
+  "keine DMS-Adresse: verweist auf Einstellungen → E-Mail-Versand",
+  dmsVersandText("HONA-X", "KEINE_ADRESSE").includes("Einstellungen → E-Mail-Versand"),
+);
 const textOk = dmsVersandText("HONA-X", "GESENDET");
 pruefe("gesendet: meldet den Versand ohne Einschränkung", textOk.includes("gesendet") && !textOk.includes("nicht"), textOk);
 pruefe(
@@ -184,8 +187,8 @@ pruefe(
     !istDmsVersand(undefined),
 );
 pruefe(
-  "ohne DMS-Adresse: Hinweis nennt DMS_EMAIL und den Administrator statt eines Knopfs, der sicher scheitert",
-  DMS_NICHT_EINGERICHTET.includes("DMS_EMAIL") && DMS_NICHT_EINGERICHTET.includes("Administrator"),
+  "ohne DMS-Adresse: Hinweis nennt die Einstellungen und den Administrator statt eines Knopfs, der sicher scheitert",
+  DMS_NICHT_EINGERICHTET.includes("Einstellungen → E-Mail-Versand") && DMS_NICHT_EINGERICHTET.includes("Administrator"),
 );
 
 console.log("\n7. Begleitmail ans DMS (Erstversand und Nachversand)");
@@ -302,7 +305,7 @@ pruefe(
 );
 pruefe(
   "ohne DMS-Adresse zeigt die Detailseite statt „Beleg erneut senden“ und der Nachsende-Aufforderung den Grund",
-  /const dmsEingerichtet = dmsAdresse\(\) !== null;/.test(detailSeite) &&
+  /const dmsEingerichtet = \(await dmsAdresse\(\)\) !== null;/.test(detailSeite) &&
     /!dmsEingerichtet \?\s*\(\s*<span[^>]*>\{DMS_NICHT_EINGERICHTET\}/.test(detailSeite) &&
     /: `Der Zahlungsbeleg ist noch nicht im DMS angekommen\. \$\{DMS_NICHT_EINGERICHTET\}`/.test(detailSeite),
 );

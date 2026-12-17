@@ -62,6 +62,12 @@ export const RECHT = {
   HONORAR_ABRECHNEN: "HONORAR_ABRECHNEN",
   BENUTZER_VERWALTEN: "BENUTZER_VERWALTEN",
   SYSTEM_EINSTELLUNGEN: "SYSTEM_EINSTELLUNGEN",
+  /**
+   * SMTP-Zugang und DMS-Postfach einrichten (11_SPEC-Mailversand-Einstellungen,
+   * E-28). Getrennt von SYSTEM_EINSTELLUNGEN: Wer den Zugang ändert, kann alle
+   * Mails des Portals umleiten — auch die Anmeldelinks.
+   */
+  SYSTEM_MAILVERSAND: "SYSTEM_MAILVERSAND",
   AUDIT_LESEN: "AUDIT_LESEN",
   /** Noch ohne Funktion: Keine Route prüft dieses Recht. */
   IMPERSONATION: "IMPERSONATION",

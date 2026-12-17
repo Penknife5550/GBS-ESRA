@@ -1,4 +1,4 @@
-# Übergabe — Stand 27.09.2026
+# Übergabe — Stand 15.12.2026
 
 Diese Datei ist der Einstieg in eine neue Arbeitssitzung. Sie enthält, was man wissen muss, ohne den
 bisherigen Gesprächsverlauf zu kennen: was zuerst zu tun ist, wie man das Projekt zum Laufen bringt,
@@ -13,7 +13,121 @@ Fachliche Fragen beantwortet [`../1_Bauplan.html`](../1_Bauplan.html), technisch
 
 ---
 
-## Neuester Stand (27.09.2026, spät): Empfehlungen für den Semesterbetrieb
+## Neuester Stand (15.12.2026): Inbetriebnahme — es fehlt nur SMTP
+
+**Lage auf dem Server** (Caddy-Variante, gestartet im Hauptordner des Repos):
+
+- `sudo docker compose up -d --build` ist durchgelaufen: 25 Migrationen, Seed, Worker und Backup in Ordnung,
+  im Log steht `[START] Konfiguration vollständig.`
+- `gbs-app` steht trotzdem auf `unhealthy`. `/api/health` antwortet mit 503:
+  `{"error":"Nicht betriebsbereit","stoerungen":["SMTP nicht konfiguriert — ohne Passwort kann sich niemand anmelden"]}`
+- **Ursache:** In der `.env` auf dem Server fehlen die SMTP-Werte. Das ist kein Fehler im Code: In Produktion
+  gilt fehlendes SMTP absichtlich als Störung, weil der Anmeldelink per Mail für ein neues Konto der einzige Weg
+  hinein ist. Ein Passwort lässt sich erst nach der ersten Anmeldung setzen.
+- `DMS_EMAIL` ist leer. Der Start warnt, blockiert aber nichts.
+- Nicht geprüft: ob der Caddy-Block schon eingehängt ist und ob es schon ein Admin-Konto gibt.
+
+**Entstanden am 15.12.2026** auf dem Branch `claude/peaceful-hawking-uolumq`,
+[Pull Request #1](https://github.com/Penknife5550/GBS-ESRA/pull/1) nach `main` (noch offen):
+
+- [`../DEPLOY.md`](../DEPLOY.md):
+  - Abschnitt 3: SMTP ist Pflicht, das Passwort gehört in einfache Anführungszeichen, dazu SPF/DKIM/DMARC.
+  - Abschnitt 4: `Konfiguration vollständig.` prüft SMTP nicht.
+  - Abschnitt 6: zuerst abfragen, ob es schon ein Admin-Konto gibt.
+  - Neuer Abschnitt „Störungen“: Health-Abfrage, `.env`-Änderungen übernehmen, `DB_PASSWORD` ändern, Anmeldelink
+    kommt nicht an, Fehlercodes, Drossel zurücksetzen, warum `NODE_ENV` kein Umweg ist.
+- [`.env.example`](.env.example): Hinweis zu den Anführungszeichen beim `SMTP_PASSWORD`.
+- Code-Review (Stufe max) über die neuen Texte: 8 Befunde, alle behoben. Geprüft gegen PostgreSQL 16 mit allen
+  25 Migrationen, mit Docker Compose v5.7.1 und mit nodemailer 8.0.11 (Fehlercodes). Kein Code geändert.
+
+Bis zum Merge steht die neue Anleitung nur auf dem Branch. Für die Schritte unten ist auf dem Server weder ein
+`git pull` noch ein Neubau nötig.
+
+**Geklärt am 15.12.: SMTP lässt sich nicht in der Oberfläche eintragen.** (Überholt: Am 17.12. hat der
+Projektverantwortliche die Erweiterung doch beauftragt, siehe `../11_SPEC-Mailversand-Einstellungen.md`.)
+
+- Verwaltung → Einstellungen kennt nur die Bereiche `ANMELDUNG`, `AUTH`, `BEITRAG`, `BETRIEB` und `SEMESTER`
+  (`src/lib/einstellungen.ts`). Der Mailer liest SMTP nur aus Umgebungsvariablen (`src/lib/mailer.ts`,
+  `smtpKonfiguriert()` in `src/lib/konfiguration.ts`).
+- Henne-Ei-Problem: Die Einstellungsseite verlangt eine Anmeldung mit dem Recht `SYSTEM_EINSTELLUNGEN`, und ohne
+  SMTP gibt es keinen Anmeldelink.
+- Eine Erweiterung „SMTP in den Einstellungen“ wurde besprochen und **nicht empfohlen**. Für den ersten Start
+  braucht es trotzdem die `.env`. Das Mail-Passwort läge zusätzlich in der Datenbank. Und wer Admin-Zugang hat,
+  könnte die Mails über einen eigenen Server umleiten und die Anmeldelinks aller Nutzer mitlesen. Nicht
+  beauftragt; falls gewünscht, zuerst als SPEC.
+
+> **Seit dem 17.12.2026 gibt es einen zweiten Weg** (Mailversand-SPEC, P1 bis P5, ebenfalls in Pull Request #1):
+> Nach Merge und Neubau legt `sudo docker exec -it gbs-app node admin-anlegen.js` das erste Admin-Konto mit
+> Passwort an, und der Admin trägt SMTP unter Einstellungen → E-Mail-Versand ein (`DEPLOY.md`, Abschnitt 6).
+> Der Weg über die `.env` unten gilt weiter, etwa solange Pull Request #1 nicht gemerged ist.
+
+**Nächste Schritte auf dem Server** (im Hauptordner des Repos, Einzelheiten in `DEPLOY.md`, Abschnitt „Störungen“):
+
+1. Den SMTP-Zugang für `no-reply@gbs-minden.de` besorgen: Server, Port, Benutzer, Passwort. Den hat, wer die Mail
+   von `gbs-minden.de` verwaltet. Bei Google Workspace oder Microsoft 365 reicht das normale Kontopasswort meist
+   nicht, dort braucht es ein App-Passwort bzw. eine freigeschaltete SMTP-Anmeldung.
+2. In der `.env` die vorhandenen Zeilen ausfüllen: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD='…'`
+   (einfache Anführungszeichen) und `SMTP_SECURE` (Port 587: `false`, Port 465: `true`).
+3. `sudo docker compose config -q` ausführen. Keine Ausgabe ist gut. Erscheint `The "…" variable is not set`,
+   steht das Passwort nicht in einfachen Anführungszeichen.
+4. `sudo docker compose up -d` ausführen, nicht `restart`. Nach etwa einer Minute zeigt `sudo docker compose ps`
+   `gbs-app` als `healthy`.
+5. `curl -sS --max-time 15 https://gbs.fes-credo.de/api/health` ausführen. Kommt kein JSON zurück, den
+   Caddy-Block nach `DEPLOY.md` Abschnitt 5 einhängen.
+6. Das Admin-Konto nach `DEPLOY.md` Abschnitt 6 anlegen: erst abfragen, dann anlegen.
+7. Auf `https://gbs.fes-credo.de/anmelden` den Link anfordern, danach unter „Meine Daten“ ein Passwort setzen.
+
+Kommt kein Link an, zeigt `sudo docker compose logs app | grep -F '[MAIL]'` den Grund. Die Fehlercodes und das
+Zurücksetzen der Drossel erklärt `DEPLOY.md`, Abschnitt „Störungen“.
+
+**Offen:**
+
+- Merge von Pull Request #1 (Entscheidung des Projektverantwortlichen).
+- Auf Wunsch des Projektverantwortlichen soll der Admin SMTP künftig in der Oberfläche einrichten. Die Planung
+  steht in [`../11_SPEC-Mailversand-Einstellungen.md`](../11_SPEC-Mailversand-Einstellungen.md). Sie ist am
+  17.12.2026 freigegeben (E-25 bis E-29 wie empfohlen). E-30 ist mit P3 entschieden: Die Konten liegen nicht
+  bei Microsoft, der Versand läuft über SMTP mit Benutzer und Passwort, ohne Anbieter-Vorlagen.
+  - **P1 ist umgesetzt:** Tabelle `mail_konfiguration` (Migration 26), Kernlogik, Mailer, Worker, Healthcheck
+    und Startprüfung lesen „Einstellungen vor `.env`“. Was abweicht und warum, steht in Abschnitt 8.1 der SPEC.
+  - **P2 ist umgesetzt:** API unter `/api/einstellungen/mailversand` (GET, PUT, `pruefen`, `testmail`), neues
+    Recht `SYSTEM_MAILVERSAND` (nur ADMIN), Audit ohne Passwort, Warnung an Admins und Schulleitung über den
+    bisherigen Zugang, Drossel. Abweichungen und Entscheidungen im Bau stehen in Abschnitt 8.1 der SPEC.
+  - **P3 ist umgesetzt:** Karte auf `/verwaltung/einstellungen` und eigene Seite
+    `/verwaltung/einstellungen/mailversand` (beides nur mit `SYSTEM_MAILVERSAND`). Dabei wurde eine Lücke aus P2
+    geschlossen: Das gespeicherte Passwort gilt nur noch für denselben Server und Benutzer. Abweichungen und
+    Entscheidungen im Bau stehen in Abschnitt 8.1 der SPEC.
+  - **P4 ist umgesetzt:** `scripts/admin-anlegen.ts`, im Image `node admin-anlegen.js`, legt das erste
+    Admin-Konto mit Passwort an (oder macht eine vorhandene Person nach Rückfrage zum Admin). `DEPLOY.md`
+    beschreibt den Weg „Skript, anmelden, Mailversand in der Oberfläche“; SMTP gehört nicht mehr in die `.env`,
+    außer bei Traefik. Einzelheiten in Abschnitt 8.1 der SPEC.
+  - **Ohne gespeicherte Zeile ändert sich nichts.** Es gilt weiter die `.env`; die Seite zeigt dann „Aus der
+    Server-Konfiguration“.
+  - **Prüfzahlen seit P5:**
+    - `npm run pruefen`: 1526 in 21 Skripten (im Image-Build 1508, siehe SPEC 8.1);
+    - `npm run pruefen:db`: 19 + 18 + 72.
+    - `pruefe-mailversand-db.ts` braucht einen freien Port 2525 auf 127.0.0.1. Es lässt eine Testperson
+      `pruefskript-mailversand-admin@example.invalid` ohne Rollen stehen, weil sie im Audit steht.
+    - `pruefe-auskunft-db.ts` braucht wie bisher einen `ENCRYPTION_KEY` in der Umgebung.
+  - **P5 (17.12.2026):**
+    - Image gebaut, Durchstich **880/880** mit Mailpit, `pruefen:db` 19 + 18 + 72 im Builder-Image, alle grün.
+    - Der Durchstich fand einen Fehler im Admin-Skript unter Node 24 (Antworten über eine Pipe); behoben.
+    - Code-Review: beide Befunde behoben. Die Warnung nach einer Änderung geht nacheinander über eine
+      Verbindung; „Verbindung prüfen“ und Speichern lehnen den Server des Portals selbst ab (`EZIEL`),
+      private Netze bleiben erlaubt. Einzelheiten und die Schritte für den Deploy in Abschnitt 8.1 der SPEC.
+  - **Entschieden am 17.12.2026:** alle Bau-Entscheidungen aus P2 bis P4 bestätigt, private Netze bei der
+    Zielsperre erlaubt, Traefik und der Versand-Pool bleiben, die Honorar-Hinweise verweisen jetzt auf die
+    Einstellungen (SPEC 8.1).
+  - **Als Nächstes:** der Deploy auf dem Server (Schritte in SPEC 8.1).
+- SMTP-Zugang sowie SPF/DKIM/DMARC für `gbs-minden.de`, beim IT-Dienstleister (siehe
+  [`../0_LIESMICH.md`](../0_LIESMICH.md), „Was blockiert“).
+- Beifang, gemeldet, aber nicht geändert: `../0_LIESMICH.md` ist an vier Stellen veraltet.
+  - „Wo das Projekt steht“: Code-Review 4 und E-24 seien „noch nicht committet“. Beides ist seit dem 27.09. in
+    `main` (`7014aba`, `782e34f`).
+  - „Was fertig ist“ nennt Traefik als Docker-Stack.
+  - „Was als Nächstes ansteht“ plant Staging mit dem Traefik-Netz `gbs_edge`.
+  - Standard ist seit November der Betrieb hinter Caddy.
+
+## Stand 27.09.2026, spät: Empfehlungen für den Semesterbetrieb
 
 Umgesetzt sind die sieben Empfehlungen für den laufenden Semesterbetrieb, die der Projektverantwortliche
 freigegeben hat. Verifiziert mit Docker gegen PostgreSQL 16: Build mit **1341 Prüfungen in 20 Skripten** grün
@@ -150,7 +264,8 @@ rotes Prüfskript bricht ihn also ab.
 bash scripts/durchstich.sh > /tmp/durchstich.log 2>&1; echo "Exit: $?"
 ```
 
-Soll: **787 Prüfungen, 0 fehlgeschlagen** (seit dem Schutz vor Massenanmeldungen; davor 766). Voraussetzungen: die Dev-Datenbank auf Port 5434 **ohne eigene
+Soll: **880 Prüfungen, 0 fehlgeschlagen** (seit P5 der Mailversand-SPEC am 17.12.2026; davor 850, 787 und 766). Abschnitt 52 braucht
+zusätzlich das Image `axllent/mailpit:v1.35.1` und freie Ports 2525, 18025 und 3103. Voraussetzungen: die Dev-Datenbank auf Port 5434 **ohne eigene
 Zeitzone** (sie rechnet in UTC wie die Produktion; Abschnitt 0 prüft das zusammen mit der Container-Zeitzone
 und legt alle Daten relativ zum heutigen Berliner Kalendertag an) und das Image `gbs-campus-test:local`.
 Rote Zeilen erst verstehen, dann beheben — und die Grenzen der drei maschinenabhängigen Laufzeitprüfungen
@@ -802,9 +917,10 @@ eine eigene Soll-Zahl. Seit Code-Review 4 führt schon `docker build --target bu
 docker build -t gbs-campus-test:local . > /tmp/build.log 2>&1 && bash scripts/durchstich.sh
 ```
 
-Soll (Stand 27.09.2026, abends): **787 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
+Soll (Stand 17.12.2026): **880 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
 (`docker start gbs-campus-db-dev`, ohne eigene Zeitzone, also UTC) und legt sich darin eine eigene Datenbank
-`gbs_durchstich` an. Auch er zählt gegen eine Soll-Zahl (`SOLL=787` am Skriptende) — beim Ergänzen einer
+`gbs_durchstich` an. Für den Mailversand (Abschnitt 52) startet er Mailpit (`axllent/mailpit:v1.35.1`). Auch
+er zählt gegen eine Soll-Zahl (`SOLL=880` am Skriptende) — beim Ergänzen einer
 Prüfung mit anheben. Seit M19 ist er kalenderunabhängig und läuft an jedem Tag gleich.
 
 Drei Prüfungen sind maschinenabhängig und können auf einer belasteten Maschine ausschlagen: die
@@ -1201,7 +1317,7 @@ Wer daran weiterbaut, drei Sätze zum Merken:
 ## Was als Nächstes gebaut wird (Stand 29.07.2026)
 
 > Dieser Abschnitt beschreibt den Ausbau bis zum 29.07.2026. Was heute ansteht, steht ganz oben unter
-> „Neuester Stand (27.09.2026)“; die Releases 0.3 und 0.4 (Honorar-Abrechnung, Dozenten- und Schülerbereich,
+> „Neuester Stand“ und „Stand 27.09.2026, spät“; die Releases 0.3 und 0.4 (Honorar-Abrechnung, Dozenten- und Schülerbereich,
 > Noten, Zeugnisse, UI-Umbau) beschreibt das README.
 
 **Der Verifikationslauf ist am 28.07. grün durchgelaufen** — siehe weiter oben. Damit ist der Weg für

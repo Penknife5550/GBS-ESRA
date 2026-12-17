@@ -26,7 +26,7 @@ import { Prisma, type Zeugnisstatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { protokolliere } from "@/lib/audit";
 import { erzeugePdf } from "@/lib/pdf";
-import { dmsAdresse } from "@/lib/konfiguration";
+import { dmsAdresse } from "@/lib/mail-konfiguration-io";
 import { datum } from "@/lib/datum";
 import { mitDmsSperre, sendeBelegAnDms } from "@/lib/dms";
 import { ladeAkteurNamen } from "@/lib/personen-namen";
@@ -634,7 +634,7 @@ async function ladeBewertungsstand(
  * (`sendeOffeneZeugnisseAnDms`).
  */
 async function archiviereImDms(zeugnisse: NeuesZeugnis[]): Promise<boolean> {
-  const an = dmsAdresse();
+  const an = await dmsAdresse();
   if (!an || zeugnisse.length === 0) return false;
 
   let gesendet = false;
@@ -713,9 +713,13 @@ const DMS_ERSTVERSAND_KARENZ_MS = 2 * 60_000;
  * läuft kein Erstversand (`archiviereImDms` bricht sofort ab) — dann gibt es
  * nichts abzuwarten, und die Zahl stimmt sofort. Ersetzte bleiben außen vor: an
  * ihre Stelle ist eine neue Ausfertigung getreten, die den „ersetzt Beleg …“-
- * Vermerk trägt und selbst archiviert wird. */
-function offenImDms(jetzt: number = Date.now()): Prisma.ZeugnisWhereInput {
-  if (!dmsAdresse()) return { status: "GUELTIG", dmsGesendetAm: null };
+ * Vermerk trägt und selbst archiviert wird.
+ *
+ * `dmsEingerichtet` reicht der Aufrufer herein (`await dmsAdresse()`), damit die
+ * Bedingung selbst synchron bleibt — sie steht auch mitten in der
+ * Sperr-Transaktion des Nachversands. */
+function offenImDms(dmsEingerichtet: boolean, jetzt: number = Date.now()): Prisma.ZeugnisWhereInput {
+  if (!dmsEingerichtet) return { status: "GUELTIG", dmsGesendetAm: null };
   return {
     status: "GUELTIG",
     dmsGesendetAm: null,
@@ -795,7 +799,8 @@ async function sendePaketeAnDms(pakete: NeuesZeugnis[][], stand: DmsLaufStand): 
 /** Wie viele gültige Zeugnisse noch nicht im DMS archiviert sind (ohne die eben
  * ausgestellten, deren Erstversand noch laufen kann — `offenImDms`). */
 export async function zaehleOffeneDmsArchivierungen(): Promise<number> {
-  return prisma.zeugnis.count({ where: offenImDms() });
+  const dmsEingerichtet = (await dmsAdresse()) !== null;
+  return prisma.zeugnis.count({ where: offenImDms(dmsEingerichtet) });
 }
 
 export type DmsNachversandErgebnis =
@@ -821,7 +826,7 @@ const NACHVERSAND_SPERRE = "zeugnis-dms-nachversand";
  * Lauf.
  */
 export async function sendeOffeneZeugnisseAnDms(akteurId: string, headers?: Headers): Promise<DmsNachversandErgebnis> {
-  if (!dmsAdresse()) return { fehler: "dms_fehlt" };
+  if (!(await dmsAdresse())) return { fehler: "dms_fehlt" };
 
   // Außerhalb der Transaktion fortgeschrieben: Überschreitet der Lauf trotz
   // Zeitbudget das Zeitlimit der Sperr-Transaktion, wirft `mitDmsSperre` — die
@@ -837,7 +842,7 @@ export async function sendeOffeneZeugnisseAnDms(akteurId: string, headers?: Head
       // schon als gesendet vermerkt (`archiviereImDms` schreibt außerhalb der
       // Transaktion, also sofort sichtbar).
       const offene = await tx.zeugnis.findMany({
-        where: offenImDms(),
+        where: offenImDms(true),
         orderBy: { ausgestelltAm: "asc" },
         take: DMS_JE_LAUF,
         select: { id: true, belegNr: true, snapshot: true },
@@ -859,7 +864,7 @@ export async function sendeOffeneZeugnisseAnDms(akteurId: string, headers?: Head
   if (lauf === null) return { gesendet: 0, fehlgeschlagen: 0, offen: 0 };
 
   const { gesendeteBelege, fehlgeschlagen } = stand;
-  const offen = await prisma.zeugnis.count({ where: offenImDms() });
+  const offen = await prisma.zeugnis.count({ where: offenImDms(true) });
 
   await protokolliere({
     aktion: "ZEUGNIS_DMS_NACHGESENDET",
@@ -1053,7 +1058,7 @@ export async function sendeStornoVermerkAnDms(storno: {
   abschnitt: string;
   storniertAm: Date;
 }): Promise<void> {
-  const an = dmsAdresse();
+  const an = await dmsAdresse();
   if (!an) return;
   try {
     const vermerk = baueStornoVermerk({ ...storno, storniertAm: datum(storno.storniertAm) });

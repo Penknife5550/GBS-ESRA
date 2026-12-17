@@ -13,9 +13,13 @@
  * Log, und `next build` warnte vor process.exit in Edge-Code. Die Prüfung steht
  * deshalb IM if-Zweig und nicht hinter einem frühen `return`: Nur einen Zweig,
  * dessen Bedingung beim Build feststeht, lässt webpack für Edge ganz weg.
+ *
+ * SMTP-Zugang und DMS-Postfach können seit Migration 26 aus den Einstellungen
+ * kommen, also aus der Datenbank. Ihr Modul wird deshalb erst im Node-Zweig
+ * dynamisch geladen — ein statischer Import zöge Prisma in das Edge-Bundle.
  */
 
-import { dmsAdresse, pruefeKonfiguration, smtpKonfiguriert } from "@/lib/konfiguration";
+import { pruefeKonfiguration } from "@/lib/konfiguration";
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
@@ -28,10 +32,13 @@ export async function register() {
       process.exit(1);
     }
 
-    if (!smtpKonfiguriert()) {
+    const { dmsAdresse, smtpKonfiguriert } = await import("@/lib/mail-konfiguration-io");
+
+    if (!(await smtpKonfiguriert())) {
       const inProduktion = process.env.NODE_ENV === "production";
       console.warn(
-        `\n[START] SMTP ist nicht konfiguriert (SMTP_HOST / MAIL_ABSENDER_ADRESSE).${
+        `\n[START] SMTP ist nicht konfiguriert — weder unter Einstellungen → E-Mail-Versand noch in der .env ` +
+          `(SMTP_HOST / MAIL_ABSENDER_ADRESSE).${
           inProduktion
             ? " In Produktion bedeutet das: Es geht keine E-Mail raus, und es kommt niemand ohne" +
               " Passwort ins Portal. Der Healthcheck meldet das als Störung."
@@ -40,9 +47,10 @@ export async function register() {
       );
     }
 
-    if (!dmsAdresse()) {
+    if (!(await dmsAdresse())) {
       console.warn(
-        "\n[START] DMS_EMAIL ist nicht gesetzt: Honorar-Belege und Zeugnis-Archivkopien werden erzeugt, aber nicht " +
+        "\n[START] Kein DMS-Postfach eingerichtet (weder unter Einstellungen → E-Mail-Versand noch DMS_EMAIL in der " +
+          ".env): Honorar-Belege und Zeugnis-Archivkopien werden erzeugt, aber nicht " +
           "an das DMS zugestellt — sie stehen als offen unter Verwaltung → Betrieb.\n",
       );
     }

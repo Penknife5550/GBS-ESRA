@@ -69,7 +69,8 @@ export function DmsNachversand({ offen, dmsEingerichtet }: { offen: number; dmsE
       {offen > 0 && (
         <p id="zeugnis-dms-hinweis">
           {offen} {offen === 1 ? "Zeugnis ist" : "Zeugnisse sind"} noch nicht im DMS archiviert.
-          {!dmsEingerichtet && " Es ist keine DMS-Adresse eingerichtet (DMS_EMAIL) — der Nachversand ist erst danach möglich."}
+          {!dmsEingerichtet &&
+            " Es ist keine DMS-Adresse eingerichtet (Einstellungen → E-Mail-Versand, Administrator) — der Nachversand ist erst danach möglich."}
         </p>
       )}
 

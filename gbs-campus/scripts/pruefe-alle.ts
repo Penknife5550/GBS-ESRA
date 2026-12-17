@@ -44,10 +44,11 @@ const SKRIPTE = [
   "pruefe-anmeldung-antworten.ts",
   "pruefe-betrieb.ts",
   "pruefe-anmelde-schutz.ts",
+  "pruefe-mailversand.ts",
 ];
 
 /** Brauchen eine Datenbank — laufen über `npm run pruefen:db`, nicht hier. */
-const MIT_DATENBANK = ["pruefe-einstellungen.ts", "pruefe-auskunft-db.ts"];
+const MIT_DATENBANK = ["pruefe-einstellungen.ts", "pruefe-auskunft-db.ts", "pruefe-mailversand-db.ts"];
 
 const ZEITZONE = "Europe/Berlin";
 const ORDNER = "scripts";

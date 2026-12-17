@@ -473,10 +473,16 @@ console.log("\n13. DMS-Archivkopie nach der Antwort, Nachversand gesperrt und mi
     /const DMS_ERSTVERSAND_KARENZ_MS = 2 \* 60_000;/.test(io) &&
       /ausgestelltAm: \{ lt: new Date\(jetzt - DMS_ERSTVERSAND_KARENZ_MS\) \}/.test(helfer("offenImDms")) &&
       // Ohne DMS-Adresse läuft kein Erstversand — dann keine Karenz (Zahl sofort richtig).
-      /if \(!dmsAdresse\(\)\) return \{ status: "GUELTIG", dmsGesendetAm: null \};/.test(helfer("offenImDms")) &&
-      /prisma\.zeugnis\.count\(\{ where: offenImDms\(\) \}\)/.test(funktion("zaehleOffeneDmsArchivierungen")) &&
-      /where: offenImDms\(\),/.test(nachversand) &&
-      /prisma\.zeugnis\.count\(\{ where: offenImDms\(\) \}\)/.test(nachversand) &&
+      // Seit die Adresse aus den Einstellungen kommen kann (Migration 26), liest der
+      // Aufrufer sie (`await dmsAdresse()`) und reicht nur das Ergebnis herein.
+      /if \(!dmsEingerichtet\) return \{ status: "GUELTIG", dmsGesendetAm: null \};/.test(helfer("offenImDms")) &&
+      /const dmsEingerichtet = \(await dmsAdresse\(\)\) !== null;\s*return prisma\.zeugnis\.count\(\{ where: offenImDms\(dmsEingerichtet\) \}\)/.test(
+        funktion("zaehleOffeneDmsArchivierungen"),
+      ) &&
+      // Der Nachversand darf `true` setzen, weil er ohne Adresse vorher abbricht.
+      /if \(!\(await dmsAdresse\(\)\)\) return \{ fehler: "dms_fehlt" \};/.test(nachversand) &&
+      /where: offenImDms\(true\),/.test(nachversand) &&
+      /prisma\.zeugnis\.count\(\{ where: offenImDms\(true\) \}\)/.test(nachversand) &&
       !/dmsGesendetAm: null \}/.test(nachversand),
   );
   pruefe(
@@ -907,7 +913,7 @@ pruefe(
   );
   pruefe(
     "Storno-Vermerk: nur mit DMS-Adresse, über sendeBelegAnDms, best effort (fängt selbst)",
-    /const an = dmsAdresse\(\);\s*if \(!an\) return;\s*try \{\s*const vermerk = baueStornoVermerk\(/.test(rumpfVon(io, "sendeStornoVermerkAnDms")) &&
+    /const an = await dmsAdresse\(\);\s*if \(!an\) return;\s*try \{\s*const vermerk = baueStornoVermerk\(/.test(rumpfVon(io, "sendeStornoVermerkAnDms")) &&
       /await sendeBelegAnDms\(an, \{/.test(rumpfVon(io, "sendeStornoVermerkAnDms")) &&
       /\} catch \(fehler\) \{/.test(rumpfVon(io, "sendeStornoVermerkAnDms")),
   );
