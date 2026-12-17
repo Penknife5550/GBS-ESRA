@@ -43,7 +43,8 @@ Fachliche Fragen beantwortet [`../1_Bauplan.html`](../1_Bauplan.html), technisch
 Bis zum Merge steht die neue Anleitung nur auf dem Branch. Für die Schritte unten ist auf dem Server weder ein
 `git pull` noch ein Neubau nötig.
 
-**Geklärt: SMTP lässt sich nicht in der Oberfläche eintragen.**
+**Geklärt am 15.12.: SMTP lässt sich nicht in der Oberfläche eintragen.** (Überholt: Am 17.12. hat der
+Projektverantwortliche die Erweiterung doch beauftragt, siehe `../11_SPEC-Mailversand-Einstellungen.md`.)
 
 - Verwaltung → Einstellungen kennt nur die Bereiche `ANMELDUNG`, `AUTH`, `BEITRAG`, `BETRIEB` und `SEMESTER`
   (`src/lib/einstellungen.ts`). Der Mailer liest SMTP nur aus Umgebungsvariablen (`src/lib/mailer.ts`,
@@ -54,6 +55,11 @@ Bis zum Merge steht die neue Anleitung nur auf dem Branch. Für die Schritte unt
   braucht es trotzdem die `.env`. Das Mail-Passwort läge zusätzlich in der Datenbank. Und wer Admin-Zugang hat,
   könnte die Mails über einen eigenen Server umleiten und die Anmeldelinks aller Nutzer mitlesen. Nicht
   beauftragt; falls gewünscht, zuerst als SPEC.
+
+> **Seit dem 17.12.2026 gibt es einen zweiten Weg** (Mailversand-SPEC, P1 bis P4, ebenfalls in Pull Request #1):
+> Nach Merge und Neubau legt `sudo docker exec -it gbs-app node admin-anlegen.js` das erste Admin-Konto mit
+> Passwort an, und der Admin trägt SMTP unter Einstellungen → E-Mail-Versand ein (`DEPLOY.md`, Abschnitt 6).
+> Der Weg über die `.env` unten gilt weiter, etwa solange Pull Request #1 nicht gemerged ist.
 
 **Nächste Schritte auf dem Server** (im Hauptordner des Repos, Einzelheiten in `DEPLOY.md`, Abschnitt „Störungen“):
 
@@ -90,15 +96,19 @@ Zurücksetzen der Drossel erklärt `DEPLOY.md`, Abschnitt „Störungen“.
     `/verwaltung/einstellungen/mailversand` (beides nur mit `SYSTEM_MAILVERSAND`). Dabei wurde eine Lücke aus P2
     geschlossen: Das gespeicherte Passwort gilt nur noch für denselben Server und Benutzer. Abweichungen und
     Entscheidungen im Bau stehen in Abschnitt 8.1 der SPEC.
+  - **P4 ist umgesetzt:** `scripts/admin-anlegen.ts`, im Image `node admin-anlegen.js`, legt das erste
+    Admin-Konto mit Passwort an (oder macht eine vorhandene Person nach Rückfrage zum Admin). `DEPLOY.md`
+    beschreibt den Weg „Skript, anmelden, Mailversand in der Oberfläche“; SMTP gehört nicht mehr in die `.env`,
+    außer bei Traefik. Einzelheiten in Abschnitt 8.1 der SPEC.
   - **Ohne gespeicherte Zeile ändert sich nichts.** Es gilt weiter die `.env`; die Seite zeigt dann „Aus der
     Server-Konfiguration“.
-  - **Prüfzahlen seit P3:**
-    - `npm run pruefen`: 1501 in 21 Skripten;
-    - `npm run pruefen:db`: 19 + 18 + 55.
+  - **Prüfzahlen seit P4:**
+    - `npm run pruefen`: 1516 in 21 Skripten;
+    - `npm run pruefen:db`: 19 + 18 + 67.
     - `pruefe-mailversand-db.ts` braucht einen freien Port 2525 auf 127.0.0.1. Es lässt eine Testperson
       `pruefskript-mailversand-admin@example.invalid` ohne Rollen stehen, weil sie im Audit steht.
     - `pruefe-auskunft-db.ts` braucht wie bisher einen `ENCRYPTION_KEY` in der Umgebung.
-  - **Als Nächstes:** P4 (Skript für den ersten Admin und Doku), nach Freigabe.
+  - **Als Nächstes:** P5 (Gesamtprüfung mit Docker-Build, Durchstich mit Mailpit, Code-Review), nach Freigabe.
 - SMTP-Zugang sowie SPF/DKIM/DMARC für `gbs-minden.de`, beim IT-Dienstleister (siehe
   [`../0_LIESMICH.md`](../0_LIESMICH.md), „Was blockiert“).
 - Beifang, gemeldet, aber nicht geändert: `../0_LIESMICH.md` ist an vier Stellen veraltet.

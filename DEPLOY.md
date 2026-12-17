@@ -50,23 +50,31 @@ echo "ENCRYPTION_KEY=$(openssl rand -hex 32)"
 echo "CRON_SECRET=$(openssl rand -hex 24)"
 ```
 
-Außerdem setzen: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE`,
-`MAIL_ANTWORT_AN`, `DMS_EMAIL`. `APP_DOMAIN=gbs.fes-credo.de` und `APP_URL=https://gbs.fes-credo.de`
-sind schon richtig. `ACME_EMAIL` bleibt leer (Caddy holt die Zertifikate selbst).
+`APP_DOMAIN=gbs.fes-credo.de` und `APP_URL=https://gbs.fes-credo.de` sind schon richtig. `ACME_EMAIL`
+bleibt leer (Caddy holt die Zertifikate selbst).
 
-Das SMTP-Passwort gehört in **einfache** Anführungszeichen: `SMTP_PASSWORD='…'`. Ohne sie liest
-Docker Compose `$abc` als Variable und schneidet ab ` #` alles ab; in doppelten Anführungszeichen
-ersetzt es `$abc` ebenfalls. Das Passwort käme verstümmelt an, und der Mailserver lehnt die
-Anmeldung ab. Ein Anzeichen dafür ist die Warnung `The "…" variable is not set` bei
-`docker compose`-Befehlen. Ein Passwort, das selbst ein `'` enthält, lässt sich so nicht eintragen;
-dann ein anderes wählen.
+**SMTP und DMS-Postfach gehören nicht mehr in die `.env`.** Der Admin richtet beides nach dem Start
+in der Oberfläche ein, unter Einstellungen → E-Mail-Versand (Abschnitt 6). Bis dahin steht `gbs-app`
+auf `unhealthy`. Das ist auf einem frischen Server richtig, und Caddy leitet trotzdem weiter. In der
+`.env` bleiben `SMTP_HOST` und `DMS_EMAIL` leer; die übrigen Mail-Zeilen dürfen so bleiben, wie sie
+in der Vorlage stehen. Wer sie füllt, bekommt einen Rückfall: Er gilt, solange in der Oberfläche
+nichts gespeichert ist.
 
-**Ohne SMTP kommt niemand ins Portal.** Für ein neues Konto ist der Anmeldelink per Mail der einzige
-Weg hinein, ein Passwort lässt sich erst danach unter „Meine Daten“ setzen. Fehlt SMTP, bleibt
-`gbs-app` außerdem `unhealthy` (siehe Abschnitt „Störungen“ unten). `MAIL_ABSENDER_ADRESSE` ist
-vorbelegt (`no-reply@gbs-minden.de`). Das SMTP-Konto muss mit dieser Adresse senden dürfen, und SPF,
-DKIM und DMARC der Domain `gbs-minden.de` müssen für diesen Mailserver eingerichtet sein. Sonst
-landen die Anmeldelinks im Spam oder werden abgewiesen (mehr dazu in `gbs-campus/.env.example`).
+> **Nur mit Caddy.** Traefik (`gbs-campus/docker-compose.traefik.yml`) leitet nicht an einen Container
+> weiter, der `unhealthy` ist. Dort ist die Seite ohne SMTP nicht erreichbar, und SMTP gehört weiter in
+> die `.env`.
+
+Wer SMTP doch in die `.env` schreibt: Das Passwort gehört in **einfache** Anführungszeichen,
+`SMTP_PASSWORD='…'`. Ohne sie liest Docker Compose `$abc` als Variable und schneidet ab ` #` alles ab;
+in doppelten Anführungszeichen ersetzt es `$abc` ebenfalls. Das Passwort käme verstümmelt an, und der
+Mailserver lehnt die Anmeldung ab. Ein Anzeichen dafür ist die Warnung `The "…" variable is not set`
+bei `docker compose`-Befehlen. Ein Passwort, das selbst ein `'` enthält, lässt sich so nicht
+eintragen; dann ein anderes wählen oder die Oberfläche nehmen.
+
+Für den Absender gilt in beiden Fällen: Das SMTP-Konto muss mit der Absenderadresse (vorgesehen ist
+`no-reply@gbs-minden.de`) senden dürfen, und SPF, DKIM und DMARC der Domain `gbs-minden.de` müssen
+für diesen Mailserver eingerichtet sein. Sonst landen die Anmeldelinks im Spam oder werden
+abgewiesen (mehr dazu in `gbs-campus/.env.example`).
 
 **Der `ENCRYPTION_KEY` muss sofort in den Notfall-Tresor.** Ohne ihn ist jedes Backup wertlos.
 
@@ -78,11 +86,11 @@ sudo docker compose ps
 sudo docker compose logs -f app
 ```
 
-Der Build führt zuerst alle Prüfungen aus (rund 1350). Ist eine davon rot, entsteht kein Image. Beim
+Der Build führt zuerst alle Prüfungen aus (rund 1500). Ist eine davon rot, entsteht kein Image. Beim
 Start spielt die App die Migrationen ein, richtet den DB-Nutzer `gbs_app` ein und setzt die
-Grunddaten. Fertig ist der Start, wenn im Log `[START] Konfiguration vollständig.` steht und
-`gbs-app` den Zustand `healthy` hat. Die Log-Zeile prüft nur die Pflichtwerte: Steht darüber
-`[START] SMTP ist nicht konfiguriert …`, bleibt `gbs-app` trotzdem `unhealthy`.
+Grunddaten. Fertig ist der Start, wenn im Log `[START] Konfiguration vollständig.` steht. Die
+Log-Zeile prüft nur die Pflichtwerte. Steht darüber `[START] SMTP ist nicht konfiguriert …`, bleibt
+`gbs-app` `unhealthy`, bis der Mailversand eingerichtet ist (Abschnitt 6).
 
 ## 5. Caddy einhängen
 
@@ -103,39 +111,38 @@ Prüfen:
 curl -s https://gbs.fes-credo.de/api/health
 ```
 
-Erwartet: `{"data":{"status":"ok","datenbank":"erreichbar","smtp":"konfiguriert"}}`
+Erwartet, sobald der Mailversand eingerichtet ist:
+`{"data":{"status":"ok","datenbank":"erreichbar","smtp":"konfiguriert"}}`. Vorher kommt
+`{"error":"Nicht betriebsbereit","stoerungen":["SMTP nicht konfiguriert — …"]}`. Auch das zeigt, dass
+Caddy die App erreicht.
 
-## 6. Erstes Admin-Konto anlegen
+## 6. Erstes Admin-Konto anlegen und Mailversand einrichten
 
-Anmelden kann sich das Konto erst, wenn SMTP eingetragen ist und `gbs-app` auf `healthy` steht:
-Der erste Zugang läuft nur über den Anmeldelink per Mail.
-
-Erst nachsehen, ob schon ein Admin-Konto angelegt wurde:
-
-```bash
-sudo docker exec -i gbs-db psql -U gbs -d gbs_campus <<'EOF'
-SELECT p.email, p."statusCode"
-FROM personen p JOIN person_rolle r ON r."personId" = p.id
-WHERE r."rolleCode" = 'ADMIN';
-EOF
-```
-
-Auf einem frischen Server gibt es noch niemanden, der sich anmelden kann. E-Mail und Namen anpassen:
+Das erste Konto bekommt ein Passwort und braucht deshalb keine Mail. Das Skript liegt im Image:
 
 ```bash
-sudo docker exec -i gbs-db psql -U gbs -d gbs_campus -v ON_ERROR_STOP=1 \
-  -v email="vorname.nachname@example.de" -v vorname="Vorname" -v nachname="Nachname" <<'EOF'
-INSERT INTO personen (id, vorname, nachname, email, "statusCode", "erstelltAm", "aktualisiertAm")
-VALUES (gen_random_uuid(), :'vorname', :'nachname', lower(:'email'), 'AKTIV', now(), now())
-ON CONFLICT (email) DO NOTHING;
-INSERT INTO person_rolle ("personId", "rolleCode", "erteiltAm")
-SELECT id, 'ADMIN', now() FROM personen WHERE email = lower(:'email')
-ON CONFLICT DO NOTHING;
-EOF
+sudo docker exec -it gbs-app node admin-anlegen.js
 ```
 
-Danach auf `https://gbs.fes-credo.de` mit dieser Adresse den Anmeldelink anfordern. Alle weiteren
-Konten legt man in der Oberfläche an (Benutzerverwaltung).
+- Es zeigt zuerst die vorhandenen Admin-Konten. Dann fragt es E-Mail, Vorname, Nachname und zweimal
+  das Passwort. Das Passwort erscheint nicht auf dem Bildschirm und muss mindestens so lang sein wie
+  unter Einstellungen festgelegt (anfangs 10 Zeichen).
+- **`-it` nicht weglassen.** Ohne `-t` kann das Skript die Anzeige des Passworts nicht abschalten.
+- Gibt es die Adresse schon, fragt das Skript, bevor es die Rolle ADMIN vergibt und das Passwort
+  setzt; alle Sitzungen dieser Person enden dann. Eine anonymisierte Person oder eine in einem
+  Endzustand lehnt es ab.
+- Alles steht im Audit, als Quelle `SYSTEM`.
+
+Danach:
+
+1. Auf `https://gbs.fes-credo.de/anmelden/passwort` mit Adresse und Passwort anmelden.
+2. Verwaltung → Einstellungen → E-Mail-Versand öffnen. Server, Port, Verschlüsselung, Benutzer,
+   Passwort und Absender eintragen, dazu das DMS-Postfach, falls es schon feststeht.
+3. „Verbindung prüfen“, dann „Prüfen und speichern“. Gespeichert wird nur, was die Prüfung besteht.
+4. „Testmail an mich“ schickt eine Mail an die eigene Adresse.
+
+Ohne Neustart steht `gbs-app` nach etwa einer Minute auf `healthy`. Alle weiteren Konten legt man in
+der Oberfläche an (Benutzerverwaltung); sie melden sich per Anmeldelink an.
 
 `gbs-campus/scripts/testperson-anlegen.ts` taugt dafür nicht: Es ist ein Entwicklungsskript, liegt
 nicht im Image und trägt einen festen Testnamen ein.
@@ -161,17 +168,21 @@ Den Grund nennt der Healthcheck selbst (nur Namen, nie Werte):
 sudo docker exec gbs-app curl -sS --max-time 15 http://localhost:3000/api/health; echo
 ```
 
-- `SMTP nicht konfiguriert — ohne Passwort kann sich niemand anmelden`: In der `.env` im
-  Hauptordner `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (in einfachen
-  Anführungszeichen, siehe Abschnitt 3) und `SMTP_SECURE` eintragen; `MAIL_ABSENDER_ADRESSE` muss
-  ebenfalls gesetzt sein. Port 587 mit `SMTP_SECURE=false` (STARTTLS), Port 465 mit
-  `SMTP_SECURE=true`.
+- `SMTP nicht konfiguriert — ohne Passwort kann sich niemand anmelden`: Den Mailversand unter
+  Einstellungen → E-Mail-Versand einrichten (Abschnitt 6). Die Seite zeigt auch, ob eine gespeicherte
+  Konfiguration nicht greift („Störung“), etwa nach einem geänderten `ENCRYPTION_KEY`. Wer nicht
+  hineinkommt, legt sich mit dem Skript aus Abschnitt 6 ein Konto an oder setzt dort ein neues
+  Passwort für ein vorhandenes Admin-Konto.
+  Als Rückfall geht weiter die `.env` im Hauptordner: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+  `SMTP_PASSWORD` (in einfachen Anführungszeichen, siehe Abschnitt 3), `SMTP_SECURE` und
+  `MAIL_ABSENDER_ADRESSE`. Port 587 mit `SMTP_SECURE=false` (STARTTLS), Port 465 mit
+  `SMTP_SECURE=true`. Was unter E-Mail-Versand gespeichert ist, hat Vorrang vor der `.env`.
 - `Datenbank nicht erreichbar`: `sudo docker compose ps` und `sudo docker compose logs db`.
 - Eine Fehlermeldung von curl statt einer Antwort: Die App läuft nicht oder hängt. Den Grund zeigt
   `sudo docker compose logs app`.
 
-`docker compose restart` liest die `.env` **nicht** neu, es startet die Container mit den alten
-Werten. Erst `docker compose up -d` legt jeden Dienst neu an, dessen Werte sich geändert haben:
+Für Änderungen an der `.env` gilt: `docker compose restart` liest sie **nicht** neu, es startet die
+Container mit den alten Werten. Erst `docker compose up -d` legt jeden Dienst neu an, dessen Werte sich geändert haben:
 
 ```bash
 sudo docker compose up -d
@@ -191,22 +202,21 @@ sudo docker exec -it gbs-db psql -U gbs -d gbs_campus -c '\password gbs'
 
 ### Der Anmeldelink kommt nicht an
 
-`healthy` heißt nur, dass SMTP eingetragen ist. Ob Mails wirklich rausgehen, zeigt erst ein
-Anmeldelink, und den gibt es nur für eine Adresse mit Konto. Also erst Caddy einhängen
-(Abschnitt 5) und das Admin-Konto anlegen (Abschnitt 6), dann auf `https://gbs.fes-credo.de` den
-Link anfordern. Für eine Adresse ohne Konto zeigt die Seite dieselbe Meldung, verschickt aber
-nichts und schreibt nichts ins Log. Kommt kein Link an:
+`healthy` heißt nur, dass SMTP eingetragen ist. Ob Mails wirklich rausgehen, zeigt am schnellsten
+„Testmail an mich“ unter Einstellungen → E-Mail-Versand. Dieselbe Seite zählt die Fehlversände der
+letzten 7 Tage. Ein Anmeldelink geht nur an eine Adresse mit Konto. Für eine Adresse ohne Konto zeigt
+die Seite dieselbe Meldung, verschickt aber nichts und schreibt nichts ins Log. Kommt kein Link an:
 
 ```bash
 sudo docker compose logs app | grep -F '[MAIL]'
 ```
 
 - `[MAIL] Versand fehlgeschlagen …` nennt Fehlercode und Grund (Adressen ausgeblendet). `EAUTH`:
-  Benutzername oder Passwort abgelehnt (Anführungszeichen beim Passwort prüfen, Abschnitt 3).
-  `EDNS`: Host-Name nicht auflösbar. `ETIMEDOUT` oder `ESOCKET`: Host, Port und `SMTP_SECURE`
-  passen nicht zusammen, oder eine Firewall sperrt den Port.
+  Benutzername oder Passwort abgelehnt (bei SMTP aus der `.env`: Anführungszeichen beim Passwort
+  prüfen, Abschnitt 3). `EDNS`: Host-Name nicht auflösbar. `ETIMEDOUT` oder `ESOCKET`: Host, Port und
+  Verschlüsselung passen nicht zusammen, oder eine Firewall sperrt den Port.
 - Keine Ausgabe: Entweder hat der Mailserver die Mail angenommen (dann Spam-Ordner sowie SPF, DKIM
-  und DMARC prüfen), oder die Adresse hat kein Konto (Abfrage in Abschnitt 6).
+  und DMARC prüfen), oder die Adresse hat kein Konto (Benutzerverwaltung).
 - Die Seite meldet „Zu viele Anfragen. Bitte später erneut versuchen.“: Standardmäßig gehen je
   Adresse 5 und je Anschluss 20 Anforderungen pro Stunde durch. Die Zählung steht in der
   Datenbank, Neustarten hilft nicht. Bis zu einer Stunde warten oder die Zählung der Anmeldelinks
@@ -218,8 +228,8 @@ DELETE FROM rate_limit WHERE schluessel LIKE 'MAGIC_LINK%';
 EOF
 ```
 
-**Kein Umweg über `NODE_ENV`:** Auch mit `NODE_ENV=development` kommt ohne SMTP niemand hinein. In
-der `.env` wirkt der Wert nicht, weil `docker-compose.yml` ihn für App und Worker fest auf
+**Kein Umweg über `NODE_ENV`:** Der Weg ohne SMTP ins Portal ist das Skript aus Abschnitt 6.
+`NODE_ENV=development` hilft nicht: In der `.env` wirkt der Wert nicht, weil `docker-compose.yml` ihn für App und Worker fest auf
 `production` setzt. Die App hat `production` außerdem beim Build fest eingebaut und schreibt
 Anmeldelinks nie ins Log. Ändert man den Wert in `docker-compose.yml`, schaltet nur der Worker um:
 Ohne SMTP schreibt er dann seine Mails samt Empfängeradresse und Text ins Container-Log. Den Wert

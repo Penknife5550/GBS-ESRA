@@ -1,6 +1,6 @@
 /**
  * Gegenprobe für den Mailversand aus den Einstellungen — mit Datenbank
- * (11_SPEC-Mailversand-Einstellungen.md, Phasen P1 bis P3).
+ * (11_SPEC-Mailversand-Einstellungen.md, Phasen P1 bis P4).
  * Aufruf: npx tsx scripts/pruefe-mailversand-db.ts  (braucht die Datenbank)
  *
  * **Dieses Skript schreibt in die Datenbank.** Es legt die Zeile in
@@ -14,6 +14,12 @@
  * damit im Audit, das sich nicht löschen lässt (append-only); sie bleibt ohne
  * Rollen und ohne Automatik-Mails stehen und wird beim nächsten Lauf
  * wiederverwendet. An eine `.invalid`-Adresse kann kein Anmeldelink gehen.
+ *
+ * Abschnitt 12 (P4) fährt den Ablauf des Admin-Skripts mit vorbereiteten
+ * Antworten und legt dafür Personen unter `pruefskript-admin-…@example.invalid`
+ * an. Sie werden am Ende gelöscht; ihr Audit nennt sie nur als Objekt, nicht als
+ * Akteur. Weil sie die Rolle ADMIN bekommen, läuft der Abschnitt zuletzt: Die
+ * Warnungen in Abschnitt 7 sollen nur die Testpersonen oben erreichen.
  */
 
 import { createCipheriv, randomBytes } from "crypto";
@@ -41,6 +47,10 @@ import {
   type MailAkteur,
 } from "../src/lib/mail-einstellungen-io";
 import { starteSmtpAttrappe } from "./smtp-attrappe";
+import { passwortStimmt } from "../src/lib/passwort";
+import { SYSTEM_GRUND } from "../src/lib/status";
+import { adminAnlegenAblauf, type Konsole } from "../src/lib/admin-anlegen-ablauf";
+import { legeAdminAn, machePersonZumAdmin, vorhandeneAdmins } from "../src/lib/admin-anlegen-io";
 
 /** Schutzabfrage vor dem ersten Schreibzugriff — wie in pruefe-einstellungen.ts. */
 function pruefeDatenbank(): void {
@@ -127,6 +137,33 @@ const TESTPERSONEN = {
   schulleitung: "pruefskript-mailversand-schulleitung@example.invalid",
   ruhend: "pruefskript-mailversand-ruhend@example.invalid",
 } as const;
+
+/** P4: Personen für den Ablauf des Admin-Skripts; alle werden am Ende gelöscht. */
+const ADMIN_SKRIPT_PERSONEN = {
+  neu: "pruefskript-admin-neu@example.invalid",
+  versuche: "pruefskript-admin-versuche@example.invalid",
+  bestand: "pruefskript-admin-bestand@example.invalid",
+  anonym: "pruefskript-admin-anonym@example.invalid",
+  ende: "pruefskript-admin-ende@example.invalid",
+} as const;
+
+/** Eine Konsole mit vorbereiteten Antworten; `null` heißt „Eingabe zu Ende“. */
+function konsoleMit(antworten: (string | null)[]) {
+  const ausgabe: string[] = [];
+  const fragen: { text: string; verdeckt: boolean }[] = [];
+  let i = 0;
+  const antworte = async (text: string, verdeckt: boolean) => {
+    fragen.push({ text, verdeckt });
+    ausgabe.push(text);
+    return i < antworten.length ? antworten[i++] : null;
+  };
+  const konsole: Konsole = {
+    schreibe: (text) => ausgabe.push(text),
+    frage: (text) => antworte(text, false),
+    frageVerdeckt: (text) => antworte(text, true),
+  };
+  return { konsole, ausgabe, fragen, unbenutzt: () => antworten.length - i };
+}
 
 async function testperson(email: string, rolle: "ADMIN" | "SCHULLEITER", status: "AKTIV" | "ABSOLVENT") {
   const person = await prisma.person.upsert({
@@ -743,6 +780,190 @@ async function main() {
       uebersicht.versand.letzterErfolgAm instanceof Date && uebersicht.versand.fehlerLetzte7Tage >= 1,
       uebersicht.versand,
     );
+
+    console.log("\n12. P4: erster Admin per Skript (Ablauf mit vorbereiteten Antworten)");
+    const AP = ADMIN_SKRIPT_PERSONEN;
+    await prisma.person.deleteMany({ where: { email: { in: Object.values(AP) } } });
+    const PW_NEU = "Ein Satz als Admin-Passwort 1";
+    const auditZu = async (personId: string) =>
+      prisma.auditLog.findMany({ where: { objektId: personId, erstelltAm: { gte: beginn } }, orderBy: { erstelltAm: "asc" } });
+
+    const lauf1 = konsoleMit([AP.neu, "Erika", "Mustermann", PW_NEU, PW_NEU]);
+    const ausgang1 = await adminAnlegenAblauf(lauf1.konsole, "https://portal.example.org/");
+    const neu1 = await prisma.person.findUnique({
+      where: { email: AP.neu },
+      include: { rollen: true, statusWechsel: true },
+    });
+    pruefe(
+      "neues Konto: AKTIV, nur Rolle ADMIN, Passwort stimmt, Statusverlauf mit Systemgrund, Anmeldeadresse genannt",
+      ausgang1 === 0 &&
+        neu1?.statusCode === "AKTIV" &&
+        neu1.rollen.map((r) => r.rolleCode).join() === "ADMIN" &&
+        (await passwortStimmt(PW_NEU, neu1.passwortHash)) &&
+        neu1.passwortGeaendertAm instanceof Date &&
+        neu1.statusWechsel.length === 1 &&
+        neu1.statusWechsel[0].vonCode === null &&
+        neu1.statusWechsel[0].grund === SYSTEM_GRUND.ADMIN_SKRIPT &&
+        lauf1.ausgabe.some((z) => z.includes("https://portal.example.org/anmelden/passwort")),
+      { ausgang1, neu1: neu1 && { status: neu1.statusCode, rollen: neu1.rollen.map((r) => r.rolleCode) }, ausgabe: lauf1.ausgabe },
+    );
+    pruefe(
+      "neues Konto: Passwort nur verdeckt gefragt (zweimal), Adresse und Namen sichtbar; das Passwort steht nirgends in der Ausgabe",
+      lauf1.fragen.filter((f) => f.verdeckt).length === 2 &&
+        lauf1.fragen.filter((f) => !f.verdeckt).length === 3 &&
+        !lauf1.ausgabe.join("\n").includes(PW_NEU),
+      lauf1.fragen,
+    );
+    const audit1 = neu1 ? await auditZu(neu1.id) : [];
+    pruefe(
+      "neues Konto: Audit PERSON_ANGELEGT und PASSWORT_GESETZT, Quelle SYSTEM, ohne Akteur, ohne Passwort und Hash",
+      audit1.map((a) => a.aktion).join() === "PERSON_ANGELEGT,PASSWORT_GESETZT" &&
+        audit1.every((a) => a.quelle === "SYSTEM" && a.akteurId === null) &&
+        !JSON.stringify(audit1).includes(PW_NEU) &&
+        !!neu1?.passwortHash &&
+        !JSON.stringify(audit1).includes(neu1.passwortHash),
+      audit1.map((a) => [a.aktion, a.quelle, a.akteurId]),
+    );
+    pruefe(
+      "vorhandene Admin-Konten: das neue steht in der Liste",
+      (await vorhandeneAdmins()).some((a) => a.email === AP.neu && a.kommtHinein),
+    );
+
+    const lauf2 = konsoleMit([
+      "keine adresse",
+      AP.versuche,
+      "",
+      "Max",
+      "Muster",
+      "kurz",
+      PW_NEU,
+      "anders als vorher eingegeben",
+      PW_NEU,
+      PW_NEU,
+    ]);
+    const ausgang2 = await adminAnlegenAblauf(lauf2.konsole, undefined);
+    pruefe(
+      "ungültige Adresse, leerer Vorname, zu kurzes und abweichend wiederholtes Passwort: jeweils neu gefragt, dann angelegt",
+      ausgang2 === 0 &&
+        lauf2.unbenutzt() === 0 &&
+        (await prisma.person.count({ where: { email: AP.versuche } })) === 1 &&
+        lauf2.ausgabe.some((z) => z.includes("gültige E-Mail-Adresse")) &&
+        lauf2.ausgabe.some((z) => z.includes("mindestens")) &&
+        lauf2.ausgabe.some((z) => z.includes("stimmen nicht überein")) &&
+        lauf2.ausgabe.some((z) => z.includes("\nAnmelden unter /anmelden/passwort mit dieser Adresse")),
+      lauf2.ausgabe,
+    );
+    await prisma.person.deleteMany({ where: { email: AP.versuche } });
+    const lauf3 = konsoleMit([AP.versuche, "Max", "Muster", "kurz", "kürzer", "zu kurz"]);
+    const ausgang3 = await adminAnlegenAblauf(lauf3.konsole, undefined);
+    const lauf3b = konsoleMit([AP.versuche, "Max"]);
+    const ausgang3b = await adminAnlegenAblauf(lauf3b.konsole, undefined);
+    pruefe(
+      "dreimal ein ungültiges Passwort oder Ende der Eingabe: Abbruch mit 1, kein Konto",
+      ausgang3 === 1 &&
+        ausgang3b === 1 &&
+        lauf3b.ausgabe.some((z) => z.includes("Eingabe beendet")) &&
+        (await prisma.person.count({ where: { email: AP.versuche } })) === 0,
+      { ausgang3, ausgang3b },
+    );
+
+    const bestand = await prisma.person.create({
+      data: { vorname: "Dora", nachname: "Dozentin", email: AP.bestand, statusCode: "AKTIV" },
+    });
+    await prisma.personRolle.create({ data: { personId: bestand.id, rolleCode: "DOZENT" } });
+    const lauf4 = konsoleMit([AP.bestand, "n"]);
+    const ausgang4 = await adminAnlegenAblauf(lauf4.konsole, undefined);
+    const nachNein = await prisma.person.findUnique({ where: { id: bestand.id }, include: { rollen: true } });
+    pruefe(
+      "vorhandene Person, Antwort „n“: Rückfrage nennt Name und Rollen, kein Passwort gefragt, nichts geändert",
+      ausgang4 === 1 &&
+        lauf4.ausgabe.some((z) => z.includes("Dora Dozentin") && z.includes("DOZENT")) &&
+        lauf4.ausgabe.some((z) => z.includes("bekommt die Rolle ADMIN")) &&
+        lauf4.fragen.every((f) => !f.verdeckt) &&
+        nachNein?.passwortHash === null &&
+        nachNein.rollen.map((r) => r.rolleCode).join() === "DOZENT" &&
+        (await auditZu(bestand.id)).length === 0,
+      lauf4.ausgabe,
+    );
+    const lauf5 = konsoleMit([AP.bestand, "j", PW_NEU, PW_NEU]);
+    const ausgang5 = await adminAnlegenAblauf(lauf5.konsole, undefined);
+    const nachJa = await prisma.person.findUnique({ where: { id: bestand.id }, include: { rollen: true } });
+    const audit5 = await auditZu(bestand.id);
+    pruefe(
+      "vorhandene Person, Antwort „j“: ADMIN dazu, DOZENT bleibt, Passwort gesetzt; Audit ROLLEN_GEAENDERT und PASSWORT_GESETZT",
+      ausgang5 === 0 &&
+        nachJa?.rollen.map((r) => r.rolleCode).sort().join() === "ADMIN,DOZENT" &&
+        (await passwortStimmt(PW_NEU, nachJa.passwortHash)) &&
+        nachJa.passwortGeaendertAm instanceof Date &&
+        nachJa.statusCode === "AKTIV" &&
+        audit5.map((a) => a.aktion).join() === "ROLLEN_GEAENDERT,PASSWORT_GESETZT" &&
+        JSON.stringify(audit5[0]?.vorher) === JSON.stringify({ rollen: ["DOZENT"] }),
+      audit5.map((a) => [a.aktion, a.vorher, a.nachher]),
+    );
+    const PW_ZWEI = "Ein anderer Satz als Passwort 2";
+    const lauf6 = konsoleMit([AP.bestand, "ja", PW_ZWEI, PW_ZWEI]);
+    const ausgang6 = await adminAnlegenAblauf(lauf6.konsole, undefined);
+    const nachErsetzen = await prisma.person.findUnique({ where: { id: bestand.id } });
+    const audit6 = await auditZu(bestand.id);
+    pruefe(
+      "schon Admin mit Passwort: Rückfrage sagt „ersetzt“, altes Passwort gilt nicht mehr, Audit PASSWORT_GEAENDERT ohne neue Rollenzeile",
+      ausgang6 === 0 &&
+        lauf6.ausgabe.some((z) => z.includes("schon Administrator")) &&
+        lauf6.ausgabe.some((z) => z.includes("bisheriges Passwort wird ersetzt")) &&
+        (await passwortStimmt(PW_ZWEI, nachErsetzen?.passwortHash ?? null)) &&
+        !(await passwortStimmt(PW_NEU, nachErsetzen?.passwortHash ?? null)) &&
+        audit6.map((a) => a.aktion).join() === "ROLLEN_GEAENDERT,PASSWORT_GESETZT,PASSWORT_GEAENDERT",
+      audit6.map((a) => a.aktion),
+    );
+
+    const hashVorher = nachErsetzen?.passwortHash ?? null;
+    const wettlauf = await machePersonZumAdmin(AP.bestand, { statusCode: "AKTIV", hatPasswort: false }, "scrypt$x");
+    const doppelt = await legeAdminAn({ email: AP.bestand, vorname: "X", nachname: "Y" }, "scrypt$x");
+    pruefe(
+      "Wettlauf: geänderte Person seit der Rückfrage oder inzwischen belegte Adresse: nichts geschrieben, kein Audit",
+      !wettlauf.ok &&
+        !doppelt.ok &&
+        (await prisma.person.findUnique({ where: { id: bestand.id } }))?.passwortHash === hashVorher &&
+        (await auditZu(bestand.id)).length === audit6.length,
+      { wettlauf, doppelt },
+    );
+
+    await prisma.person.create({
+      data: { vorname: "Anonym", nachname: "Anonym", email: AP.anonym, statusCode: "ANONYMISIERT" },
+    });
+    await prisma.person.create({
+      data: { vorname: "Ende", nachname: "Person", email: AP.ende, statusCode: "VERSTORBEN" },
+    });
+    const lauf7 = konsoleMit([AP.anonym, "j", PW_NEU, PW_NEU]);
+    const ausgang7 = await adminAnlegenAblauf(lauf7.konsole, undefined);
+    const lauf8 = konsoleMit([AP.ende, "j", PW_NEU, PW_NEU]);
+    const ausgang8 = await adminAnlegenAblauf(lauf8.konsole, undefined);
+    pruefe(
+      "anonymisierte Person oder Endzustand: abgelehnt, ohne Rückfrage und ohne Passwort; keine Rolle, kein Passwort",
+      ausgang7 === 1 &&
+        ausgang8 === 1 &&
+        lauf7.unbenutzt() === 3 &&
+        lauf8.unbenutzt() === 3 &&
+        lauf7.ausgabe.some((z) => z.includes("anonymisierte Person")) &&
+        lauf8.ausgabe.some((z) => z.includes("Aus diesem Status")) &&
+        (await prisma.personRolle.count({ where: { person: { email: { in: [AP.anonym, AP.ende] } } } })) === 0 &&
+        (await prisma.person.count({ where: { email: { in: [AP.anonym, AP.ende] }, passwortHash: { not: null } } })) === 0,
+      { a: lauf7.ausgabe, e: lauf8.ausgabe },
+    );
+
+    // Die Sperre im Schreiben selbst, nicht nur in der Entscheidung davor: auch
+    // ein direkter Aufruf mit dem (unveränderten) Endzustand schreibt nichts.
+    const direkt = await machePersonZumAdmin(AP.ende, { statusCode: "VERSTORBEN", hatPasswort: false }, "scrypt$x");
+    pruefe(
+      "Endzustand auch beim direkten Schreiben gesperrt: kein Passwort, keine Rolle, kein Audit",
+      !direkt.ok &&
+        (await prisma.person.count({ where: { email: AP.ende, passwortHash: { not: null } } })) === 0 &&
+        (await prisma.personRolle.count({ where: { person: { email: AP.ende } } })) === 0 &&
+        (await prisma.auditLog.count({
+          where: { objektTyp: "Person", objektId: (await prisma.person.findUniqueOrThrow({ where: { email: AP.ende } })).id },
+        })) === 0,
+      direkt,
+    );
   } finally {
     for (const attrappe of attrappen) await attrappe.schliesse();
     await prisma.mailKonfiguration.deleteMany({});
@@ -765,6 +986,8 @@ async function main() {
     await prisma.person.deleteMany({ where: { email: { in: [TESTPERSONEN.schulleitung, TESTPERSONEN.ruhend] } } });
     // Der Akteur steht im Audit und bleibt: ohne Rollen, ohne Automatik-Mails.
     await prisma.person.updateMany({ where: { email: TESTPERSONEN.admin }, data: { statusCode: "ABSOLVENT" } });
+    // P4: Diese Personen stehen im Audit nur als Objekt; Rollen und Statusverlauf gehen per Cascade mit.
+    await prisma.person.deleteMany({ where: { email: { in: Object.values(ADMIN_SKRIPT_PERSONEN) } } });
     for (const name of MAIL_VARIABLEN) {
       if (umgebungVorher[name] === undefined) delete process.env[name];
       else process.env[name] = umgebungVorher[name];
@@ -774,7 +997,7 @@ async function main() {
   }
 
   // Soll-Zahl wie in den übrigen Prüfskripten. Beim Ergänzen anheben.
-  const ERWARTET = 55;
+  const ERWARTET = 67;
   // vorgegriffen, damit sich die Prüfung selbst mitzählt.
   const gelaufen = geprueft + 1;
   pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);

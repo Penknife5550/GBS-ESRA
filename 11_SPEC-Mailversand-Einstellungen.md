@@ -229,6 +229,7 @@ sudo docker exec -it gbs-app node admin-anlegen.js
   ein.
 - Das Skript wird per esbuild gebündelt wie `setup-app-nutzer.js` und ersetzt das SQL in `DEPLOY.md`,
   Abschnitt 6.
+- Umgesetzt mit P4; Abweichungen und Entscheidungen im Bau stehen in 8.1.
 
 ### 5.6 Sicherheit
 
@@ -494,6 +495,77 @@ alles wie bisher; die Seite zeigt dann „Aus der Server-Konfiguration“ und sc
 - **Für P5 vorgemerkt:** Der Browsertest lief außerhalb des Repos. Ob er in den Durchstich gehört, ist zu
   entscheiden.
 
+**P4 ist umgesetzt (17.12.2026).** Das erste Admin-Konto entsteht ohne Mail, und `DEPLOY.md` beschreibt den Weg
+„Skript, mit Passwort anmelden, Mailversand in der Oberfläche“.
+
+- **Dateien:**
+  - Neu: `scripts/admin-anlegen.ts`, im Image gebündelt als `/app/admin-anlegen.js`
+    (`sudo docker exec -it gbs-app node admin-anlegen.js`). Es schließt nur das Terminal an.
+  - Neu: `src/lib/admin-anlegen.ts` (Entscheidungen ohne Datenbank), `src/lib/admin-anlegen-io.ts` (Schreiben)
+    und `src/lib/admin-anlegen-ablauf.ts` (die Fragen, mit einer Konsole, die die Prüfung ersetzen kann).
+  - Geändert: `Dockerfile` (esbuild-Schritt und Kopie), `src/lib/status.ts` (Systemgrund
+    `ADMIN_SKRIPT`), die beiden Hinweise zum Zeugnis-Nachversand (aus P3 vorgemerkt), `DEPLOY.md`,
+    `.env.example`, `0_LIESMICH.md` und `gbs-campus/UEBERGABE.md`.
+- **Abweichungen vom Entwurf, mit Grund:**
+  - **Das Audit steht in derselben Transaktion wie das Konto,** nicht über `protokolliere()`. Dort darf ein
+    gescheiterter Audit-Eintrag die fachliche Aktion nicht zurückrollen. Ein Admin-Konto, das am Audit vorbei
+    entsteht, soll es aber nicht geben.
+  - **Anonymisierte Personen und Personen in einem Endzustand lehnt das Skript ab.** Die Passwort-Anmeldung
+    ließe sie ohnehin nicht hinein, und aus einem Endzustand führt kein Weg heraus. Den Status still
+    zurückzusetzen hieße, am Statusverlauf vorbei zu arbeiten.
+- **Entscheidungen im Bau (bitte bestätigen):**
+  - **Das neue Konto bekommt nur die Rolle ADMIN,** wie das bisherige SQL in `DEPLOY.md`, nicht zusätzlich
+    TEILNEHMER wie Konten aus der Benutzerverwaltung. ADMIN enthält schon „Eigene Daten sehen und ändern“.
+  - **Statusverlauf mit eigenem Systemgrund:** „Auf dem Server per Skript als Administrator angelegt“. Er
+    bleibt nach einer Anonymisierung lesbar wie die übrigen Systemgründe.
+  - **Vorhandene Person:** Nach der Rückfrage bekommt sie ADMIN (falls nötig) und das neue Passwort, und alle
+    ihre Sitzungen enden. Damit setzt dasselbe Skript auch ein vergessenes Admin-Passwort zurück, wenn kein
+    Mailversand läuft. Geschrieben wird nur, wenn die Person noch so dasteht wie bei der Rückfrage.
+  - **Keine Mail an die Person, deren Passwort das Skript setzt.** „Meine Daten“ verschickt bei einer
+    Passwortänderung einen Hinweis; hier gibt es oft noch keinen Mailversand, und wer das Skript aufruft, hat
+    Root auf dem Server. Der Vorgang steht im Audit (`PASSWORT_GESETZT` bzw. `PASSWORT_GEAENDERT`, Quelle
+    `SYSTEM`, Anlass `ADMIN_SKRIPT`).
+  - **Das Skript zeigt zuerst die vorhandenen Admin-Konten,** damit niemand versehentlich ein zweites anlegt.
+  - **Ohne Terminal (`-i` ohne `-t`, Pipe) läuft es trotzdem,** mit einem Hinweis, dass das Passwort dann sichtbar
+    sein kann. Das Passwort kommt nie aus Argumenten oder Umgebungsvariablen.
+  - **Drei Versuche je Frage,** dann Abbruch. Rückgabe 0: angelegt oder geändert; 1: nichts geändert; 130:
+    Strg+C.
+  - **`DEPLOY.md`, Abschnitt 3: SMTP gehört nicht mehr in die `.env`,** sie bleibt Rückfall. Das gilt nur
+    hinter Caddy (siehe „Befund“).
+- **Befund (bitte entscheiden): In der Traefik-Variante hilft P4 nicht.** Traefik leitet standardmäßig nicht
+  an einen Container weiter, dessen Healthcheck nicht `healthy` ist (im Quelltext des Docker-Providers
+  nachgesehen, Option `allowEmptyServices`). Ohne SMTP antwortet `/api/health` in Produktion mit 503, die App
+  ist hinter Traefik also gar nicht erreichbar, und die Oberfläche kann SMTP nicht nachtragen. Hinter Caddy
+  (der Normalfall laut `DEPLOY.md`) besteht das Problem nicht; Caddy prüft den Docker-Healthcheck nicht. `DEPLOY.md`
+  und `.env.example` sagen das. Abnahmekriterium 1 (Abschnitt 6) gilt damit nur für Caddy. Möglich wären:
+  so lassen (dokumentiert), `allowEmptyServices` in der Traefik-Variante, oder ein Healthcheck, der fehlendes
+  SMTP nicht als Ausfall meldet. Das Letzte änderte eine bewusste Entscheidung aus dem Review.
+- **Geprüft:**
+  - `pruefe-mailversand.ts`: 156 Prüfungen (15 neu), `pruefe-mailversand-db.ts`: 67 (12 neu). Die
+    Datenbankprüfung fährt den echten Ablauf mit vorbereiteten Antworten: neues Konto, Tippfehler und
+    Wiederholung, Abbruch, vorhandene Person mit „n“ und „j“, Passwort ersetzen, Wettlauf, anonymisiert und
+    Endzustand.
+  - Das gebündelte Skript gegen eine frische Datenbank, über eine Pipe und in einem echten Pseudo-Terminal:
+    Im Terminal erscheinen Adresse und Antworten, das Passwort nicht; Rücktaste, „Nein“ und Strg+C verhalten
+    sich richtig, und nach einem Abbruch steht nichts in der Datenbank.
+  - Gebauter Server **ohne SMTP**: `/api/health` 503, Anmeldung mit dem per Skript gesetzten Passwort 200, die
+    Seite „E-Mail-Versand“ 200 mit „Nicht eingerichtet“. Für eine vorhandene Person gilt danach nur noch das
+    neue Passwort (altes 401).
+  - Im Image-Build fehlt `DEPLOY.md` (Build-Kontext `gbs-campus/`); die beiden Prüfungen dazu werden dort
+    sichtbar übersprungen und gutgeschrieben, wie Abschnitt 3b in `pruefe-betrieb.ts`.
+  - 22 absichtlich eingebaute Fehler, je einzeln. 21 hat die Prüfung erkannt. Unerkannt blieb, dass
+    die Sperre für Endzustände beim Schreiben fehlt: Das Skript fragt davor ohnehin ab und lehnt ab. Eine
+    neue Datenbankprüfung ruft das Schreiben deshalb direkt auf. Jetzt werden alle 22 erkannt.
+  - `npm run pruefen`: 1516 Prüfungen in 21 Skripten, grün.
+- **Für P5 vorgemerkt:**
+  - Der Durchstich legt Admins weiter per SQL an. Er sollte zusätzlich `node admin-anlegen.js` im Container
+    über eine Pipe aufrufen und sich danach mit dem Passwort anmelden.
+  - Ein Docker-Build ist hier nicht gelaufen (kein Docker-Daemon). Das esbuild-Bündel wurde mit demselben
+    Befehl außerhalb des Images gebaut und ausgeführt.
+  - Beifang, nicht umgesetzt: Drei Meldungen zum Honorar-Beleg in `src/lib/honorar-korrektur.ts` nennen
+    noch nur `DMS_EMAIL` (Zeilen um 109, 129 und 184), wie zuvor die beiden beim Zeugnis-Nachversand. Die
+    Seite „Betrieb“ zeigt schon auf die Oberfläche.
+
 ## 9. Risiken und offene Punkte
 
 - **Anmeldung mit Passwort:** Nach E-30 liegen die Konten nicht bei Microsoft, OAuth2 ist kein Thema. Stellt der
@@ -502,5 +574,6 @@ alles wie bisher; die Seite zeigt dann „Aus der Server-Konfiguration“ und sc
   weist nur darauf hin.
 - **Die Doku aus Pull Request #1** ist nach der Umsetzung teilweise überholt. Bis dahin gilt sie, denn der
   Server braucht SMTP jetzt, und das geht heute nur über die `.env`.
-- **Beim Bau festgelegt:** der Text der Benachrichtigung (P2), `DELETE` (P1) und die Regel für das gespeicherte
-  Passwort (P3), alles in 8.1.
+- **Beim Bau festgelegt:** der Text der Benachrichtigung (P2), `DELETE` (P1), die Regel für das gespeicherte
+  Passwort (P3) und der Umgang mit vorhandenen Personen im Admin-Skript (P4), alles in 8.1.
+- **Traefik-Variante (Befund aus P4):** Ohne SMTP ist die App hinter Traefik nicht erreichbar, siehe 8.1.

@@ -1,6 +1,6 @@
 /**
  * Gegenprobe für den Mailversand aus den Einstellungen
- * (11_SPEC-Mailversand-Einstellungen.md, Phasen P1 bis P3).
+ * (11_SPEC-Mailversand-Einstellungen.md, Phasen P1 bis P4).
  *
  * Ohne Datenbank. Läuft über `npm run pruefen` mit. Die Verbindungsprüfung läuft
  * gegen einen Schein-Mailserver auf 127.0.0.1 (scripts/smtp-attrappe.ts) — kein
@@ -53,6 +53,16 @@ import {
   type MailversandAnsicht,
 } from "../src/lib/mailversand-anzeige";
 import { starteSmtpAttrappe } from "./smtp-attrappe";
+import {
+  anmeldeAdresse,
+  istJa,
+  planeAdmin,
+  pruefeAdminEmail,
+  pruefeAdminName,
+  RUECKFRAGE,
+  type BestehendePerson,
+} from "../src/lib/admin-anlegen";
+import { SYSTEM_GRUENDE, SYSTEM_GRUND } from "../src/lib/status";
 
 let geprueft = 0;
 let fehlgeschlagen = 0;
@@ -1022,9 +1032,162 @@ async function main() {
       /unter Einstellungen → E-Mail-Versand \(Administrator\), ohne Neustart/.test(lies("src/app/verwaltung/betrieb/page.tsx")),
   );
 
+  console.log("\n10. Erster Admin per Skript (P4)");
+  const email = pruefeAdminEmail("  Erika@Example.ORG ");
+  pruefe(
+    "Adresse: getrimmt und klein; ungültige und leere Adresse abgelehnt",
+    email.ok && email.wert === "erika@example.org" && !pruefeAdminEmail("keine adresse").ok && !pruefeAdminEmail("").ok,
+    email,
+  );
+  const vorname = pruefeAdminName("  Erika ", "vorname");
+  const leer = pruefeAdminName("   ", "nachname");
+  pruefe(
+    "Namen: getrimmt; leer oder über 80 Zeichen abgelehnt, mit der Meldung zum richtigen Feld",
+    vorname.ok &&
+      vorname.wert === "Erika" &&
+      !leer.ok &&
+      leer.meldung.includes("Nachnamen") &&
+      !pruefeAdminName("x".repeat(81), "vorname").ok,
+    { vorname, leer },
+  );
+  const person = (z: Partial<BestehendePerson>): BestehendePerson => ({
+    vorname: "Dora",
+    nachname: "Dozentin",
+    statusCode: "AKTIV",
+    statusBezeichnung: "Aktiv",
+    istTerminal: false,
+    rollen: ["DOZENT"],
+    hatPasswort: false,
+    ...z,
+  });
+  const anonym = planeAdmin(person({ statusCode: "ANONYMISIERT", statusBezeichnung: "Anonymisiert", istTerminal: true }));
+  const ende = planeAdmin(person({ statusCode: "VERSTORBEN", statusBezeichnung: "Verstorben", istTerminal: true }));
+  pruefe(
+    "niemand unter der Adresse: neu anlegen; anonymisiert oder Endzustand: abgelehnt, mit Grund",
+    planeAdmin(null).art === "NEU" &&
+      anonym.art === "ABGELEHNT" &&
+      anonym.meldung.includes("anonymisierte Person") &&
+      ende.art === "ABGELEHNT" &&
+      ende.meldung.includes("„Verstorben“"),
+    { anonym, ende },
+  );
+  const dozentin = planeAdmin(person({}));
+  const admin = planeAdmin(person({ rollen: ["ADMIN", "DOZENT"], hatPasswort: true }));
+  const erklaert = (plan: typeof dozentin) => (plan.art === "BESTEHEND" ? plan.erklaerung.join("\n") : "");
+  pruefe(
+    "vorhandene Person: Rückfrage nennt Name, Status, Rollen und was geschieht (Rolle dazu oder schon Admin, Passwort neu oder ersetzt, Sitzungen enden)",
+    dozentin.art === "BESTEHEND" &&
+      dozentin.rolleHinzu &&
+      !dozentin.passwortErsetzen &&
+      erklaert(dozentin).includes("Dora Dozentin") &&
+      erklaert(dozentin).includes("Rollen: DOZENT") &&
+      erklaert(dozentin).includes("bekommt die Rolle ADMIN") &&
+      erklaert(dozentin).includes("Sitzungen enden") &&
+      admin.art === "BESTEHEND" &&
+      !admin.rolleHinzu &&
+      admin.passwortErsetzen &&
+      erklaert(admin).includes("schon Administrator") &&
+      erklaert(admin).includes("bisheriges Passwort wird ersetzt"),
+    { dozentin, admin },
+  );
+  pruefe(
+    "die Frage selbst ist einzeilig (readline zeichnet beim Korrigieren nur eine Zeile neu), die Erklärung steht davor",
+    !RUECKFRAGE.includes("\n") && dozentin.art === "BESTEHEND" && dozentin.erklaerung.every((z) => !z.includes("\n")),
+  );
+  pruefe(
+    "nur ein ausdrückliches Ja zählt",
+    ["j", "J", "ja", " yes "].every(istJa) && !["", "n", "nein", "jein", "jj"].some(istJa),
+  );
+  pruefe(
+    "Anmeldeadresse: APP_URL ohne Schrägstrich am Ende plus /anmelden/passwort, ohne APP_URL nur der Pfad",
+    anmeldeAdresse("https://portal.example.org//") === "https://portal.example.org/anmelden/passwort" &&
+      anmeldeAdresse(undefined) === "/anmelden/passwort" &&
+      anmeldeAdresse("  ") === "/anmelden/passwort",
+  );
+  pruefe(
+    "der Statusverlauf nennt den Weg mit einem Systemgrund (bleibt nach einer Anonymisierung lesbar)",
+    SYSTEM_GRUENDE.includes(SYSTEM_GRUND.ADMIN_SKRIPT),
+  );
+
+  const ablaufQuelle = lies("src/lib/admin-anlegen-ablauf.ts");
+  const cliQuelle = lies("scripts/admin-anlegen.ts");
+  const ioQuelle = lies("src/lib/admin-anlegen-io.ts");
+  pruefe(
+    "Passwort nur über die verdeckte Frage: zweimal frageVerdeckt, nie aus Argumenten oder Umgebung (nur APP_URL wird gelesen)",
+    (ablaufQuelle.match(/k\.frageVerdeckt\(/g) ?? []).length === 2 &&
+      !/process\.(argv|env)/.test(ablaufQuelle) &&
+      !/process\.argv/.test(cliQuelle) &&
+      (cliQuelle.match(/process\.env\.\w+/g) ?? []).every((v) => v === "process.env.APP_URL"),
+  );
+  const prompt = cliQuelle.indexOf("rl.prompt();");
+  pruefe(
+    "Terminal: Echo aus, sobald die Eingabe ein Terminal ist; stumm erst NACH dem Schreiben der Frage; Strg+C bricht ab; Hinweis ohne Terminal",
+    /const terminal = Boolean\(process\.stdin\.isTTY\);/.test(cliQuelle) &&
+      /if \(!stumm\) process\.stdout\.write\(stueck\);/.test(cliQuelle) &&
+      prompt > 0 &&
+      cliQuelle.indexOf("stumm = verdeckt;", prompt) > prompt &&
+      cliQuelle.lastIndexOf("stumm = verdeckt;", prompt) === -1 &&
+      /rl\.on\("SIGINT"/.test(cliQuelle) &&
+      /if \(!process\.stdin\.isTTY\)/.test(cliQuelle),
+  );
+  const auditAufrufe = [...ioQuelle.matchAll(/await audit\(tx, \{[\s\S]*?\}\);/g)].map((m) => m[0]);
+  pruefe(
+    "Audit in derselben Transaktion (nicht über protokolliere), Quelle SYSTEM ohne Akteur; kein Hash und kein Passwort im Audit",
+    /tx\.auditLog\.create\(/.test(ioQuelle) &&
+      !/import[^;]*\bprotokolliere\b|await protokolliere\(/.test(ioQuelle) &&
+      /akteurId: null,\s+quelle: "SYSTEM",/.test(ioQuelle) &&
+      auditAufrufe.length === 4 &&
+      auditAufrufe.every((a) => !/passwortHash|\bhash\b|\bpasswort\s*:/i.test(a)),
+    auditAufrufe.length,
+  );
+
+  const df = lies("Dockerfile");
+  const dfBuilder = df.slice(df.indexOf("AS builder"), df.indexOf("AS runner"));
+  const dfRunner = df.slice(df.indexOf("AS runner"));
+  pruefe(
+    "Dockerfile: bündelt scripts/admin-anlegen.ts (Prisma extern) und legt es als /app/admin-anlegen.js ab, wie im Skript beschrieben",
+    /RUN npx --yes esbuild@[\d.]+ scripts\/admin-anlegen\.ts \\\n(?:\s+--[^\n]*\\\n)*\s+--outfile=prisma\/compiled\/admin-anlegen\.js \\\n\s+&& test -f prisma\/compiled\/admin-anlegen\.js/.test(dfBuilder) &&
+      /esbuild@[\d.]+ scripts\/admin-anlegen\.ts \\\n\s+--bundle --platform=node --target=node24 --format=cjs \\\n\s+--tsconfig=tsconfig\.json \\\n\s+--external:@prisma\/client \\/.test(dfBuilder) &&
+      dfRunner.includes("COPY --from=builder --chown=nextjs:nodejs /app/prisma/compiled/admin-anlegen.js ./admin-anlegen.js") &&
+      /WORKDIR \/app/.test(dfRunner) &&
+      cliQuelle.includes("sudo docker exec -it gbs-app node admin-anlegen.js"),
+  );
+  pruefe(
+    "DMS-Hinweise zum Zeugnis-Nachversand zeigen auf die neue Seite statt nur auf DMS_EMAIL",
+    lies("src/app/api/zeugnisse/dms-nachsenden/route.ts").includes("(Einstellungen → E-Mail-Versand, Administrator)") &&
+      lies("src/app/verwaltung/zeugnisse/dms-nachversand.tsx").includes("(Einstellungen → E-Mail-Versand, Administrator)"),
+  );
+
+  // DEPLOY.md liegt im Hauptordner des Repos und damit nicht im Build-Kontext
+  // des Images (wie die Compose-Datei in pruefe-betrieb.ts, Abschnitt 3b). Nur
+  // im Image-Build und nur, wenn die Datei fehlt, wird übersprungen und für die
+  // Soll-Zahl gutgeschrieben; CI und jeder lokale Lauf prüfen sie.
+  const deploy = lies("../DEPLOY.md");
+  const PRUEFUNGEN_DEPLOY = 2;
+  if (process.env.GBS_IMAGE_BUILD === "1" && deploy.length === 0) {
+    console.log("  --    übersprungen: Image-Build (Build-Kontext gbs-campus/), DEPLOY.md liegt im Hauptordner");
+    geprueft += PRUEFUNGEN_DEPLOY;
+  } else {
+    const abschnitt6 = deploy.slice(deploy.indexOf("## 6."), deploy.indexOf("## 7."));
+    pruefe(
+      "DEPLOY.md, Abschnitt 6: das Skript mit -it, Anmeldung unter /anmelden/passwort, dann E-Mail-Versand; kein SQL mehr",
+      abschnitt6.includes("sudo docker exec -it gbs-app node admin-anlegen.js") &&
+        abschnitt6.includes("/anmelden/passwort") &&
+        abschnitt6.includes("Einstellungen → E-Mail-Versand") &&
+        !deploy.includes("INSERT INTO personen"),
+    );
+    const abschnitt3 = deploy.slice(deploy.indexOf("## 3."), deploy.indexOf("## 4."));
+    pruefe(
+      "DEPLOY.md, Abschnitt 3: SMTP in die Oberfläche, die .env nur als Rückfall; Ausnahme Traefik (leitet nicht an unhealthy weiter)",
+      abschnitt3.includes("gehören nicht mehr in die `.env`") &&
+        abschnitt3.includes("Rückfall") &&
+        /Traefik[\s\S]{0,120}`unhealthy`/.test(abschnitt3),
+    );
+  }
+
   // Soll-Zahl: Ein Abschnitt, der still nicht läuft (etwa weil ein früher Abbruch
   // ihn überspringt), fällt so auf. Beim Ergänzen anheben.
-  const ERWARTET = 141;
+  const ERWARTET = 156;
   // vorgegriffen, damit sich die Prüfung selbst mitzählt.
   const gelaufen = geprueft + 1;
   pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);

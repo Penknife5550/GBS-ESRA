@@ -46,6 +46,8 @@ export const SYSTEM_GRUND = {
   ANMELDUNG_EINGEGANGEN: "Anmeldung eingegangen",
   ANMELDUNG_ANGENOMMEN: "Anmeldung angenommen",
   VON_HAND_ANGELEGT: "Von der Verwaltung angelegt",
+  // Der erste Admin ohne Mail (11_SPEC-Mailversand-Einstellungen.md, 5.5).
+  ADMIN_SKRIPT: "Auf dem Server per Skript als Administrator angelegt",
   ANONYMISIERT: "Anonymisiert nach Art. 17 DSGVO",
 } as const;
 export const SYSTEM_GRUENDE: string[] = Object.values(SYSTEM_GRUND);
