@@ -2,7 +2,8 @@
 
 **Status: freigegeben am 17.12.2026** (Projektverantwortlicher): E-25 bis E-29 wie empfohlen. E-30 ist mit der
 Freigabe von P3 entschieden: Die Konten liegen nicht bei Microsoft, der Versand läuft über SMTP mit Benutzer und
-Passwort, ohne Anbieter-Vorlagen. Umsetzung in Phasen nach Abschnitt 8, jede einzeln freizugeben.
+Passwort, ohne Anbieter-Vorlagen. Umsetzung in Phasen nach Abschnitt 8, jede einzeln freizugeben. Stand:
+P1 bis P4 umgesetzt, P5 geprüft (Durchstich 878 von 878), der Deploy wartet auf Freigabe (8.1).
 
 ---
 
@@ -565,6 +566,77 @@ alles wie bisher; die Seite zeigt dann „Aus der Server-Konfiguration“ und sc
   - Beifang, nicht umgesetzt: Drei Meldungen zum Honorar-Beleg in `src/lib/honorar-korrektur.ts` nennen
     noch nur `DMS_EMAIL` (Zeilen um 109, 129 und 184), wie zuvor die beiden beim Zeugnis-Nachversand. Die
     Seite „Betrieb“ zeigt schon auf die Oberfläche.
+
+**P5 ist geprüft (17.12.2026), der Deploy steht aus.** Build, Durchstich mit Mailpit, DB-Prüfungen, Sichtprüfung
+und Code-Review sind gelaufen. Der Durchstich hat einen echten Fehler im Admin-Skript aus P4 gefunden; er ist
+behoben. Auf den Server geht es erst nach eigener Freigabe.
+
+- **Gefunden und behoben: Das Admin-Skript brach unter Node 24 ab, wenn die Antworten über eine Pipe kamen.**
+  - Meldung: „Abbruch: readline was closed“, Rückgabe 1, kein Konto.
+  - Ursache: Nach der letzten Zeile der Pipe ist die Eingabe geschlossen. Die nächste Frage setzte trotzdem
+    noch den Prompt, und das wirft unter Node 24 (im Image) diesen Fehler. Die Prüfung in P4 lief außerhalb
+    des Images mit Node 22, dort trat er nicht auf.
+  - Behoben in `scripts/admin-anlegen.ts`: Ist die Eingabe zu, schreibt das Skript die Frage direkt auf die
+    Ausgabe.
+  - Im Image (Node 24) nachgeprüft, über eine Pipe und mit `docker exec -it` in einem echten Terminal. Mit
+    Terminal erscheint das Passwort weiter nicht. Der normale Weg aus `DEPLOY.md` (`-it`) war nicht betroffen.
+- **Durchstich: neuer Abschnitt 52, 28 Prüfungen, Soll jetzt 878.** Er läuft gegen das gebaute Image mit Mailpit
+  (`axllent/mailpit:v1.35.1`, STARTTLS mit eigenem Zertifikat, Anmeldung mit Benutzer und Passwort). Abgedeckt:
+  - Ohne SMTP meldet `/api/health` 503 (Abnahme 1).
+  - `node admin-anlegen.js` über eine Pipe legt das erste Admin-Konto an. Das Passwort steht nicht in der
+    Ausgabe, das Audit hat zwei Einträge, die Anmeldung mit dem Passwort klappt. Danach zeigt die Seite „Nicht
+    eingerichtet“ (Abnahme 1).
+  - Ein zweiter Container mit SMTP nur in der `.env`: Healthcheck 200, Quelle `ENV`, die Seite zeigt „Aus der
+    Server-Konfiguration“, kein Passwort in der API, die Testmail kommt an (Abnahme 6).
+  - Falsches Passwort: 400, nichts gespeichert, Healthcheck weiter 503 (Abnahme 2).
+  - Richtiges Passwort: 200, Warnung erstmals über den neuen Zugang (`NEU_ERSTMALS`), Healthcheck 200 ohne
+    Neustart (gleiche Startzeit des Containers), die Warnung kommt bei Mailpit an (Abnahme 1 und 5).
+  - API ohne Passwort, in der Datenbank nur verschlüsselt (Abnahme 4).
+  - Seite „Aktiv“, Testmail aus der Oberfläche kommt an.
+  - Zweite Änderung ohne erneutes Passwort: Warnung über den bisherigen Zugang (`BISHERIG`). Falsches Passwort
+    bei aktivem Zugang: 400, die bisherige Konfiguration gilt weiter, Healthcheck bleibt 200 (Abnahme 2).
+  - Beide Änderungen im Audit, die Warnungen im Versandprotokoll als gesendet (Abnahme 5).
+  - Anmeldelink: Er kommt bei Mailpit an, und die Anmeldung damit klappt.
+  - Der Worker verschickt eine Erinnerung (T-14) über den gespeicherten Zugang, Protokoll `GESENDET`
+    (Abnahme 3).
+  - Das SMTP-Passwort steht weder im Audit noch im Versandprotokoll, im Server-Log oder im Worker-Log
+    (Abnahme 4).
+  - Zwei ältere Prüfungen erwarteten noch den Text `DMS_EMAIL`, den P4 durch den Verweis auf die Seite ersetzt
+    hat. Sie prüfen jetzt den neuen Text.
+- **Grenze des Durchstichs:** Der Worker läuft dort als einmaliger Prozess (`WORKER_EINMAL=1`). Dass ein
+  dauerhaft laufender Worker eine Änderung nach spätestens 30 Sekunden übernimmt, prüft
+  `pruefe-mailversand-db.ts` am Zwischenspeicher, nicht der Durchstich.
+- **Ergebnisse:**
+  - Image gebaut (Dockerfile des Repos, nur mit den Abweichungen des Prüfstands unten).
+  - `npm run pruefen`: 1516 in 21 Skripten, grün; `tsc` ohne Fehler.
+  - Durchstich: **878 von 878** grün.
+  - `npm run pruefen:db` im Builder-Image: 19 + 18 + 67, grün.
+  - Sichtprüfung der Seite am gebauten Image, Desktop (1440 px) und Handy (iPhone 13): kein waagerechtes
+    Scrollen, keine Fehler in der Konsole, das Passwort steht nirgends in der Seite. Damit ist auch der Punkt
+    aus P3 erledigt: Den eigenen Browsertest braucht es im Durchstich nicht, die Texte der Seite prüft
+    Abschnitt 52.
+- **Prüfstand (Abweichungen vom Server, alles außerhalb des Repos):**
+  - Der Paketserver von Alpine war aus der Prüfumgebung nicht erreichbar. `curl` und die Zeitzonen kamen
+    deshalb nicht über `apk add` ins Image, sondern aus einem fertigen Image kopiert. Die übrigen Schritte des
+    Dockerfiles liefen unverändert. Auf dem Server läuft `apk add` wie bisher; das ist dort nicht neu geprüft.
+  - Das Basis-Image bekam das Zertifikat des Proxys der Prüfumgebung, sonst hätte `npm ci` nichts laden können.
+  - `host.docker.internal` wurde wie unter Docker Desktop per `--add-host` gesetzt.
+- **Code-Review (P1 bis P4, ohne die P5-Änderungen):** zwei Befunde, nicht behoben, bitte entscheiden:
+  1. **Warnung an mehrere Empfänger** (`src/lib/verteiler.ts`): Für jede Empfängerin öffnet der Versand eine
+     eigene SMTP-Anmeldung, alle gleichzeitig. Begrenzt der Anbieter die gleichzeitigen Verbindungen, gehen
+     einzelne Warnungen nicht raus, und für diesen Teilausfall gibt es keinen Rückfall. Lösung wäre, die
+     Warnungen nacheinander über eine Verbindung zu schicken.
+  2. **„Verbindung prüfen“ erreicht interne Hosts** (`src/lib/mail-konfiguration.ts`): Ein Admin kann `db`,
+     `localhost` oder andere Namen im Docker-Netz auf den Ports 25, 465, 587 und 2525 ansprechen und sieht die
+     Antwort. Das betrifft nur Admins und nur diese vier Ports. Lösung wäre, Namen abzulehnen, die auf private
+     oder interne Adressen zeigen.
+- **Deploy (nach Freigabe):** Pull Request mergen, auf dem Server nach `DEPLOY.md` Abschnitt 7 aktualisieren
+  (`git pull`, `sudo docker compose up -d --build`; die Migration läuft beim Start), `sudo docker exec -it gbs-app node admin-anlegen.js` nur falls noch kein Admin da ist,
+  anmelden, unter Einstellungen → E-Mail-Versand den Zugang eintragen, „Prüfen und speichern“, Testmail an
+  sich selbst, dann `docker ps` zeigt `gbs-app` als `healthy`. Steht SMTP schon in der `.env`, ändert sich
+  nichts; die Seite zeigt dann „Aus der Server-Konfiguration“, und der Eintrag in der Oberfläche ist freiwillig.
+- **Weiter offen:** die Traefik-Variante (Befund aus P4) und die Entscheidungen im Bau aus P2 bis P4, die noch
+  nicht bestätigt sind.
 
 ## 9. Risiken und offene Punkte
 

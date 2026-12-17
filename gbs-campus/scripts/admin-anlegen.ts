@@ -46,9 +46,22 @@ function baueKonsole(): { konsole: Konsole; schliesse: () => void } {
     process.exit(130);
   });
 
+  // Über eine Pipe ist die Eingabe oft schon zu Ende, bevor die erste Frage
+  // kommt: readline schließt dann, die Zeilen liegen aber gepuffert im Iterator.
+  // `rl.prompt()` wirft nach dem Schließen (Node 24: „readline was closed“) —
+  // die Frage geht dann direkt auf die Ausgabe.
+  let geschlossen = false;
+  rl.on("close", () => {
+    geschlossen = true;
+  });
+
   async function frage(text: string, verdeckt: boolean): Promise<string | null> {
-    rl.setPrompt(text);
-    rl.prompt();
+    if (geschlossen) {
+      process.stdout.write(text);
+    } else {
+      rl.setPrompt(text);
+      rl.prompt();
+    }
     // Erst NACH dem Schreiben der Frage stumm schalten: Die Frage soll man sehen,
     // jede Taste danach (auch Rückschritt und Neuzeichnen) nicht.
     stumm = verdeckt;

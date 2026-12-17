@@ -56,7 +56,7 @@ Projektverantwortliche die Erweiterung doch beauftragt, siehe `../11_SPEC-Mailve
   könnte die Mails über einen eigenen Server umleiten und die Anmeldelinks aller Nutzer mitlesen. Nicht
   beauftragt; falls gewünscht, zuerst als SPEC.
 
-> **Seit dem 17.12.2026 gibt es einen zweiten Weg** (Mailversand-SPEC, P1 bis P4, ebenfalls in Pull Request #1):
+> **Seit dem 17.12.2026 gibt es einen zweiten Weg** (Mailversand-SPEC, P1 bis P5, ebenfalls in Pull Request #1):
 > Nach Merge und Neubau legt `sudo docker exec -it gbs-app node admin-anlegen.js` das erste Admin-Konto mit
 > Passwort an, und der Admin trägt SMTP unter Einstellungen → E-Mail-Versand ein (`DEPLOY.md`, Abschnitt 6).
 > Der Weg über die `.env` unten gilt weiter, etwa solange Pull Request #1 nicht gemerged ist.
@@ -108,7 +108,12 @@ Zurücksetzen der Drossel erklärt `DEPLOY.md`, Abschnitt „Störungen“.
     - `pruefe-mailversand-db.ts` braucht einen freien Port 2525 auf 127.0.0.1. Es lässt eine Testperson
       `pruefskript-mailversand-admin@example.invalid` ohne Rollen stehen, weil sie im Audit steht.
     - `pruefe-auskunft-db.ts` braucht wie bisher einen `ENCRYPTION_KEY` in der Umgebung.
-  - **Als Nächstes:** P5 (Gesamtprüfung mit Docker-Build, Durchstich mit Mailpit, Code-Review), nach Freigabe.
+  - **P5 (17.12.2026):**
+    - Image gebaut, Durchstich **878/878** mit Mailpit, `pruefen:db` 19 + 18 + 67 im Builder-Image, alle grün.
+    - Der Durchstich fand einen Fehler im Admin-Skript unter Node 24 (Antworten über eine Pipe); behoben.
+    - Code-Review mit zwei offenen Befunden. Einzelheiten und die Schritte für den Deploy in Abschnitt 8.1
+      der SPEC.
+  - **Als Nächstes:** Entscheidung über die zwei Review-Befunde und Traefik, dann der Deploy nach Freigabe.
 - SMTP-Zugang sowie SPF/DKIM/DMARC für `gbs-minden.de`, beim IT-Dienstleister (siehe
   [`../0_LIESMICH.md`](../0_LIESMICH.md), „Was blockiert“).
 - Beifang, gemeldet, aber nicht geändert: `../0_LIESMICH.md` ist an vier Stellen veraltet.
@@ -255,7 +260,8 @@ rotes Prüfskript bricht ihn also ab.
 bash scripts/durchstich.sh > /tmp/durchstich.log 2>&1; echo "Exit: $?"
 ```
 
-Soll: **787 Prüfungen, 0 fehlgeschlagen** (seit dem Schutz vor Massenanmeldungen; davor 766). Voraussetzungen: die Dev-Datenbank auf Port 5434 **ohne eigene
+Soll: **878 Prüfungen, 0 fehlgeschlagen** (seit P5 der Mailversand-SPEC am 17.12.2026; davor 850, 787 und 766). Abschnitt 52 braucht
+zusätzlich das Image `axllent/mailpit:v1.35.1` und freie Ports 2525, 18025 und 3103. Voraussetzungen: die Dev-Datenbank auf Port 5434 **ohne eigene
 Zeitzone** (sie rechnet in UTC wie die Produktion; Abschnitt 0 prüft das zusammen mit der Container-Zeitzone
 und legt alle Daten relativ zum heutigen Berliner Kalendertag an) und das Image `gbs-campus-test:local`.
 Rote Zeilen erst verstehen, dann beheben — und die Grenzen der drei maschinenabhängigen Laufzeitprüfungen
@@ -907,9 +913,10 @@ eine eigene Soll-Zahl. Seit Code-Review 4 führt schon `docker build --target bu
 docker build -t gbs-campus-test:local . > /tmp/build.log 2>&1 && bash scripts/durchstich.sh
 ```
 
-Soll (Stand 27.09.2026, abends): **787 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
+Soll (Stand 17.12.2026): **878 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
 (`docker start gbs-campus-db-dev`, ohne eigene Zeitzone, also UTC) und legt sich darin eine eigene Datenbank
-`gbs_durchstich` an. Auch er zählt gegen eine Soll-Zahl (`SOLL=787` am Skriptende) — beim Ergänzen einer
+`gbs_durchstich` an. Für den Mailversand (Abschnitt 52) startet er Mailpit (`axllent/mailpit:v1.35.1`). Auch
+er zählt gegen eine Soll-Zahl (`SOLL=878` am Skriptende) — beim Ergänzen einer
 Prüfung mit anheben. Seit M19 ist er kalenderunabhängig und läuft an jedem Tag gleich.
 
 Drei Prüfungen sind maschinenabhängig und können auf einer belasteten Maschine ausschlagen: die
