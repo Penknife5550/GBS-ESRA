@@ -18,7 +18,7 @@
  */
 
 import { prisma } from "@/lib/db";
-import { fehlerFuersLog, fuelleVorlage, sendeMail, sendeMailUeber } from "@/lib/mailer";
+import { fehlerFuersLog, fuelleVorlage, sendeMail, sendeMailsUeber } from "@/lib/mailer";
 import type { RolleCode } from "@/lib/constants";
 import type { SmtpZugang } from "@/lib/mail-konfiguration";
 
@@ -39,7 +39,7 @@ export type VerteilerAuftrag = {
    * Versandprotokoll.
    */
   textFest?: boolean;
-  /** Über genau diesen Zugang statt über den gültigen (`sendeMailUeber`). */
+  /** Über genau diesen Zugang statt über den gültigen, nacheinander (`sendeMailsUeber`). */
   ueber?: SmtpZugang;
 };
 
@@ -81,25 +81,42 @@ export async function sendeAnRollen(auftrag: VerteilerAuftrag): Promise<Verteile
       return { empfaenger: 0, gesendet: 0 };
     }
 
-    // Parallel statt nacheinander: Der Transport hält drei Verbindungen offen,
-    // und der Absender wartete bisher bei hakendem SMTP je Empfänger bis zu
-    // 20 Sekunden vor einem Spinner.
-    const ergebnisse = await Promise.all(
-      empfaenger.map((ziel) => {
-        const mail = { an: ziel.email, personId: ziel.id, vorlageCode: auftrag.vorlageCode, betreff, text };
-        return (auftrag.ueber ? sendeMailUeber(auftrag.ueber, mail) : sendeMail(mail)).catch(
-          (fehler) => {
-            // Person-ID statt Adresse: Das Container-Log erreicht keine
-            // Anonymisierung (siehe mailer.ts, ohneAdressen).
-            console.error(
-              `[VERTEILER] Versand fehlgeschlagen (Person ${ziel.id}, Vorlage ${auftrag.vorlageCode}):`,
-              fehlerFuersLog(fehler),
-            );
-            return { gesendet: false };
-          },
+    const mails = empfaenger.map((ziel) => ({
+      an: ziel.email,
+      personId: ziel.id,
+      vorlageCode: auftrag.vorlageCode,
+      betreff,
+      text,
+    }));
+
+    // Über einen festen Zugang (Warnung nach E-27): nacheinander über höchstens
+    // eine Verbindung zur Zeit. Je Empfänger eine eigene, gleichzeitige Anmeldung scheiterte
+    // bei Anbietern, die gleichzeitige Sitzungen begrenzen — und dann fehlte
+    // ausgerechnet ein Teil der Sicherheitshinweise. Scheitert der Server
+    // selbst, bricht `sendeMailsUeber` nach der ersten Mail ab; der Aufrufer
+    // sieht „0 gesendet“ und weicht auf den anderen Zugang aus.
+    //
+    // Sonst parallel: Der Pool hält drei Verbindungen offen, und der Absender
+    // wartete bisher bei hakendem SMTP je Empfänger bis zu 20 Sekunden vor
+    // einem Spinner.
+    const ergebnisse = auftrag.ueber
+      ? await sendeMailsUeber(auftrag.ueber, mails).catch((fehler) => {
+          console.error(`[VERTEILER] Versand fehlgeschlagen (Vorlage ${auftrag.vorlageCode}):`, fehlerFuersLog(fehler));
+          return mails.map(() => ({ gesendet: false }));
+        })
+      : await Promise.all(
+          mails.map((mail) =>
+            sendeMail(mail).catch((fehler) => {
+              // Person-ID statt Adresse: Das Container-Log erreicht keine
+              // Anonymisierung (siehe mailer.ts, ohneAdressen).
+              console.error(
+                `[VERTEILER] Versand fehlgeschlagen (Person ${mail.personId}, Vorlage ${auftrag.vorlageCode}):`,
+                fehlerFuersLog(fehler),
+              );
+              return { gesendet: false };
+            }),
+          ),
         );
-      }),
-    );
 
     const gesendet = ergebnisse.filter((e) => e.gesendet).length;
     if (gesendet === 0) {

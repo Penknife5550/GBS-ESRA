@@ -18,6 +18,7 @@ import {
   erklaereMailFehler,
   poolOptionen,
   pruefOptionen,
+  stapelOptionen,
   type MailFehlerErklaerung,
   type SmtpZugang,
 } from "@/lib/mail-konfiguration";
@@ -186,7 +187,78 @@ export async function sendeMailUeber(zugang: SmtpZugang, auftrag: MailAuftrag): 
   return versende(auftrag, zugang);
 }
 
-async function versende(auftrag: MailAuftrag, festerZugang: SmtpZugang | null): Promise<VersandErgebnis> {
+/**
+ * Fehler, die nur die eine Mail betreffen (Empfaenger oder Inhalt abgelehnt).
+ * Jeder andere Fehler liegt am Server oder an der Verbindung — dann wuerde jede
+ * weitere Mail genauso scheitern, nur jedes Mal erst nach der Zeitgrenze.
+ */
+const FEHLER_DER_EINZELNEN_MAIL = new Set(["EENVELOPE", "EMESSAGE"]);
+
+/**
+ * Mehrere Mails ueber genau diesen Zugang, nacheinander ueber hoechstens EINE
+ * Verbindung zur Zeit (`stapelOptionen`) statt ueber je eine eigene,
+ * gleichzeitige. Gebraucht fuer die
+ * Warnung nach E-27 an mehrere Empfaenger: Begrenzt der Anbieter die
+ * gleichzeitigen Sitzungen, scheiterten sonst einzelne Warnungen.
+ *
+ * Scheitert eine Mail am Server selbst (keine Verbindung, Anmeldung, TLS),
+ * werden die uebrigen nicht mehr versucht, aber als FEHLER protokolliert. So
+ * wartet niemand N-mal auf dieselbe Zeitgrenze, und der Aufrufer sieht sofort
+ * "0 gesendet" und kann auf einen anderen Zugang ausweichen.
+ *
+ * Wirft nicht; jede Mail bekommt ein Ergebnis, in der Reihenfolge der Auftraege.
+ */
+export async function sendeMailsUeber(zugang: SmtpZugang, auftraege: MailAuftrag[]): Promise<VersandErgebnis[]> {
+  const ergebnisse: VersandErgebnis[] = [];
+  let verbindung: nodemailer.Transporter | null = null;
+  let serverFehler: MailFehlerErklaerung | null = null;
+  try {
+    verbindung = nodemailer.createTransport(stapelOptionen(zugang));
+    for (const auftrag of auftraege) {
+      if (serverFehler) {
+        ergebnisse.push(await nichtVersucht(auftrag, serverFehler));
+        continue;
+      }
+      const ergebnis = await versende(auftrag, zugang, verbindung);
+      ergebnisse.push(ergebnis);
+      if (!ergebnis.gesendet && ergebnis.fehler && !FEHLER_DER_EINZELNEN_MAIL.has(ergebnis.fehler.code ?? "")) {
+        serverFehler = ergebnis.fehler;
+      }
+    }
+  } catch (fehler) {
+    // Nur denkbar, wenn schon der Transport nicht entsteht: Die uebrigen gelten
+    // als nicht verschickt, damit die Zahlen beim Aufrufer stimmen.
+    console.error("[MAIL] Versand ueber einen festen Zugang fehlgeschlagen:", fehlerFuersLog(fehler));
+    while (ergebnisse.length < auftraege.length) ergebnisse.push({ gesendet: false });
+  } finally {
+    verbindung?.close();
+  }
+  return ergebnisse;
+}
+
+/** Protokolliert eine Mail, die nach einem Serverfehler gar nicht erst versucht wurde. */
+async function nichtVersucht(auftrag: MailAuftrag, ursache: MailFehlerErklaerung): Promise<VersandErgebnis> {
+  const protokollId = await legeProtokollAn(auftrag);
+  if (protokollId) {
+    await schliesseProtokollAb(protokollId, {
+      status: "FEHLER",
+      fehler: `Nicht versucht: Der Mailserver ist schon bei einer Mail davor gescheitert (${ursache.code ?? "Fehler"}).`,
+    });
+  }
+  console.error(`[MAIL] Nicht versucht ${mailImLog(auftrag, protokollId)}: Mailserver schon davor gescheitert (${ursache.code ?? "Fehler"}).`);
+  return { gesendet: false, fehler: ursache };
+}
+
+/**
+ * `geteilt`: eine Verbindung, die der Aufrufer fuer mehrere Mails offen haelt und
+ * selbst schliesst (`sendeMailsUeber`). Ohne sie bekommt ein fester Zugang eine
+ * eigene Verbindung nur fuer diese Mail, sonst gilt der Pool.
+ */
+async function versende(
+  auftrag: MailAuftrag,
+  festerZugang: SmtpZugang | null,
+  geteilt: nodemailer.Transporter | null = null,
+): Promise<VersandErgebnis> {
   const protokollId = await legeProtokollAn(auftrag);
 
   // Ohne Protokollzeile wird nicht verschickt. Eine Mail, von der es keine Spur
@@ -215,9 +287,9 @@ async function versende(auftrag: MailAuftrag, festerZugang: SmtpZugang | null): 
     return { gesendet: false };
   }
 
-  const einzeln = festerZugang ? nodemailer.createTransport(pruefOptionen(festerZugang)) : null;
+  const einzeln = festerZugang && !geteilt ? nodemailer.createTransport(pruefOptionen(festerZugang)) : null;
   try {
-    await (einzeln ?? holeTransport(smtp)).sendMail({
+    await (geteilt ?? einzeln ?? holeTransport(smtp)).sendMail({
       from: { name: smtp.absenderName, address: smtp.absenderAdresse },
       replyTo: smtp.antwortAn ?? undefined,
       to: auftrag.an,

@@ -3836,6 +3836,15 @@ pruefe "falsches SMTP-Passwort: nicht gespeichert (400) mit verstaendlicher Meld
   "$([ "$FALSCH1" = "400" ] && grep -q 'Benutzer oder Passwort abgelehnt' /tmp/gbs-rumpf.txt && grep -q 'Nicht gespeichert' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$FALSCH1 $(cat /tmp/gbs-rumpf.txt)"
 pruefe "dabei bleibt die Datenbank leer, der Server ohne SMTP (503)" \
   "$([ "$($PSQL "select count(*) from mail_konfiguration;")" = "0" ] && [ "$(status_von "${BASIS}/api/health")" = "503" ] && echo 1 || echo 0)"
+# Zielsperre: Der Server des Portals selbst ist kein erlaubter Mailserver —
+# weder beim Pruefen noch beim Speichern, und es entsteht keine Verbindung.
+EIGENER=$(mail_form 'egal-1234' 'GBS Campus' | sed 's/"host":"host.docker.internal"/"host":"localhost"/')
+ZIEL_P=$(rumpf_und_status -X POST "${M}/pruefen" -H "Cookie: ${KEKS_MAIL}" -H 'Content-Type: application/json' -d "$EIGENER")
+pruefe "Verbindung pruefen an localhost: abgelehnt (EZIEL) mit Erklaerung" \
+  "$([ "$ZIEL_P" = "200" ] && grep -q '"verbunden":false' /tmp/gbs-rumpf.txt && grep -q 'EZIEL' /tmp/gbs-rumpf.txt && grep -q 'nicht erlaubt' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$ZIEL_P $(cat /tmp/gbs-rumpf.txt)"
+ZIEL_S=$(rumpf_und_status -X PUT "$M" -H "Cookie: ${KEKS_MAIL}" -H 'Content-Type: application/json' -d "$EIGENER")
+pruefe "Speichern mit localhost: nicht gespeichert (400), die Datenbank bleibt leer" \
+  "$([ "$ZIEL_S" = "400" ] && grep -q 'nicht erlaubt' /tmp/gbs-rumpf.txt && [ "$($PSQL "select count(*) from mail_konfiguration;")" = "0" ] && echo 1 || echo 0)" "$ZIEL_S $(cat /tmp/gbs-rumpf.txt)"
 RICHTIG=$(rumpf_und_status -X PUT "$M" -H "Cookie: ${KEKS_MAIL}" -H 'Content-Type: application/json' -d "$(mail_form "$MP_PASSWORT" 'GBS Campus')")
 pruefe "richtiges Passwort: geprueft und gespeichert (200); die Warnung geht erstmals ueber den neuen Zugang" \
   "$([ "$RICHTIG" = "200" ] && grep -q '"weg":"NEU_ERSTMALS"' /tmp/gbs-rumpf.txt && grep -q '"gesendet":[1-9]' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$RICHTIG $(cat /tmp/gbs-rumpf.txt)"
@@ -3897,10 +3906,10 @@ pruefe "weder das Server-Log noch das Worker-Log enthaelt das SMTP-Passwort" \
 docker rm -f gbs-durchstich-mailpit > /dev/null 2>&1
 rm -rf "${MAIL_ZERT}"
 
-# 877 Pruefungen plus diese eine, die sich selbst mitzaehlt. Im Text stehen 862
+# 879 Pruefungen plus diese eine, die sich selbst mitzaehlt. Im Text stehen 864
 # Aufrufe; der in der Protokoll-Schleife von Abschnitt 19 laeuft 17-mal
-# (861 + 17 = 878). Kein Aufruf steht in einem if-Zweig — die Zahl ist fest.
-SOLL=878
+# (863 + 17 = 880). Kein Aufruf steht in einem if-Zweig — die Zahl ist fest.
+SOLL=880
 pruefe "alle ${SOLL} Pruefungen sind gelaufen" "$(gleich "$((ok + fehler + 1))" "${SOLL}")" "$((ok + fehler + 1))"
 
 echo

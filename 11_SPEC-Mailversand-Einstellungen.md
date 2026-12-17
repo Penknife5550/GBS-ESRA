@@ -3,7 +3,8 @@
 **Status: freigegeben am 17.12.2026** (Projektverantwortlicher): E-25 bis E-29 wie empfohlen. E-30 ist mit der
 Freigabe von P3 entschieden: Die Konten liegen nicht bei Microsoft, der Versand läuft über SMTP mit Benutzer und
 Passwort, ohne Anbieter-Vorlagen. Umsetzung in Phasen nach Abschnitt 8, jede einzeln freizugeben. Stand:
-P1 bis P4 umgesetzt, P5 geprüft (Durchstich 878 von 878), der Deploy wartet auf Freigabe (8.1).
+P1 bis P4 umgesetzt, P5 geprüft (Durchstich 880 von 880, beide Review-Befunde behoben), der Deploy wartet auf
+Freigabe (8.1).
 
 ---
 
@@ -580,7 +581,7 @@ behoben. Auf den Server geht es erst nach eigener Freigabe.
     Ausgabe.
   - Im Image (Node 24) nachgeprüft, über eine Pipe und mit `docker exec -it` in einem echten Terminal. Mit
     Terminal erscheint das Passwort weiter nicht. Der normale Weg aus `DEPLOY.md` (`-it`) war nicht betroffen.
-- **Durchstich: neuer Abschnitt 52, 28 Prüfungen, Soll jetzt 878.** Er läuft gegen das gebaute Image mit Mailpit
+- **Durchstich: neuer Abschnitt 52, 30 Prüfungen, Soll jetzt 880.** Er läuft gegen das gebaute Image mit Mailpit
   (`axllent/mailpit:v1.35.1`, STARTTLS mit eigenem Zertifikat, Anmeldung mit Benutzer und Passwort). Abgedeckt:
   - Ohne SMTP meldet `/api/health` 503 (Abnahme 1).
   - `node admin-anlegen.js` über eine Pipe legt das erste Admin-Konto an. Das Passwort steht nicht in der
@@ -589,6 +590,8 @@ behoben. Auf den Server geht es erst nach eigener Freigabe.
   - Ein zweiter Container mit SMTP nur in der `.env`: Healthcheck 200, Quelle `ENV`, die Seite zeigt „Aus der
     Server-Konfiguration“, kein Passwort in der API, die Testmail kommt an (Abnahme 6).
   - Falsches Passwort: 400, nichts gespeichert, Healthcheck weiter 503 (Abnahme 2).
+  - Zielsperre (Review-Befund 2): Prüfen und Speichern mit `localhost` werden abgelehnt (`EZIEL`), nichts
+    gespeichert.
   - Richtiges Passwort: 200, Warnung erstmals über den neuen Zugang (`NEU_ERSTMALS`), Healthcheck 200 ohne
     Neustart (gleiche Startzeit des Containers), die Warnung kommt bei Mailpit an (Abnahme 1 und 5).
   - API ohne Passwort, in der Datenbank nur verschlüsselt (Abnahme 4).
@@ -608,10 +611,13 @@ behoben. Auf den Server geht es erst nach eigener Freigabe.
   `pruefe-mailversand-db.ts` am Zwischenspeicher, nicht der Durchstich.
 - **Ergebnisse:**
   - Image gebaut (Dockerfile des Repos, nur mit den Abweichungen des Prüfstands unten).
-  - `npm run pruefen`: 1516 in 21 Skripten, grün; `tsc` ohne Fehler.
-  - Durchstich: **878 von 878** grün.
-  - `npm run pruefen:db` im Builder-Image: 19 + 18 + 67, grün.
-  - Sichtprüfung der Seite am gebauten Image, Desktop (1440 px) und Handy (iPhone 13): kein waagerechtes
+  - `npm run pruefen`: 1526 in 21 Skripten (`pruefe-mailversand.ts` 166), grün; `tsc` ohne Fehler. Im
+    Image-Build sind es 1508, weil `pruefe-betrieb.ts` dort die 18 Prüfungen zur Compose-Datei überspringt
+    (sie liegt außerhalb des Build-Kontexts); das war schon vorher so.
+  - Durchstich: **880 von 880** grün.
+  - `npm run pruefen:db` im Builder-Image (Node 24): 19 + 18 + 72, grün.
+  - Sichtprüfung der Seite am gebauten Image (vor der Behebung der Review-Befunde; die Seite ist davon nicht
+    berührt), Desktop (1440 px) und Handy (iPhone 13): kein waagerechtes
     Scrollen, keine Fehler in der Konsole, das Passwort steht nirgends in der Seite. Damit ist auch der Punkt
     aus P3 erledigt: Den eigenen Browsertest braucht es im Durchstich nicht, die Texte der Seite prüft
     Abschnitt 52.
@@ -621,22 +627,49 @@ behoben. Auf den Server geht es erst nach eigener Freigabe.
     Dockerfiles liefen unverändert. Auf dem Server läuft `apk add` wie bisher; das ist dort nicht neu geprüft.
   - Das Basis-Image bekam das Zertifikat des Proxys der Prüfumgebung, sonst hätte `npm ci` nichts laden können.
   - `host.docker.internal` wurde wie unter Docker Desktop per `--add-host` gesetzt.
-- **Code-Review (P1 bis P4, ohne die P5-Änderungen):** zwei Befunde, nicht behoben, bitte entscheiden:
-  1. **Warnung an mehrere Empfänger** (`src/lib/verteiler.ts`): Für jede Empfängerin öffnet der Versand eine
-     eigene SMTP-Anmeldung, alle gleichzeitig. Begrenzt der Anbieter die gleichzeitigen Verbindungen, gehen
-     einzelne Warnungen nicht raus, und für diesen Teilausfall gibt es keinen Rückfall. Lösung wäre, die
-     Warnungen nacheinander über eine Verbindung zu schicken.
-  2. **„Verbindung prüfen“ erreicht interne Hosts** (`src/lib/mail-konfiguration.ts`): Ein Admin kann `db`,
-     `localhost` oder andere Namen im Docker-Netz auf den Ports 25, 465, 587 und 2525 ansprechen und sieht die
-     Antwort. Das betrifft nur Admins und nur diese vier Ports. Lösung wäre, Namen abzulehnen, die auf private
-     oder interne Adressen zeigen.
+- **Code-Review (P1 bis P4):** zwei Befunde, beide auf Entscheidung des Projektverantwortlichen vor dem Deploy
+  behoben:
+  1. **Warnung an mehrere Empfänger:** Für jede Empfängerin öffnete der Versand eine eigene SMTP-Anmeldung,
+     alle gleichzeitig. Begrenzt der Anbieter die gleichzeitigen Sitzungen, fehlten einzelne Warnungen, und
+     für diesen Teilausfall gab es keinen Rückfall.
+     - Jetzt: `sendeMailsUeber` (Mailer) schickt die Warnungen nacheinander über höchstens eine Verbindung zur
+       Zeit (`stapelOptionen`, Pool mit einer Verbindung). Ohne Fehler ist das eine einzige Anmeldung. Nach
+       einem Sendefehler baut nodemailer die Verbindung neu auf, wieder nur eine.
+     - Scheitert der Server selbst (Verbindung, Anmeldung, TLS), werden die übrigen Empfänger nicht mehr
+       versucht, aber als FEHLER „Nicht versucht …“ protokolliert. Dann steht „0 gesendet“, und der Rückfall
+       auf den anderen Zugang greift, ohne N-mal auf die Zeitgrenze zu warten. Ein abgelehnter Empfänger oder
+       Inhalt (`EENVELOPE`, `EMESSAGE`) hält die übrigen nicht auf.
+     - Geprüft: 5 neue Prüfungen in `pruefe-mailversand-db.ts`, 3 im Quelltext. Gegenproben: Mit dem alten,
+       parallelen Weg und ohne den Abbruch nach einem Serverfehler wurden die Prüfungen jeweils rot.
+  2. **„Verbindung prüfen“ erreichte den Server des Portals selbst:** Ein Admin konnte `localhost` und andere
+     interne Ziele auf den Ports 25, 465, 587 und 2525 ansprechen und sah die Antwort.
+     - Jetzt sperrt `pruefeVerbindung` vor jedem Verbindungsaufbau Loopback (127.0.0.0/8, ::1), 0.0.0.0/8 und
+       ::, Link-Local (169.254.0.0/16 mit der Metadaten-Adresse von Cloud-Servern, fe80::/10), auch als IPv4
+       in IPv6. `localhost` und IP-Adressen werden ohne Auflösung erkannt, Namen nach der Auflösung über beide
+       Wege von nodemailer (DNS und `/etc/hosts`), je Abfrage höchstens 3 Sekunden. Ergebnis: Code `EZIEL`
+       mit der Meldung „Dieser Server ist nicht erlaubt …“. Speichern geht über dieselbe Prüfung.
+     - **Entscheidung im Bau (bitte bestätigen): Private Netze bleiben erlaubt** (10/8, 172.16/12,
+       192.168/16). Sonst ginge kein Relay im Schulnetz und kein Mailserver auf dem Docker-Host
+       (`host.docker.internal`, so auch Mailpit im Durchstich). Damit bleibt etwa der Datenbank-Container auf
+       den vier Ports erreichbar; er antwortet dort nur mit „Verbindung abgelehnt“, und sein Port 5432 ist
+       ohnehin nicht erlaubt.
+     - **Grenze:** Geprüft wird beim Prüfen und Speichern. Wer das DNS des eingetragenen Namens selbst steuert,
+       kann ihn danach umbiegen. Das schützt vor dem bequemen Abtasten, nicht vor einem Admin, der zusätzlich
+       das DNS kontrolliert.
+     - Die Prüfskripte lassen ihren Schein-Mailserver auf 127.0.0.1 über `interneZieleErlauben` zu. Eine
+       Prüfung stellt sicher, dass im Code der Anwendung nur `mail-verbindung.ts` diese Ausnahme kennt.
+     - Geprüft: 7 neue Prüfungen in `pruefe-mailversand.ts`, 2 im Durchstich gegen das Image. Gegenproben:
+       Ohne Sperre und ohne die Erkennung von IPv4 in IPv6 wurden die Prüfungen jeweils rot.
+  - Beifang, nicht umgesetzt: Der allgemeine Versand-Pool (`poolOptionen`) hält weiter bis zu drei
+    Verbindungen gleichzeitig offen. Das ist älter als diese SPEC. Erlaubt ein Anbieter weniger als drei
+    Sitzungen, könnten gleichzeitige Mails dort scheitern; sie stehen dann als FEHLER im Versandprotokoll.
 - **Deploy (nach Freigabe):** Pull Request mergen, auf dem Server nach `DEPLOY.md` Abschnitt 7 aktualisieren
   (`git pull`, `sudo docker compose up -d --build`; die Migration läuft beim Start), `sudo docker exec -it gbs-app node admin-anlegen.js` nur falls noch kein Admin da ist,
   anmelden, unter Einstellungen → E-Mail-Versand den Zugang eintragen, „Prüfen und speichern“, Testmail an
   sich selbst, dann `docker ps` zeigt `gbs-app` als `healthy`. Steht SMTP schon in der `.env`, ändert sich
   nichts; die Seite zeigt dann „Aus der Server-Konfiguration“, und der Eintrag in der Oberfläche ist freiwillig.
-- **Weiter offen:** die Traefik-Variante (Befund aus P4) und die Entscheidungen im Bau aus P2 bis P4, die noch
-  nicht bestätigt sind.
+- **Weiter offen:** die Traefik-Variante (Befund aus P4), die Entscheidungen im Bau aus P2 bis P4, die noch
+  nicht bestätigt sind, und die Entscheidung zur Zielsperre (private Netze erlaubt).
 
 ## 9. Risiken und offene Punkte
 
@@ -649,3 +682,5 @@ behoben. Auf den Server geht es erst nach eigener Freigabe.
 - **Beim Bau festgelegt:** der Text der Benachrichtigung (P2), `DELETE` (P1), die Regel für das gespeicherte
   Passwort (P3) und der Umgang mit vorhandenen Personen im Admin-Skript (P4), alles in 8.1.
 - **Traefik-Variante (Befund aus P4):** Ohne SMTP ist die App hinter Traefik nicht erreichbar, siehe 8.1.
+- **Zielsperre (P5):** Sie sperrt nur den Server des Portals selbst, nicht private Netze, und sie prüft beim
+  Prüfen und Speichern, nicht bei jedem Versand. Siehe 8.1.

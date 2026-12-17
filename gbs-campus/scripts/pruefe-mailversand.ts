@@ -14,7 +14,7 @@
  * wird, sobald man die geprüfte Regel entfernt.
  */
 
-import { readFileSync } from "fs";
+import { readdirSync, readFileSync } from "fs";
 import {
   ERLAUBTE_PORTS,
   erklaereMailFehler,
@@ -32,12 +32,15 @@ import {
   zugangOhneGeheimnis,
   gespeichertesPasswortGilt,
   VERSAND_ZEITGRENZEN,
+  istGesperrteZieladresse,
+  istGesperrterZielname,
+  ZIEL_GESPERRT_CODE,
   type GespeicherteMailWerte,
   type MailStand,
   type MailUmgebung,
   type SmtpZugang,
 } from "../src/lib/mail-konfiguration";
-import { pruefeVerbindung } from "../src/lib/mail-verbindung";
+import { gesperrtesZiel, pruefeVerbindung } from "../src/lib/mail-verbindung";
 import {
   FELD_NAMEN,
   PORT_OPTIONEN,
@@ -367,6 +370,9 @@ async function main() {
   console.log("\n5. Verbindung prüfen gegen einen Schein-Mailserver (127.0.0.1)");
   // ---------------------------------------------------------------------------
   const attrappe = await starteSmtpAttrappe({ benutzer: "versand", passwort: "Richtig-123" });
+  // Der Schein-Server lauscht auf 127.0.0.1, den die Zielsperre der Anwendung
+  // ablehnt (Abschnitt 5b). Hier deshalb die Ausnahme, die nur Prüfskripte setzen.
+  const INTERN = { interneZieleErlauben: true };
   // Der Schein-Server kann kein TLS. Mit einem .env-Zugang (ohne requireTLS)
   // lassen sich Anmeldung und Fehlercodes trotzdem echt durchspielen.
   const zugang = (aenderung: Partial<SmtpZugang>): SmtpZugang => ({
@@ -383,7 +389,7 @@ async function main() {
     ...aenderung,
   });
   try {
-    const gelungen = await pruefeVerbindung(zugang({}));
+    const gelungen = await pruefeVerbindung(zugang({}), VERSAND_ZEITGRENZEN, INTERN);
     pruefe("richtige Anmeldung: Prüfung gelingt", gelungen.ok, gelungen);
     pruefe(
       "„Verbindung prüfen“ verschickt keine Mail (kein MAIL FROM, kein DATA)",
@@ -393,7 +399,7 @@ async function main() {
       attrappe.befehle,
     );
 
-    const falsch = await pruefeVerbindung(zugang({ passwort: "Falsch-456" }));
+    const falsch = await pruefeVerbindung(zugang({ passwort: "Falsch-456" }), VERSAND_ZEITGRENZEN, INTERN);
     pruefe(
       "falsches Passwort: EAUTH mit Erklärung, das Passwort steht nicht in der Antwort",
       !falsch.ok &&
@@ -404,7 +410,7 @@ async function main() {
     );
 
     attrappe.befehle.length = 0;
-    const erzwungen = await pruefeVerbindung({ ...zugang({}), quelle: "OBERFLAECHE", requireTLS: true });
+    const erzwungen = await pruefeVerbindung({ ...zugang({}), quelle: "OBERFLAECHE", requireTLS: true }, VERSAND_ZEITGRENZEN, INTERN);
     pruefe(
       "STARTTLS erzwungen, Server kann kein TLS: Abbruch mit ETLS — VOR der Anmeldung",
       !erzwungen.ok && erzwungen.code === "ETLS" && !attrappe.befehle.some((b) => b.startsWith("AUTH")),
@@ -414,7 +420,7 @@ async function main() {
     await attrappe.schliesse();
   }
 
-  const zu = await pruefeVerbindung(zugang({ port: attrappe.port }));
+  const zu = await pruefeVerbindung(zugang({ port: attrappe.port }), VERSAND_ZEITGRENZEN, INTERN);
   pruefe(
     "niemand lauscht auf dem Port: Fehler mit Erklärung statt Absturz",
     !zu.ok && zu.code === "ESOCKET" && zu.meldung.includes("Port"),
@@ -425,7 +431,7 @@ async function main() {
   try {
     const kurz = { connectionTimeout: 500, greetingTimeout: 300, socketTimeout: 500 };
     const vorher = Date.now();
-    const keinGruss = await pruefeVerbindung(zugang({ port: stumm.port }), kurz);
+    const keinGruss = await pruefeVerbindung(zugang({ port: stumm.port }), kurz, INTERN);
     pruefe(
       "Server grüßt nicht: ETIMEDOUT nach der Zeitgrenze, nicht nach Minuten",
       !keinGruss.ok && keinGruss.code === "ETIMEDOUT" && Date.now() - vorher < 5_000,
@@ -433,6 +439,58 @@ async function main() {
     );
   } finally {
     await stumm.schliesse();
+  }
+
+  // ---------------------------------------------------------------------------
+  console.log("\n5b. Zielsperre: keine Verbindung zum Server des Portals selbst");
+  // ---------------------------------------------------------------------------
+  const gesperrt = [
+    "127.0.0.1", "127.1.2.3", "0.0.0.0", "169.254.169.254", "::1", "::", "0:0:0:0:0:0:0:1",
+    "fe80::1", "febf::1", "::ffff:127.0.0.1", "::ffff:7f00:1", "::ffff:169.254.169.254", "[::1]", "fe80::1%eth0",
+  ];
+  const erlaubt = [
+    "10.0.0.5", "172.17.0.1", "192.168.1.10", "203.0.113.5", "2001:db8::1", "fec0::1", "::ffff:192.168.1.10",
+    "128.0.0.1", "169.255.0.1", "smtp.example.org", "1::", "",
+  ];
+  const falschGesperrt = erlaubt.filter((a) => istGesperrteZieladresse(a));
+  const falschErlaubt = gesperrt.filter((a) => !istGesperrteZieladresse(a));
+  pruefe("Loopback, 0.0.0.0, Link-Local und Metadaten-Adresse sind gesperrt, auch in IPv6-Schreibweise", falschErlaubt.length === 0, falschErlaubt);
+  pruefe("private Netze und öffentliche Adressen bleiben erlaubt (Relay im Schulnetz, Docker-Host)", falschGesperrt.length === 0, falschGesperrt);
+  pruefe(
+    "localhost und Namen darunter sind ohne Auflösung gesperrt, gewöhnliche Namen nicht",
+    istGesperrterZielname("localhost") &&
+      istGesperrterZielname("LocalHost.") &&
+      istGesperrterZielname("mail.localhost") &&
+      istGesperrterZielname("127.0.0.1") &&
+      !istGesperrterZielname("smtp.example.org") &&
+      !istGesperrterZielname("host.docker.internal") &&
+      !istGesperrterZielname("localhost-relay.example.org"),
+  );
+  pruefe(
+    "nach der Auflösung: zeigt eine der Adressen auf das Portal selbst, ist der Name gesperrt",
+    (await gesperrtesZiel("rebind.example.org", async () => ["203.0.113.5", "127.0.0.1"])) === "127.0.0.1" &&
+      (await gesperrtesZiel("relay.schule.example", async () => ["192.168.1.10"])) === null &&
+      (await gesperrtesZiel("kaputt.example", async () => {
+        throw new Error("SERVFAIL");
+      })) === null,
+  );
+
+  const wache = await starteSmtpAttrappe({ benutzer: "versand", passwort: "Richtig-123" });
+  try {
+    const perName = await pruefeVerbindung(zugang({ host: "localhost", port: wache.port }));
+    const perAdresse = await pruefeVerbindung(zugang({ host: "127.0.0.1", port: wache.port }));
+    pruefe(
+      "„Verbindung prüfen“ an localhost oder 127.0.0.1: EZIEL mit Erklärung, und es entsteht keine Verbindung",
+      !perName.ok &&
+        perName.code === ZIEL_GESPERRT_CODE &&
+        perName.meldung.startsWith("Dieser Server ist nicht erlaubt") &&
+        !perAdresse.ok &&
+        perAdresse.code === ZIEL_GESPERRT_CODE &&
+        wache.verbindungenGesamt === 0,
+      { perName, perAdresse, verbindungen: wache.verbindungenGesamt },
+    );
+  } finally {
+    await wache.schliesse();
   }
 
   // ---------------------------------------------------------------------------
@@ -501,7 +559,7 @@ async function main() {
     /const \{ gesendet \} = await versende\(auftrag, null\);/.test(mailer) &&
       sende.indexOf("legeProtokollAn(auftrag)") >= 0 &&
       sende.indexOf("legeProtokollAn(auftrag)") < sende.indexOf("festerZugang ?? (await ladeMailKonfiguration()).smtp") &&
-      sende.indexOf("festerZugang ?? (await ladeMailKonfiguration()).smtp") < sende.indexOf("(einzeln ?? holeTransport(smtp)).sendMail("),
+      sende.indexOf("festerZugang ?? (await ladeMailKonfiguration()).smtp") < sende.indexOf("(geteilt ?? einzeln ?? holeTransport(smtp)).sendMail("),
   );
   pruefe(
     "Absender und Antwortadresse kommen aus dem geltenden Zugang",
@@ -747,13 +805,52 @@ async function main() {
   pruefe(
     "Verteiler: textFest liest keine Vorlage, ueber verschickt über genau diesen Zugang",
     /auftrag\.textFest \? null : prisma\.emailVorlage\.findUnique\(/.test(verteiler) &&
-      /\(auftrag\.ueber \? sendeMailUeber\(auftrag\.ueber, mail\) : sendeMail\(mail\)\)/.test(verteiler),
+      /const ergebnisse = auftrag\.ueber\s*\? await sendeMailsUeber\(auftrag\.ueber, mails\)/.test(verteiler),
+  );
+  pruefe(
+    "Verteiler: über einen festen Zugang nie je Empfänger eine eigene, gleichzeitige Verbindung",
+    !/sendeMailUeber\(/.test(verteiler) &&
+      /:\s*await Promise\.all\(\s*mails\.map\(\(mail\) =>\s*sendeMail\(mail\)/.test(verteiler),
   );
   pruefe(
     "Mailer: fester Zugang über eine eigene Verbindung (kein Pool), die danach geschlossen wird",
-    /const einzeln = festerZugang \? nodemailer\.createTransport\(pruefOptionen\(festerZugang\)\) : null;/.test(mailer) &&
+    /const einzeln = festerZugang && !geteilt \? nodemailer\.createTransport\(pruefOptionen\(festerZugang\)\) : null;/.test(mailer) &&
       /\} finally \{\s*einzeln\?\.close\(\);\s*\}/.test(mailer) &&
       /erklaereMailFehler\(fehler, \[festerZugang\.passwort\]\)/.test(mailer),
+  );
+  const anwendung = readdirSync("src", { recursive: true, encoding: "utf8" })
+    .filter((datei) => /\.(ts|tsx)$/.test(datei))
+    .filter((datei) => lies(`src/${datei}`).includes("interneZieleErlauben"));
+  const pruefen = verbindung.slice(verbindung.indexOf("export async function pruefeVerbindung"));
+  pruefe(
+    "Zielsperre: nur mail-verbindung.ts kennt die Ausnahme, und sie steht vor dem Aufbau der Verbindung",
+    anwendung.length === 1 &&
+      anwendung[0].replace(/\\/g, "/") === "lib/mail-verbindung.ts" &&
+      pruefen.indexOf("await gesperrtesZiel(zugang.host)") >= 0 &&
+      pruefen.indexOf("await gesperrtesZiel(zugang.host)") < pruefen.indexOf("nodemailer.createTransport("),
+    anwendung,
+  );
+  pruefe(
+    "Zielsperre: prüft beide Wege von nodemailer (DNS und /etc/hosts), jede Abfrage mit Frist",
+    /mitFrist\(resolve4\(host\)\)/.test(verbindung) &&
+      /mitFrist\(resolve6\(host\)\)/.test(verbindung) &&
+      /mitFrist\(lookup\(host, \{ all: true \}\)/.test(verbindung) &&
+      /const AUFLOESEN_FRIST_MS = 3_000;/.test(verbindung),
+  );
+  const stapel = mailer.slice(mailer.indexOf("export async function sendeMailsUeber"), mailer.indexOf("async function nichtVersucht"));
+  pruefe(
+    "Mailer: mehrere Mails über einen festen Zugang — eine Verbindung, nacheinander, danach geschlossen",
+    /return \{ \.\.\.gemeinsameOptionen\(z\), pool: true, maxConnections: 1, \.\.\.VERSAND_ZEITGRENZEN \};/.test(regeln) &&
+      /verbindung = nodemailer\.createTransport\(stapelOptionen\(zugang\)\);/.test(stapel) &&
+      /for \(const auftrag of auftraege\) \{[\s\S]*await versende\(auftrag, zugang, verbindung\)/.test(stapel) &&
+      /\} finally \{\s*verbindung\?\.close\(\);\s*\}/.test(stapel) &&
+      !/Promise\.all/.test(stapel),
+  );
+  pruefe(
+    "Mailer: nach einem Serverfehler keine weiteren Versuche, nur nach abgelehntem Empfänger oder Inhalt",
+    /const FEHLER_DER_EINZELNEN_MAIL = new Set\(\["EENVELOPE", "EMESSAGE"\]\);/.test(mailer) &&
+      /if \(serverFehler\) \{\s*ergebnisse\.push\(await nichtVersucht\(auftrag, serverFehler\)\);/.test(stapel) &&
+      /!FEHLER_DER_EINZELNEN_MAIL\.has\(ergebnis\.fehler\.code \?\? ""\)/.test(stapel),
   );
   pruefe(
     "Drossel: Prüfen und Speichern je Person 30/Stunde, Testmail 10/Stunde, jeweils vor allem anderen",
@@ -1187,7 +1284,7 @@ async function main() {
 
   // Soll-Zahl: Ein Abschnitt, der still nicht läuft (etwa weil ein früher Abbruch
   // ihn überspringt), fällt so auf. Beim Ergänzen anheben.
-  const ERWARTET = 156;
+  const ERWARTET = 166;
   // vorgegriffen, damit sich die Prüfung selbst mitzählt.
   const gelaufen = geprueft + 1;
   pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);

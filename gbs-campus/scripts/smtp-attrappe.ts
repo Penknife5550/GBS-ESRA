@@ -17,18 +17,33 @@ export type SmtpAttrappe = {
   befehle: string[];
   /** Angekommene Mails. */
   mails: { von: string; an: string[]; daten: string }[];
+  /** Wie viele Verbindungen bisher angenommen wurden. */
+  readonly verbindungenGesamt: number;
+  /** Die meisten Verbindungen, die gleichzeitig offen waren. */
+  readonly hoechstensGleichzeitig: number;
   schliesse: () => Promise<void>;
 };
 
 export async function starteSmtpAttrappe(
-  optionen: { benutzer?: string; passwort?: string; ohneGruss?: boolean; port?: number } = {},
+  optionen: {
+    benutzer?: string;
+    passwort?: string;
+    ohneGruss?: boolean;
+    port?: number;
+    /** Diese Empfänger lehnt RCPT TO mit 550 ab (ein Fehler nur dieser einen Mail). */
+    abgelehnt?: string[];
+  } = {},
 ): Promise<SmtpAttrappe> {
   const befehle: string[] = [];
   const mails: SmtpAttrappe["mails"] = [];
   const verbindungen = new Set<net.Socket>();
+  let verbindungenGesamt = 0;
+  let hoechstensGleichzeitig = 0;
 
   const server = net.createServer((socket) => {
     verbindungen.add(socket);
+    verbindungenGesamt += 1;
+    hoechstensGleichzeitig = Math.max(hoechstensGleichzeitig, verbindungen.size);
     socket.on("close", () => verbindungen.delete(socket));
     socket.on("error", () => undefined);
     if (!optionen.ohneGruss) socket.write("220 attrappe ESMTP\r\n");
@@ -87,11 +102,18 @@ export async function starteSmtpAttrappe(
           aktuell.von = zeile.replace(/^MAIL FROM:\s*/i, "").replace(/[<>]/g, "").split(" ")[0];
           socket.write("250 2.1.0 Ok\r\n");
         } else if (befehl === "RCPT") {
-          aktuell.an.push(zeile.replace(/^RCPT TO:\s*/i, "").replace(/[<>]/g, "").split(" ")[0]);
-          socket.write("250 2.1.5 Ok\r\n");
+          const an = zeile.replace(/^RCPT TO:\s*/i, "").replace(/[<>]/g, "").split(" ")[0];
+          if (optionen.abgelehnt?.includes(an)) socket.write("550 5.1.1 Recipient address rejected\r\n");
+          else {
+            aktuell.an.push(an);
+            socket.write("250 2.1.5 Ok\r\n");
+          }
         } else if (befehl === "DATA") {
           imDatenteil = true;
           socket.write("354 End data with <CR><LF>.<CR><LF>\r\n");
+        } else if (befehl === "RSET") {
+          aktuell = { von: "", an: [] };
+          socket.write("250 2.0.0 Ok\r\n");
         } else if (befehl === "QUIT") {
           socket.end("221 2.0.0 Bye\r\n");
         } else socket.write("250 Ok\r\n");
@@ -110,6 +132,12 @@ export async function starteSmtpAttrappe(
     port: adresse.port,
     befehle,
     mails,
+    get verbindungenGesamt() {
+      return verbindungenGesamt;
+    },
+    get hoechstensGleichzeitig() {
+      return hoechstensGleichzeitig;
+    },
     schliesse: () =>
       new Promise<void>((fertig) => {
         for (const v of verbindungen) v.destroy();

@@ -454,11 +454,104 @@ export function poolOptionen(z: SmtpZugang): SMTPPool.Options {
 }
 
 /**
+ * Mehrere Mails über einen festen Zugang (die Warnung nach E-27 an alle Admins
+ * und die Schulleitung): höchstens eine Verbindung zur Zeit, die Mails
+ * nacheinander, ohne Fehler mit einer einzigen Anmeldung. Viele Anbieter
+ * begrenzen die gleichzeitigen SMTP-Sitzungen je Konto; je Empfänger eine
+ * eigene, gleichzeitige Anmeldung ließ dort einzelne Warnungen scheitern. Nach
+ * einem Sendefehler baut nodemailer die Verbindung neu auf. Der Aufrufer
+ * schließt den Pool danach (`sendeMailsUeber`).
+ */
+export function stapelOptionen(z: SmtpZugang): SMTPPool.Options {
+  return { ...gemeinsameOptionen(z), pool: true, maxConnections: 1, ...VERSAND_ZEITGRENZEN };
+}
+
+/**
  * Eine einzelne Verbindung — kein Pool, der offen bliebe. Für „Verbindung prüfen“
  * und für den Versand über einen festen Zugang (`sendeMailUeber` im Mailer).
  */
 export function pruefOptionen(z: SmtpZugang, zeitgrenzen = VERSAND_ZEITGRENZEN): SMTPTransport.Options {
   return { ...gemeinsameOptionen(z), ...zeitgrenzen };
+}
+
+// -----------------------------------------------------------------------------
+// Ziele, die „Verbindung prüfen“ und „Speichern“ nicht ansprechen
+// -----------------------------------------------------------------------------
+
+/** Eigener Code für ein gesperrtes Ziel (kein nodemailer-Code). */
+export const ZIEL_GESPERRT_CODE = "EZIEL";
+
+/**
+ * Adressen, die auf den Server des Portals selbst zeigen: Loopback (127.0.0.0/8,
+ * ::1), „diese Maschine“ (0.0.0.0/8, ::) und Link-Local (169.254.0.0/16,
+ * fe80::/10, darunter die Metadaten-Adresse vieler Cloud-Server), auch als
+ * IPv4 in IPv6 (::ffff:127.0.0.1). Dort läuft kein Mailserver der Schule. Über
+ * „Verbindung prüfen“ ließen sich so nur Dienste im eigenen Container abtasten,
+ * deren Antwort die Seite anzeigt.
+ *
+ * Private Netze (10/8, 172.16/12, 192.168/16) bleiben erlaubt: Ein Relay im
+ * Schulnetz oder ein Mailserver auf dem Docker-Host (`host.docker.internal`)
+ * ist ein üblicher, berechtigter Aufbau.
+ *
+ * Ohne Node-Module, weil diese Datei auch im Browser läuft.
+ */
+export function istGesperrteZieladresse(adresse: string): boolean {
+  const a = adresse.trim().toLowerCase().replace(/^\[|\]$/g, "").split("%")[0];
+  const v4 = ipv4Teile(a);
+  if (v4) return gesperrtesIpv4(v4);
+  const v6 = ipv6Teile(a);
+  if (!v6) return false;
+  const vorneNull = (n: number) => v6.slice(0, n).every((t) => t === 0);
+  if (vorneNull(8)) return true; // ::
+  if (vorneNull(7) && v6[7] === 1) return true; // ::1
+  if ((v6[0] & 0xffc0) === 0xfe80) return true; // fe80::/10
+  if (vorneNull(5) && v6[5] === 0xffff) {
+    return gesperrtesIpv4([v6[6] >> 8, v6[6] & 0xff, v6[7] >> 8, v6[7] & 0xff]); // ::ffff:a.b.c.d
+  }
+  return false;
+}
+
+/** `localhost` und alles darunter — gesperrt, bevor überhaupt aufgelöst wird. */
+export function istGesperrterZielname(host: string): boolean {
+  const h = host.trim().toLowerCase().replace(/\.$/, "");
+  return h === "localhost" || h.endsWith(".localhost") || istGesperrteZieladresse(h);
+}
+
+export const ZIEL_GESPERRT_MELDUNG =
+  "Dieser Server ist nicht erlaubt: Der Name zeigt auf den Server des Portals selbst (etwa localhost). " +
+  "Bitte den Mailserver des Anbieters eintragen.";
+
+function gesperrtesIpv4([a, b]: number[]): boolean {
+  return a === 127 || a === 0 || (a === 169 && b === 254);
+}
+
+function ipv4Teile(a: string): number[] | null {
+  const teile = a.split(".");
+  if (teile.length !== 4 || !teile.every((t) => /^\d{1,3}$/.test(t))) return null;
+  const zahlen = teile.map(Number);
+  return zahlen.every((z) => z <= 255) ? zahlen : null;
+}
+
+/** Die acht 16-Bit-Gruppen einer IPv6-Adresse, `::` und ein IPv4-Ende aufgelöst. */
+function ipv6Teile(a: string): number[] | null {
+  if (!a.includes(":")) return null;
+  let text = a;
+  const letzterDoppelpunkt = text.lastIndexOf(":");
+  const ende = text.slice(letzterDoppelpunkt + 1);
+  if (ende.includes(".")) {
+    const v4 = ipv4Teile(ende);
+    if (!v4) return null;
+    text = `${text.slice(0, letzterDoppelpunkt + 1)}${((v4[0] << 8) | v4[1]).toString(16)}:${((v4[2] << 8) | v4[3]).toString(16)}`;
+  }
+  const haelften = text.split("::");
+  if (haelften.length > 2) return null;
+  const links = haelften[0] ? haelften[0].split(":") : [];
+  const rechts = haelften.length === 2 && haelften[1] ? haelften[1].split(":") : [];
+  const fehlend = 8 - links.length - rechts.length;
+  if (haelften.length === 1 ? fehlend !== 0 : fehlend < 1) return null;
+  const gruppen = [...links, ...Array<string>(haelften.length === 2 ? fehlend : 0).fill("0"), ...rechts];
+  if (!gruppen.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return null;
+  return gruppen.map((g) => parseInt(g, 16));
 }
 
 // -----------------------------------------------------------------------------

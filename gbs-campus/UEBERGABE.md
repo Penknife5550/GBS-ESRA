@@ -102,18 +102,19 @@ Zurücksetzen der Drossel erklärt `DEPLOY.md`, Abschnitt „Störungen“.
     außer bei Traefik. Einzelheiten in Abschnitt 8.1 der SPEC.
   - **Ohne gespeicherte Zeile ändert sich nichts.** Es gilt weiter die `.env`; die Seite zeigt dann „Aus der
     Server-Konfiguration“.
-  - **Prüfzahlen seit P4:**
-    - `npm run pruefen`: 1516 in 21 Skripten;
-    - `npm run pruefen:db`: 19 + 18 + 67.
+  - **Prüfzahlen seit P5:**
+    - `npm run pruefen`: 1526 in 21 Skripten (im Image-Build 1508, siehe SPEC 8.1);
+    - `npm run pruefen:db`: 19 + 18 + 72.
     - `pruefe-mailversand-db.ts` braucht einen freien Port 2525 auf 127.0.0.1. Es lässt eine Testperson
       `pruefskript-mailversand-admin@example.invalid` ohne Rollen stehen, weil sie im Audit steht.
     - `pruefe-auskunft-db.ts` braucht wie bisher einen `ENCRYPTION_KEY` in der Umgebung.
   - **P5 (17.12.2026):**
-    - Image gebaut, Durchstich **878/878** mit Mailpit, `pruefen:db` 19 + 18 + 67 im Builder-Image, alle grün.
+    - Image gebaut, Durchstich **880/880** mit Mailpit, `pruefen:db` 19 + 18 + 72 im Builder-Image, alle grün.
     - Der Durchstich fand einen Fehler im Admin-Skript unter Node 24 (Antworten über eine Pipe); behoben.
-    - Code-Review mit zwei offenen Befunden. Einzelheiten und die Schritte für den Deploy in Abschnitt 8.1
-      der SPEC.
-  - **Als Nächstes:** Entscheidung über die zwei Review-Befunde und Traefik, dann der Deploy nach Freigabe.
+    - Code-Review: beide Befunde behoben. Die Warnung nach einer Änderung geht nacheinander über eine
+      Verbindung; „Verbindung prüfen“ und Speichern lehnen den Server des Portals selbst ab (`EZIEL`),
+      private Netze bleiben erlaubt. Einzelheiten und die Schritte für den Deploy in Abschnitt 8.1 der SPEC.
+  - **Als Nächstes:** Traefik und die offenen Bau-Entscheidungen bestätigen, dann der Deploy nach Freigabe.
 - SMTP-Zugang sowie SPF/DKIM/DMARC für `gbs-minden.de`, beim IT-Dienstleister (siehe
   [`../0_LIESMICH.md`](../0_LIESMICH.md), „Was blockiert“).
 - Beifang, gemeldet, aber nicht geändert: `../0_LIESMICH.md` ist an vier Stellen veraltet.
@@ -260,7 +261,7 @@ rotes Prüfskript bricht ihn also ab.
 bash scripts/durchstich.sh > /tmp/durchstich.log 2>&1; echo "Exit: $?"
 ```
 
-Soll: **878 Prüfungen, 0 fehlgeschlagen** (seit P5 der Mailversand-SPEC am 17.12.2026; davor 850, 787 und 766). Abschnitt 52 braucht
+Soll: **880 Prüfungen, 0 fehlgeschlagen** (seit P5 der Mailversand-SPEC am 17.12.2026; davor 850, 787 und 766). Abschnitt 52 braucht
 zusätzlich das Image `axllent/mailpit:v1.35.1` und freie Ports 2525, 18025 und 3103. Voraussetzungen: die Dev-Datenbank auf Port 5434 **ohne eigene
 Zeitzone** (sie rechnet in UTC wie die Produktion; Abschnitt 0 prüft das zusammen mit der Container-Zeitzone
 und legt alle Daten relativ zum heutigen Berliner Kalendertag an) und das Image `gbs-campus-test:local`.
@@ -913,10 +914,10 @@ eine eigene Soll-Zahl. Seit Code-Review 4 führt schon `docker build --target bu
 docker build -t gbs-campus-test:local . > /tmp/build.log 2>&1 && bash scripts/durchstich.sh
 ```
 
-Soll (Stand 17.12.2026): **878 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
+Soll (Stand 17.12.2026): **880 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
 (`docker start gbs-campus-db-dev`, ohne eigene Zeitzone, also UTC) und legt sich darin eine eigene Datenbank
 `gbs_durchstich` an. Für den Mailversand (Abschnitt 52) startet er Mailpit (`axllent/mailpit:v1.35.1`). Auch
-er zählt gegen eine Soll-Zahl (`SOLL=878` am Skriptende) — beim Ergänzen einer
+er zählt gegen eine Soll-Zahl (`SOLL=880` am Skriptende) — beim Ergänzen einer
 Prüfung mit anheben. Seit M19 ist er kalenderunabhängig und läuft an jedem Tag gleich.
 
 Drei Prüfungen sind maschinenabhängig und können auf einer belasteten Maschine ausschlagen: die

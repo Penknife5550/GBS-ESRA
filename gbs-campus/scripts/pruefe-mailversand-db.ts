@@ -34,7 +34,7 @@ import {
   vergissMailKonfiguration,
   ZWISCHENSPEICHER_MS,
 } from "../src/lib/mail-konfiguration-io";
-import { sendeMail } from "../src/lib/mailer";
+import { sendeMail, sendeMailsUeber } from "../src/lib/mailer";
 import {
   aendereMailversand,
   mailversandUebersicht,
@@ -119,7 +119,7 @@ function mitFremdemSchluessel(klartext: string): string {
 }
 
 /** Fängt console.warn/console.info ab, solange `fn` läuft. */
-async function mitLog<T>(art: "warn" | "info", fn: () => Promise<T>): Promise<{ ergebnis: T; zeilen: string[] }> {
+async function mitLog<T>(art: "warn" | "info" | "error", fn: () => Promise<T>): Promise<{ ergebnis: T; zeilen: string[] }> {
   const original = console[art];
   const zeilen: string[] = [];
   console[art] = (...teile: unknown[]) => {
@@ -506,6 +506,88 @@ async function main() {
     );
 
     // -------------------------------------------------------------------------
+    console.log("\n6b. Mehrere Mails über einen festen Zugang (Warnung nach E-27)");
+    // -------------------------------------------------------------------------
+    // Eine Verbindung, nacheinander; ein abgelehnter Empfänger hält die übrigen
+    // nicht auf. Der Server erzwingt kein TLS, also ein .env-artiger Zugang.
+    const stapelZugang = (port: number): SmtpZugang => ({
+      quelle: "ENV",
+      host: "127.0.0.1",
+      port,
+      secure: false,
+      requireTLS: false,
+      benutzer: null,
+      passwort: null,
+      absenderName: "GBS",
+      absenderAdresse: "versand@example.org",
+      antwortAn: null,
+    });
+    const stapelMail = (an: string, nr: number) => ({ an, betreff: `${BETREFF} Stapel ${nr}`, text: "x" });
+    const d = await starteSmtpAttrappe({ abgelehnt: ["abgelehnt@example.org"] });
+    attrappen.push(d);
+    const stapel = await mitLog("error", () =>
+      sendeMailsUeber(stapelZugang(d.port), [
+        stapelMail("eins@example.org", 1),
+        stapelMail("abgelehnt@example.org", 2),
+        stapelMail("drei@example.org", 3),
+      ]),
+    );
+    const stapelZeilen = await prisma.emailVersand.findMany({
+      where: { betreff: { startsWith: `${BETREFF} Stapel` } },
+      orderBy: { betreff: "asc" },
+    });
+    // Nach einem Sendefehler schließt nodemailer die Verbindung und baut für die
+    // nächste Mail eine neue auf (smtp-pool/pool-resource.js) — also zwei
+    // Verbindungen, aber nacheinander. Ohne Fehler bleibt es bei einer (Abschnitt 7).
+    pruefe(
+      "drei Mails über einen festen Zugang: nacheinander, nie zwei Verbindungen gleichzeitig",
+      d.verbindungenGesamt === 2 && d.hoechstensGleichzeitig === 1,
+      { verbindungen: d.verbindungenGesamt, gleichzeitig: d.hoechstensGleichzeitig },
+    );
+    pruefe(
+      "ein abgelehnter Empfänger hält die übrigen nicht auf (gesendet, FEHLER, gesendet)",
+      stapel.ergebnis.map((e) => e.gesendet).join() === "true,false,true" &&
+        d.mails.map((m) => m.an.join()).join() === "eins@example.org,drei@example.org" &&
+        stapelZeilen.map((z) => z.status).join() === "GESENDET,FEHLER,GESENDET" &&
+        (stapelZeilen[1]?.fehler ?? "").startsWith("EENVELOPE"),
+      { ergebnis: stapel.ergebnis, zeilen: stapelZeilen.map((z) => [z.status, z.fehler]) },
+    );
+
+    // Server nicht erreichbar: Nach der ersten Mail keine weiteren Versuche, aber
+    // jede steht im Protokoll — und es dauert nicht dreimal die Zeitgrenze.
+    const weg = await starteSmtpAttrappe();
+    const wegPort = weg.port;
+    await weg.schliesse();
+    const vorStapel = Date.now();
+    const keinServer = await mitLog("error", () =>
+      sendeMailsUeber(stapelZugang(wegPort), [
+        stapelMail("eins@example.org", 4),
+        stapelMail("zwei@example.org", 5),
+        stapelMail("drei@example.org", 6),
+      ]),
+    );
+    const keinServerZeilen = await prisma.emailVersand.findMany({
+      where: { betreff: { in: [4, 5, 6].map((n) => `${BETREFF} Stapel ${n}`) } },
+      orderBy: { betreff: "asc" },
+    });
+    pruefe(
+      "Server nicht erreichbar: die übrigen Mails werden nicht versucht, aber als FEHLER protokolliert",
+      keinServer.ergebnis.every((e) => !e.gesendet) &&
+        keinServerZeilen.length === 3 &&
+        keinServerZeilen.every((z) => z.status === "FEHLER") &&
+        (keinServerZeilen[0]?.fehler ?? "").startsWith("ESOCKET") &&
+        keinServerZeilen.slice(1).every((z) => (z.fehler ?? "").startsWith("Nicht versucht") && (z.fehler ?? "").includes("ESOCKET")) &&
+        Date.now() - vorStapel < 5_000,
+      { zeilen: keinServerZeilen.map((z) => [z.status, z.fehler]), ms: Date.now() - vorStapel },
+    );
+    pruefe(
+      "die nicht versuchten Mails stehen im Log, ohne Adresse",
+      keinServer.zeilen.filter((z) => z.startsWith("[MAIL] Nicht versucht")).length === 2 &&
+        !keinServer.zeilen.some((z) => z.includes("@example.org")),
+      keinServer.zeilen,
+    );
+
+    // -------------------------------------------------------------------------
     console.log("\n7. API-Abläufe (P2): Warnung über den bisherigen Zugang, Audit ohne Passwort");
     // -------------------------------------------------------------------------
     const admin = await testperson(TESTPERSONEN.admin, "ADMIN", "AKTIV");
@@ -526,6 +608,7 @@ async function main() {
     c.mails.splice(0);
     c.befehle.splice(0);
     const NEU_C = { ...EINGABE, host: "127.0.0.1", port: 2525 };
+    const aVerbindungenVorher = a.verbindungenGesamt;
     const erste = await mitLog("warn", () => mitLog("info", () => aendereMailversand(NEU_C, akteur, undefined, { pruefe: geht })));
     const geaendert = erste.ergebnis.ergebnis;
     const anA = a.mails.flatMap((m) => m.an);
@@ -539,6 +622,11 @@ async function main() {
       { geaendert, anA },
     );
     pruefe("nicht an Personen ohne Automatik-Mails", !anA.includes(TESTPERSONEN.ruhend), anA);
+    pruefe(
+      "alle Warnungen über den bisherigen Zugang gingen über eine einzige neue Verbindung",
+      a.verbindungenGesamt - aVerbindungenVorher === 1 && a.mails.length >= 2,
+      { neueVerbindungen: a.verbindungenGesamt - aVerbindungenVorher, mails: a.mails.length },
+    );
     pruefe(
       "über den neuen Zugang (Server C) ging nichts hinaus",
       c.mails.length === 0 && !c.befehle.some((z) => /^MAIL\b/i.test(z)),
@@ -997,7 +1085,7 @@ async function main() {
   }
 
   // Soll-Zahl wie in den übrigen Prüfskripten. Beim Ergänzen anheben.
-  const ERWARTET = 67;
+  const ERWARTET = 72;
   // vorgegriffen, damit sich die Prüfung selbst mitzählt.
   const gelaufen = geprueft + 1;
   pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
