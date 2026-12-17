@@ -196,6 +196,9 @@ const RECHTE = [
   { code: RECHT.HONORAR_ABRECHNEN, bezeichnung: "Honorar abrechnen und auszahlen", bereich: "FINANZEN" },
   { code: RECHT.BENUTZER_VERWALTEN, bezeichnung: "Konten und Rollen verwalten", bereich: "SYSTEM" },
   { code: RECHT.SYSTEM_EINSTELLUNGEN, bezeichnung: "Systemeinstellungen aendern", bereich: "SYSTEM" },
+  // 11_SPEC-Mailversand-Einstellungen, E-28: eigenes Recht, weil der SMTP-Zugang
+  // alle Mails des Portals traegt, auch die Anmeldelinks.
+  { code: RECHT.SYSTEM_MAILVERSAND, bezeichnung: "E-Mail-Versand einrichten (SMTP-Zugang, DMS-Postfach)", bereich: "SYSTEM" },
   { code: RECHT.AUDIT_LESEN, bezeichnung: "Audit-Log lesen", bereich: "SYSTEM" },
   { code: RECHT.IMPERSONATION, bezeichnung: "Sicht einer anderen Person einnehmen (noch ohne Funktion)", bereich: "SYSTEM" },
 ];
@@ -213,6 +216,7 @@ const ROLLEN = [
     rechte: [
       RECHT.BENUTZER_VERWALTEN,
       RECHT.SYSTEM_EINSTELLUNGEN,
+      RECHT.SYSTEM_MAILVERSAND,
       RECHT.AUDIT_LESEN,
       RECHT.IMPERSONATION,
       RECHT.PERSON_LESEN_ALLE,

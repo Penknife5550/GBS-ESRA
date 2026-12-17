@@ -1,6 +1,6 @@
 /**
  * Gegenprobe für den Mailversand aus den Einstellungen — mit Datenbank
- * (11_SPEC-Mailversand-Einstellungen.md, Phase P1).
+ * (11_SPEC-Mailversand-Einstellungen.md, Phasen P1 und P2).
  * Aufruf: npx tsx scripts/pruefe-mailversand-db.ts  (braucht die Datenbank)
  *
  * **Dieses Skript schreibt in die Datenbank.** Es legt die Zeile in
@@ -8,6 +8,12 @@
  * Testzeilen in `email_versand`. Deshalb läuft es nur gegen eine örtliche
  * Datenbank (siehe `pruefeDatenbank`), und die Wiederherstellung steht in einem
  * `finally`. Mails gehen nur an einen Schein-Mailserver auf 127.0.0.1.
+ *
+ * Abschnitt 7 (P2) legt drei Testpersonen mit Adressen unter `.invalid` an.
+ * Zwei werden am Ende gelöscht. Die dritte handelt als Administrator und steht
+ * damit im Audit, das sich nicht löschen lässt (append-only); sie bleibt ohne
+ * Rollen und ohne Automatik-Mails stehen und wird beim nächsten Lauf
+ * wiederverwendet. An eine `.invalid`-Adresse kann kein Anmeldelink gehen.
  */
 
 import { createCipheriv, randomBytes } from "crypto";
@@ -23,6 +29,17 @@ import {
   ZWISCHENSPEICHER_MS,
 } from "../src/lib/mail-konfiguration-io";
 import { sendeMail } from "../src/lib/mailer";
+import {
+  aendereMailversand,
+  mailversandUebersicht,
+  pruefeMailversand,
+  sendeTestmail,
+  PROTOKOLL_TESTMAIL,
+  PROTOKOLL_WARNUNG,
+  PRUEFUNGEN_JE_STUNDE,
+  TESTMAILS_JE_STUNDE,
+  type MailAkteur,
+} from "../src/lib/mail-einstellungen-io";
 import { starteSmtpAttrappe } from "./smtp-attrappe";
 
 /** Schutzabfrage vor dem ersten Schreibzugriff — wie in pruefe-einstellungen.ts. */
@@ -105,6 +122,35 @@ async function mitLog<T>(art: "warn" | "info", fn: () => Promise<T>): Promise<{ 
   }
 }
 
+const TESTPERSONEN = {
+  admin: "pruefskript-mailversand-admin@example.invalid",
+  schulleitung: "pruefskript-mailversand-schulleitung@example.invalid",
+  ruhend: "pruefskript-mailversand-ruhend@example.invalid",
+} as const;
+
+async function testperson(email: string, rolle: "ADMIN" | "SCHULLEITER", status: "AKTIV" | "ABSOLVENT") {
+  const person = await prisma.person.upsert({
+    where: { email },
+    update: { statusCode: status },
+    create: { vorname: "Prüf", nachname: "Mailversand", email, statusCode: status },
+  });
+  await prisma.personRolle.deleteMany({ where: { personId: person.id } });
+  await prisma.personRolle.create({ data: { personId: person.id, rolleCode: rolle } });
+  return person;
+}
+
+/**
+ * Text einer empfangenen Mail: SMTP-Punktverdopplung zurückgenommen (die
+ * Attrappe tut das nicht), Quoted-Printable aufgelöst (Umlaute, weiche Umbrüche).
+ */
+function klartext(daten: string): string {
+  const ohneUmbruch = daten.replace(/\r\n\.\./g, "\r\n.").replace(/=\r?\n/g, "");
+  return Buffer.from(
+    ohneUmbruch.replace(/=([0-9A-F]{2})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))),
+    "latin1",
+  ).toString("utf8");
+}
+
 function setzeUmgebung(werte: Partial<Record<(typeof MAIL_VARIABLEN)[number], string>>): void {
   for (const name of MAIL_VARIABLEN) delete process.env[name];
   Object.assign(process.env, werte);
@@ -122,6 +168,8 @@ async function main() {
   const vorher = await prisma.mailKonfiguration.findUnique({ where: { id: 1 } });
   const umgebungVorher = Object.fromEntries(MAIL_VARIABLEN.map((n) => [n, process.env[n]]));
   const attrappen: { schliesse: () => Promise<void> }[] = [];
+  const beginn = new Date();
+  let adminId: string | null = null;
 
   try {
     await prisma.mailKonfiguration.deleteMany({});
@@ -382,11 +430,286 @@ async function main() {
         protokollC?.status === "FEHLER",
       { befehle: c.befehle, status: protokollC?.status },
     );
+
+    // -------------------------------------------------------------------------
+    console.log("\n7. API-Abläufe (P2): Warnung über den bisherigen Zugang, Audit ohne Passwort");
+    // -------------------------------------------------------------------------
+    const admin = await testperson(TESTPERSONEN.admin, "ADMIN", "AKTIV");
+    adminId = admin.id;
+    const schulleitung = await testperson(TESTPERSONEN.schulleitung, "SCHULLEITER", "AKTIV");
+    await testperson(TESTPERSONEN.ruhend, "ADMIN", "ABSOLVENT");
+    const akteur: MailAkteur = { id: admin.id, vorname: admin.vorname, nachname: admin.nachname, email: admin.email };
+    const drosselSchluessel = [`MAIL_PRUEFUNG:${admin.id}`, `MAIL_TESTMAIL:${admin.id}`];
+    await prisma.rateLimit.deleteMany({ where: { schluessel: { in: drosselSchluessel } } });
+    const geht = async () => ({ ok: true }) as const;
+    const auditSeitBeginn = () =>
+      prisma.auditLog.findMany({ where: { objektTyp: "MailKonfiguration", erstelltAm: { gte: beginn } }, orderBy: { erstelltAm: "asc" } });
+
+    // Bisher: .env mit Server A. Neu: Einstellungen mit Server C (erzwingt STARTTLS, C kann keins).
+    await prisma.mailKonfiguration.deleteMany({});
+    setzeUmgebung({ SMTP_HOST: "127.0.0.1", SMTP_PORT: String(a.port), MAIL_ABSENDER_ADRESSE: "env-a@example.org" });
+    a.mails.splice(0);
+    c.mails.splice(0);
+    c.befehle.splice(0);
+    const NEU_C = { ...EINGABE, host: "127.0.0.1", port: 2525 };
+    const erste = await mitLog("warn", () => mitLog("info", () => aendereMailversand(NEU_C, akteur, undefined, { pruefe: geht })));
+    const geaendert = erste.ergebnis.ergebnis;
+    const anA = a.mails.flatMap((m) => m.an);
+    pruefe(
+      "Änderung gespeichert; Warnung über den bisherigen Zugang (Server A) an Admin und Schulleitung",
+      geaendert.ok &&
+        geaendert.warnung?.weg === "BISHERIG" &&
+        geaendert.warnung.gesendet >= 2 &&
+        anA.includes(TESTPERSONEN.admin) &&
+        anA.includes(TESTPERSONEN.schulleitung),
+      { geaendert, anA },
+    );
+    pruefe("nicht an Personen ohne Automatik-Mails", !anA.includes(TESTPERSONEN.ruhend), anA);
+    pruefe(
+      "über den neuen Zugang (Server C) ging nichts hinaus",
+      c.mails.length === 0 && !c.befehle.some((z) => /^MAIL\b/i.test(z)),
+      c.befehle,
+    );
+    const warnMail = a.mails.find((m) => m.an.includes(TESTPERSONEN.schulleitung));
+    const warnText = warnMail ? klartext(warnMail.daten) : "";
+    pruefe(
+      "die Warnung nennt Akteur und Änderung, das Passwort nicht",
+      warnText.includes("Prüf Mailversand hat am") &&
+        warnText.includes(`Mailserver: 127.0.0.1:${a.port} (STARTTLS, wenn angeboten) → 127.0.0.1:2525 (STARTTLS)`) &&
+        warnText.includes("noch über den bisherigen Zugang") &&
+        !warnText.includes(PASSWORT) &&
+        !(warnMail?.daten ?? "").includes(Buffer.from(PASSWORT).toString("base64")),
+      warnText.slice(0, 600),
+    );
+    const protokollWarnung = await prisma.emailVersand.findMany({ where: { vorlageCode: PROTOKOLL_WARNUNG, erstelltAm: { gte: beginn } } });
+    pruefe(
+      "jede Warnung steht im Versandprotokoll (GESENDET)",
+      geaendert.ok &&
+        geaendert.warnung !== null &&
+        protokollWarnung.length === geaendert.warnung.empfaenger &&
+        protokollWarnung.every((z) => z.status === "GESENDET"),
+      protokollWarnung.map((z) => z.status),
+    );
+
+    const zeileC = await prisma.mailKonfiguration.findUnique({ where: { id: 1 } });
+    let audit = await auditSeitBeginn();
+    const auditText = JSON.stringify(audit);
+    const geaendertEintrag = audit.find((e) => e.aktion === "MAIL_KONFIGURATION_GEAENDERT");
+    const gewarntEintrag = audit.find((e) => e.aktion === "MAIL_KONFIGURATION_GEWARNT");
+    const vorherAudit = geaendertEintrag?.vorher as { smtp?: { quelle?: string; port?: number } } | null;
+    const nachherAudit = geaendertEintrag?.nachher as { smtp?: { quelle?: string; port?: number; passwortGesetzt?: boolean }; passwortAenderung?: string } | null;
+    pruefe(
+      "Audit GEAENDERT: bisher .env/Server A, jetzt Einstellungen/2525, Passwort nur „geändert“, Akteur gesetzt",
+      geaendertEintrag?.akteurId === admin.id &&
+        vorherAudit?.smtp?.quelle === "ENV" &&
+        vorherAudit.smtp.port === a.port &&
+        nachherAudit?.smtp?.quelle === "OBERFLAECHE" &&
+        nachherAudit.smtp.port === 2525 &&
+        nachherAudit.smtp.passwortGesetzt === true &&
+        nachherAudit.passwortAenderung === "geändert",
+      geaendertEintrag,
+    );
+    pruefe(
+      "Audit GEWARNT: Weg und Zahlen der Warnung",
+      (gewarntEintrag?.nachher as { weg?: string; gesendet?: number } | null)?.weg === "BISHERIG" &&
+        ((gewarntEintrag?.nachher as { gesendet?: number }).gesendet ?? 0) >= 2,
+      gewarntEintrag?.nachher,
+    );
+    pruefe(
+      "im Audit stehen weder Passwort noch Geheimtext",
+      auditText.length > 0 && !auditText.includes(PASSWORT) && !!zeileC?.passwortVerschluesselt && !auditText.includes(zeileC.passwortVerschluesselt),
+    );
+
+    a.mails.splice(0);
+    const gleich = await aendereMailversand({ ...NEU_C, passwort: "" }, akteur, undefined, { pruefe: geht });
+    audit = await auditSeitBeginn();
+    const letzteAenderung = audit.filter((e) => e.aktion === "MAIL_KONFIGURATION_GEAENDERT").at(-1);
+    pruefe(
+      "dieselben Werte noch einmal: Audit „unverändert“, aber keine Warnung",
+      gleich.ok &&
+        gleich.warnung === null &&
+        gleich.aenderungen.length === 0 &&
+        a.mails.length === 0 &&
+        (letzteAenderung?.nachher as { passwortAenderung?: string } | null)?.passwortAenderung === "unverändert" &&
+        audit.filter((e) => e.aktion === "MAIL_KONFIGURATION_GEAENDERT").length === 2,
+    );
+
+    // Bisher C (kein TLS → keine Warnung kommt an), neu ebenfalls nicht erreichbar:
+    // Der Rückfall auf den neuen Zugang wird versucht und festgehalten.
+    const rueckfall = await mitLog("warn", () =>
+      mitLog("info", () => aendereMailversand({ ...NEU_C, absenderName: "Rückfall-Test" }, akteur, undefined, { pruefe: geht })),
+    );
+    const rueckfallErgebnis = rueckfall.ergebnis.ergebnis;
+    pruefe(
+      "kommt über den bisherigen Zugang keine Warnung an: Rückfall auf den neuen, festgehalten",
+      rueckfallErgebnis.ok &&
+        rueckfallErgebnis.warnung?.weg === "NEU_RUECKFALL" &&
+        (await auditSeitBeginn()).some(
+          (e) => e.aktion === "MAIL_KONFIGURATION_GEWARNT" && (e.nachher as { weg?: string } | null)?.weg === "NEU_RUECKFALL",
+        ) &&
+        !c.befehle.some((z) => /^(AUTH|MAIL)\b/i.test(z)),
+      rueckfallErgebnis,
+    );
+
+    console.log("\n8. Prüfen ohne Speichern, gescheitertes Speichern");
+    const zeileVorPruefen = await prisma.mailKonfiguration.findUnique({ where: { id: 1 } });
+    const auditVorPruefen = (await auditSeitBeginn()).length;
+    const falsch = await pruefeMailversand({ ...EINGABE, port: 5432 }, akteur, undefined, { pruefe: geht });
+    pruefe(
+      "ungültige Eingabe: Fehler am Feld, kein Audit",
+      !falsch.ok && falsch.art === "EINGABE" && "port" in falsch.fehler && (await auditSeitBeginn()).length === auditVorPruefen,
+    );
+    let mitPasswort: string | null = null;
+    const abgelehnt = await pruefeMailversand({ ...EINGABE, host: "smtp.anders.example", passwort: "" }, akteur, undefined, {
+      pruefe: async (zugang) => {
+        mitPasswort = zugang.passwort;
+        return { ok: false, code: "EAUTH", meldung: "Benutzer oder Passwort abgelehnt.", antwort: "535 5.7.8" };
+      },
+    });
+    const zeileNachPruefen = await prisma.mailKonfiguration.findUnique({ where: { id: 1 } });
+    const pruefAudit = (await auditSeitBeginn()).filter((e) => e.aktion === "MAIL_KONFIGURATION_GEPRUEFT").at(-1);
+    pruefe(
+      "Prüfen: leeres Passwort heißt „das gespeicherte“, Ergebnis mit Erklärung, nichts gespeichert",
+      abgelehnt.ok &&
+        !abgelehnt.verbunden &&
+        abgelehnt.erklaerung.code === "EAUTH" &&
+        mitPasswort === PASSWORT &&
+        zeileNachPruefen?.host === zeileVorPruefen?.host &&
+        zeileNachPruefen?.aktualisiertAm.getTime() === zeileVorPruefen?.aktualisiertAm.getTime(),
+    );
+    pruefe(
+      "Prüfen steht im Audit (GEPRUEFT, Anlass, Ergebnis-Code), ohne Passwort",
+      (pruefAudit?.nachher as { anlass?: string; ergebnis?: string; smtp?: { host?: string } } | null)?.anlass === "PRUEFEN" &&
+        (pruefAudit?.nachher as { ergebnis?: string }).ergebnis === "EAUTH" &&
+        (pruefAudit?.nachher as { smtp?: { host?: string } }).smtp?.host === "smtp.anders.example" &&
+        !JSON.stringify(pruefAudit).includes(PASSWORT),
+      pruefAudit?.nachher,
+    );
+    const nichtGespeichert = await aendereMailversand({ ...EINGABE, host: "smtp.fremd.example" }, akteur, undefined, {
+      pruefe: async () => ({ ok: false, code: "ETIMEDOUT", meldung: "x", antwort: null }),
+    });
+    const speicherAudit = (await auditSeitBeginn()).filter((e) => e.aktion === "MAIL_KONFIGURATION_GEPRUEFT").at(-1);
+    pruefe(
+      "gescheitertes Speichern: nichts geändert, keine Warnung, aber als Prüfung im Audit",
+      !nichtGespeichert.ok &&
+        nichtGespeichert.art === "VERBINDUNG" &&
+        (await prisma.mailKonfiguration.findUnique({ where: { id: 1 } }))?.host === zeileVorPruefen?.host &&
+        (speicherAudit?.nachher as { anlass?: string; ergebnis?: string } | null)?.anlass === "SPEICHERN" &&
+        (speicherAudit?.nachher as { ergebnis?: string }).ergebnis === "ETIMEDOUT",
+    );
+
+    console.log("\n9. Testmail nur an die eigene Adresse");
+    c.befehle.splice(0);
+    const testUeberC = (await mitLog("warn", () => sendeTestmail(akteur))).ergebnis;
+    pruefe(
+      "Zugang ohne TLS: Testmail scheitert mit Erklärung (ETLS), ohne Passwort, nichts verschickt",
+      !testUeberC.ok &&
+        testUeberC.art === "VERSAND" &&
+        testUeberC.erklaerung.code === "ETLS" &&
+        !JSON.stringify(testUeberC).includes(PASSWORT) &&
+        c.mails.length === 0 &&
+        !c.befehle.some((z) => /^(AUTH|MAIL)\b/i.test(z)),
+      testUeberC,
+    );
+    await prisma.mailKonfiguration.deleteMany({});
+    vergissMailKonfiguration();
+    a.mails.splice(0);
+    const ueberA2 = await sendeTestmail(akteur);
+    const testProtokoll = await prisma.emailVersand.findFirst({
+      where: { vorlageCode: PROTOKOLL_TESTMAIL, status: "GESENDET", erstelltAm: { gte: beginn } },
+    });
+    pruefe(
+      "über die .env (Server A): genau eine Mail, nur an die eigene Adresse, protokolliert",
+      ueberA2.ok &&
+        ueberA2.an === TESTPERSONEN.admin &&
+        a.mails.length === 1 &&
+        JSON.stringify(a.mails[0].an) === JSON.stringify([TESTPERSONEN.admin]) &&
+        testProtokoll?.personId === admin.id,
+      { ueberA2, an: a.mails.map((m) => m.an) },
+    );
+    setzeUmgebung({});
+    const ohneZugang = await sendeTestmail(akteur);
+    pruefe("ohne Zugang: „nicht eingerichtet“", !ohneZugang.ok && ohneZugang.art === "NICHT_EINGERICHTET");
+
+    console.log("\n10. Drossel");
+    await prisma.rateLimit.deleteMany({ where: { schluessel: { in: drosselSchluessel } } });
+    await prisma.rateLimit.createMany({ data: Array.from({ length: TESTMAILS_JE_STUNDE }, () => ({ schluessel: drosselSchluessel[1] })) });
+    setzeUmgebung({ SMTP_HOST: "127.0.0.1", SMTP_PORT: String(a.port), MAIL_ABSENDER_ADRESSE: "env-a@example.org" });
+    a.mails.splice(0);
+    const zuVieleTestmails = await sendeTestmail(akteur);
+    pruefe(
+      `nach ${TESTMAILS_JE_STUNDE} Testmails in der Stunde: gedrosselt, nichts verschickt`,
+      !zuVieleTestmails.ok && zuVieleTestmails.art === "GEDROSSELT" && a.mails.length === 0,
+    );
+    await prisma.rateLimit.createMany({ data: Array.from({ length: PRUEFUNGEN_JE_STUNDE }, () => ({ schluessel: drosselSchluessel[0] })) });
+    let geprueftTrotzDrossel = false;
+    const zuVielePruefungen = await pruefeMailversand(EINGABE, akteur, undefined, {
+      pruefe: async () => {
+        geprueftTrotzDrossel = true;
+        return { ok: true };
+      },
+    });
+    const zuVieleAenderungen = await aendereMailversand(EINGABE, akteur, undefined, {
+      pruefe: async () => {
+        geprueftTrotzDrossel = true;
+        return { ok: true };
+      },
+    });
+    pruefe(
+      `nach ${PRUEFUNGEN_JE_STUNDE} Prüfungen in der Stunde: Prüfen und Speichern gedrosselt, keine Verbindung, nichts gespeichert`,
+      !zuVielePruefungen.ok &&
+        zuVielePruefungen.art === "GEDROSSELT" &&
+        !zuVieleAenderungen.ok &&
+        zuVieleAenderungen.art === "GEDROSSELT" &&
+        !geprueftTrotzDrossel &&
+        (await prisma.mailKonfiguration.count()) === 0,
+    );
+    await prisma.rateLimit.deleteMany({ where: { schluessel: { in: drosselSchluessel } } });
+
+    console.log("\n11. Übersicht (GET) ohne Passwort");
+    await aendereMailversand(EINGABE, akteur, undefined, { pruefe: geht });
+    const zeileUebersicht = await prisma.mailKonfiguration.findUnique({ where: { id: 1 } });
+    const uebersicht = await mailversandUebersicht();
+    const uebersichtText = JSON.stringify(uebersicht);
+    pruefe(
+      "Übersicht: gespeicherte Werte, wer zuletzt geändert hat, passwortGesetzt — weder Passwort noch Geheimtext",
+      uebersicht.gespeichert?.passwortGesetzt === true &&
+        uebersicht.gespeichert.host === "smtp.example.org" &&
+        uebersicht.gespeichert.aktualisiertVon === "Prüf Mailversand" &&
+        uebersicht.aktiv.smtp?.quelle === "OBERFLAECHE" &&
+        !uebersichtText.includes(PASSWORT) &&
+        !!zeileUebersicht?.passwortVerschluesselt &&
+        !uebersichtText.includes(zeileUebersicht.passwortVerschluesselt) &&
+        !("passwortVerschluesselt" in (uebersicht.gespeichert as object)),
+      uebersicht.gespeichert,
+    );
+    pruefe(
+      "Übersicht: letzter erfolgreicher Versand und Fehlversände der letzten 7 Tage",
+      uebersicht.versand.letzterErfolgAm instanceof Date && uebersicht.versand.fehlerLetzte7Tage >= 1,
+      uebersicht.versand,
+    );
   } finally {
     for (const attrappe of attrappen) await attrappe.schliesse();
     await prisma.mailKonfiguration.deleteMany({});
     if (vorher) await prisma.mailKonfiguration.create({ data: vorher });
     await prisma.emailVersand.deleteMany({ where: { betreff: { startsWith: BETREFF } } });
+    // P2: Warnungen, Testmails und die Ausfallzeilen des Verteilers aus diesem Lauf.
+    await prisma.emailVersand.deleteMany({
+      where: {
+        erstelltAm: { gte: beginn },
+        OR: [
+          { vorlageCode: { in: [PROTOKOLL_WARNUNG, PROTOKOLL_TESTMAIL] } },
+          { empfaenger: "(kein Empfänger)", betreff: { startsWith: "Sicherheitshinweis: Der E-Mail-Versand" } },
+        ],
+      },
+    });
+    if (adminId) {
+      await prisma.rateLimit.deleteMany({ where: { schluessel: { in: [`MAIL_PRUEFUNG:${adminId}`, `MAIL_TESTMAIL:${adminId}`] } } });
+    }
+    await prisma.personRolle.deleteMany({ where: { person: { email: { in: Object.values(TESTPERSONEN) } } } });
+    await prisma.person.deleteMany({ where: { email: { in: [TESTPERSONEN.schulleitung, TESTPERSONEN.ruhend] } } });
+    // Der Akteur steht im Audit und bleibt: ohne Rollen, ohne Automatik-Mails.
+    await prisma.person.updateMany({ where: { email: TESTPERSONEN.admin }, data: { statusCode: "ABSOLVENT" } });
     for (const name of MAIL_VARIABLEN) {
       if (umgebungVorher[name] === undefined) delete process.env[name];
       else process.env[name] = umgebungVorher[name];
@@ -396,7 +719,7 @@ async function main() {
   }
 
   // Soll-Zahl wie in den übrigen Prüfskripten. Beim Ergänzen anheben.
-  const ERWARTET = 30;
+  const ERWARTET = 51;
   // vorgegriffen, damit sich die Prüfung selbst mitzählt.
   const gelaufen = geprueft + 1;
   pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);

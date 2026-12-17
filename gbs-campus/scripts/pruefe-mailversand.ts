@@ -1,6 +1,6 @@
 /**
  * Gegenprobe für den Mailversand aus den Einstellungen
- * (11_SPEC-Mailversand-Einstellungen.md, Phase P1).
+ * (11_SPEC-Mailversand-Einstellungen.md, Phasen P1 und P2).
  *
  * Ohne Datenbank. Läuft über `npm run pruefen` mit. Die Verbindungsprüfung läuft
  * gegen einen Schein-Mailserver auf 127.0.0.1 (scripts/smtp-attrappe.ts) — kein
@@ -26,7 +26,12 @@ import {
   pruefOptionen,
   zugangAusEinstellungen,
   zugangAusUmgebung,
+  beschreibeMailAenderung,
+  mailStandOhneGeheimnis,
+  warnungNachAenderung,
+  zugangOhneGeheimnis,
   type GespeicherteMailWerte,
+  type MailStand,
   type MailUmgebung,
   type SmtpZugang,
 } from "../src/lib/mail-konfiguration";
@@ -464,12 +469,13 @@ async function main() {
     instrumentation.split("Konfiguration vollständig").length === 2,
   );
 
-  const sende = mailer.slice(mailer.indexOf("export async function sendeMail"));
+  const sende = mailer.slice(mailer.indexOf("async function versende("));
   pruefe(
     "der Mailer erst protokolliert, dann die Konfiguration lädt, dann verschickt",
-    sende.indexOf("legeProtokollAn(auftrag)") >= 0 &&
-      sende.indexOf("legeProtokollAn(auftrag)") < sende.indexOf("await ladeMailKonfiguration()") &&
-      sende.indexOf("await ladeMailKonfiguration()") < sende.indexOf("holeTransport(smtp).sendMail("),
+    /const \{ gesendet \} = await versende\(auftrag, null\);/.test(mailer) &&
+      sende.indexOf("legeProtokollAn(auftrag)") >= 0 &&
+      sende.indexOf("legeProtokollAn(auftrag)") < sende.indexOf("festerZugang ?? (await ladeMailKonfiguration()).smtp") &&
+      sende.indexOf("festerZugang ?? (await ladeMailKonfiguration()).smtp") < sende.indexOf("(einzeln ?? holeTransport(smtp)).sendMail("),
   );
   pruefe(
     "Absender und Antwortadresse kommen aus dem geltenden Zugang",
@@ -493,12 +499,19 @@ async function main() {
   );
 
   const speichern = io.slice(io.indexOf("export async function speichereMailKonfiguration"));
+  const ausEingabe = io.slice(io.indexOf("export async function zugangAusEingabe"), io.indexOf("export async function speichereMailKonfiguration"));
   pruefe(
     "Speichern: erst die Eingabe prüfen, dann die Verbindung, erst danach schreiben und vergessen",
-    speichern.indexOf("pruefeMailEingabe(roh)") >= 0 &&
-      speichern.indexOf("pruefeMailEingabe(roh)") < speichern.indexOf("(optionen.pruefe ?? pruefeVerbindung)(zugang)") &&
+    /^export async function zugangAusEingabe\([^]*?\{\s*const eingabe = pruefeMailEingabe\(roh\);\s*if \(!eingabe\.ok\) return/.test(ausEingabe) &&
+      /const vorbereitet = await zugangAusEingabe\(roh\);\s*if \(!vorbereitet\.ok\) return vorbereitet;/.test(speichern) &&
+      speichern.indexOf("await zugangAusEingabe(roh)") < speichern.indexOf("(optionen.pruefe ?? pruefeVerbindung)(zugang)") &&
       speichern.indexOf("(optionen.pruefe ?? pruefeVerbindung)(zugang)") < speichern.indexOf("prisma.mailKonfiguration.upsert(") &&
       speichern.indexOf("prisma.mailKonfiguration.upsert(") < speichern.indexOf("vergissMailKonfiguration();"),
+  );
+  pruefe(
+    "Speichern liest den bisherigen Stand frisch, nach der Prüfung und vor dem Schreiben (Weg der Warnung, E-27)",
+    speichern.indexOf("const vorher = await ladeFrisch();") > speichern.indexOf("(optionen.pruefe ?? pruefeVerbindung)(zugang)") &&
+      speichern.indexOf("const vorher = await ladeFrisch();") < speichern.indexOf("prisma.mailKonfiguration.upsert("),
   );
   pruefe(
     "gespeichert wird nur Geheimtext",
@@ -509,9 +522,235 @@ async function main() {
     !/console\.\w+\([^;]*(passwort|fehler\.message)/i.test(io),
   );
 
+  // ---------------------------------------------------------------------------
+  console.log("\n7. Ohne Passwort: Anzeige, Audit und Warnung (P2)");
+  // ---------------------------------------------------------------------------
+  const GEHEIM = "Sehr-Geheim-42";
+  const oberflaeche = (w: Partial<GespeicherteMailWerte>): SmtpZugang =>
+    zugangAusEinstellungen({
+      host: "smtp.neu.example",
+      port: 587,
+      verschluesselung: "STARTTLS",
+      benutzer: "versand@example.org",
+      passwort: GEHEIM,
+      absenderName: "Schule",
+      absenderAdresse: "versand@example.org",
+      antwortAn: null,
+      ...w,
+    });
+  const ausEnvAlt = zugangAusUmgebung({ SMTP_HOST: "smtp.alt.example", MAIL_ABSENDER_ADRESSE: "alt@example.org", SMTP_PASSWORD: GEHEIM, SMTP_USER: "alt" }, "Schule");
+  const ohne = zugangOhneGeheimnis(oberflaeche({}));
+  pruefe(
+    "zugangOhneGeheimnis: genau die neun Felder, kein Passwort, auch nicht im JSON",
+    JSON.stringify(Object.keys(ohne).sort()) ===
+      JSON.stringify(["absenderAdresse", "absenderName", "antwortAn", "benutzer", "host", "passwortGesetzt", "port", "quelle", "verschluesselung"]) &&
+      !JSON.stringify(ohne).includes(GEHEIM),
+    Object.keys(ohne),
+  );
+  pruefe(
+    "Verschlüsselung für die Anzeige: STARTTLS, SSL/TLS, beim .env-Rückfall „STARTTLS, wenn angeboten“",
+    ohne.verschluesselung === "STARTTLS" &&
+      zugangOhneGeheimnis(oberflaeche({ port: 465, verschluesselung: "TLS" })).verschluesselung === "TLS" &&
+      ausEnvAlt !== null &&
+      zugangOhneGeheimnis(ausEnvAlt).verschluesselung === "STARTTLS_WENN_ANGEBOTEN",
+  );
+  pruefe(
+    "passwortGesetzt sagt nur ja oder nein",
+    ohne.passwortGesetzt === true && zugangOhneGeheimnis(oberflaeche({ benutzer: null, passwort: null })).passwortGesetzt === false,
+  );
+  const standAlt: MailStand = mailStandOhneGeheimnis({ smtp: ausEnvAlt, dms: { adresse: "dms@example.org", quelle: "ENV" } });
+  const standNeu: MailStand = mailStandOhneGeheimnis({ smtp: oberflaeche({}), dms: { adresse: "dms@example.org", quelle: "ENV" } });
+  pruefe(
+    "mailStandOhneGeheimnis: kein Passwort im JSON",
+    !JSON.stringify(standAlt).includes(GEHEIM) && !JSON.stringify(standNeu).includes(GEHEIM),
+  );
+  pruefe("keine Änderung: keine Zeile (dann geht keine Warnung hinaus)", beschreibeMailAenderung(standNeu, standNeu, false).length === 0);
+  pruefe(
+    "nur das Passwort geändert: genau „Passwort: geändert“",
+    JSON.stringify(beschreibeMailAenderung(standNeu, standNeu, true)) === JSON.stringify(["Passwort: geändert"]),
+  );
+  const umzug = beschreibeMailAenderung(standAlt, standNeu, false);
+  pruefe(
+    "Umzug von der .env in die Einstellungen: Herkunft, Server und Benutzer als „bisher → neu“",
+    umzug.includes("Herkunft: Server-Konfiguration (.env) → Einstellungen") &&
+      umzug.includes("Mailserver: smtp.alt.example:587 (STARTTLS, wenn angeboten) → smtp.neu.example:587 (STARTTLS)") &&
+      umzug.includes("Benutzer: alt → versand@example.org") &&
+      umzug.includes("Absender: Schule <alt@example.org> → Schule <versand@example.org>") &&
+      !umzug.some((z) => z.startsWith("DMS-Postfach")),
+    umzug,
+  );
+  const erstmals = beschreibeMailAenderung({ smtp: null, dms: null }, standNeu, true);
+  pruefe(
+    "erste Einrichtung: von „nicht eingerichtet“ bzw. „keiner“",
+    erstmals.includes("Herkunft: nicht eingerichtet → Einstellungen") &&
+      erstmals.includes("Mailserver: keiner → smtp.neu.example:587 (STARTTLS)") &&
+      erstmals.includes("DMS-Postfach: – → dms@example.org"),
+    erstmals,
+  );
+  pruefe(
+    "nur das DMS-Postfach: genau diese Zeile",
+    JSON.stringify(
+      beschreibeMailAenderung(standNeu, { ...standNeu, dms: { adresse: "dms-neu@example.org", quelle: "OBERFLAECHE" } }, false),
+    ) === JSON.stringify(["DMS-Postfach: dms@example.org → dms-neu@example.org"]),
+  );
+  pruefe(
+    "Antwortadresse und Benutzer „ohne Anmeldung“ werden sichtbar",
+    JSON.stringify(
+      beschreibeMailAenderung(
+        standNeu,
+        mailStandOhneGeheimnis({ smtp: oberflaeche({ benutzer: null, passwort: null, antwortAn: "x@example.org" }), dms: standNeu.dms }),
+        true,
+      ),
+    ) === JSON.stringify(["Benutzer: versand@example.org → (ohne Anmeldung)", "Passwort: geändert", "Antworten gehen an: – → x@example.org"]),
+  );
+  const warnung = warnungNachAenderung({
+    aenderungen: umzug,
+    akteur: "Anna Admin",
+    zeitpunkt: "17.12.2026, 10:00",
+    link: "https://portal.example/verwaltung/einstellungen",
+    weg: "BISHERIG",
+  });
+  pruefe(
+    "Warnung: fester Betreff ohne Person, Text mit Akteur, Zeitpunkt, jeder Änderung, Link und Audit-Aktion",
+    warnung.betreff === "Sicherheitshinweis: Der E-Mail-Versand wurde geändert" &&
+      warnung.text.includes("Anna Admin hat am 17.12.2026, 10:00 Uhr") &&
+      umzug.every((z) => warnung.text.includes(`- ${z}\n`)) &&
+      warnung.text.includes("(https://portal.example/verwaltung/einstellungen)") &&
+      warnung.text.includes("MAIL_KONFIGURATION_GEAENDERT"),
+    warnung.text,
+  );
+  const wegTexte = (["BISHERIG", "NEU_RUECKFALL", "NEU_ERSTMALS"] as const).map(
+    (weg) => warnungNachAenderung({ aenderungen: umzug, akteur: "A", zeitpunkt: "z", link: "l", weg }).text,
+  );
+  pruefe(
+    "Warnung sagt, über welchen Zugang sie kommt (bisheriger, Rückfall, erste Einrichtung)",
+    new Set(wegTexte).size === 3 &&
+      wegTexte[0].includes("noch über den bisherigen Zugang") &&
+      wegTexte[1].includes("ließ sich diese Nachricht nicht zustellen") &&
+      wegTexte[2].includes("Bisher war kein Zugang eingerichtet"),
+  );
+
+  // ---------------------------------------------------------------------------
+  console.log("\n8. Recht, Routen, Audit und Warnung im Quelltext (P2)");
+  // ---------------------------------------------------------------------------
+  const konstanten = lies("src/lib/constants.ts");
+  const seed = lies("prisma/seed.ts");
+  const rechteBlock = seed.slice(seed.indexOf("const RECHTE = ["), seed.indexOf("\n];", seed.indexOf("const RECHTE = [")));
+  const rollenBlock = seed.slice(seed.indexOf("const ROLLEN = ["), seed.indexOf("\n];", seed.indexOf("const ROLLEN = [")));
+  const rollenMitRecht = [...rollenBlock.matchAll(/code: "([A-Z]+)",[^]*?rechte: \[([^\]]*)\]/g)]
+    .filter((m) => m[2].includes("RECHT.SYSTEM_MAILVERSAND"))
+    .map((m) => m[1]);
+  pruefe(
+    "Recht SYSTEM_MAILVERSAND (E-28): in RECHT, im Seed unter SYSTEM, nur bei ADMIN",
+    /SYSTEM_MAILVERSAND: "SYSTEM_MAILVERSAND",/.test(konstanten) &&
+      /\{ code: RECHT\.SYSTEM_MAILVERSAND, bezeichnung: "[^"]+", bereich: "SYSTEM" \}/.test(rechteBlock) &&
+      JSON.stringify(rollenMitRecht) === JSON.stringify(["ADMIN"]),
+    rollenMitRecht,
+  );
+  const routenPfade = [
+    "src/app/api/einstellungen/mailversand/route.ts",
+    "src/app/api/einstellungen/mailversand/pruefen/route.ts",
+    "src/app/api/einstellungen/mailversand/testmail/route.ts",
+  ];
+  const routen = routenPfade.map(lies);
+  const handler = routen.map((r) => (r.match(/^export async function (GET|PUT|POST)\(/gm) ?? []).length);
+  const geschuetzt = routen.map((r) => [...r.matchAll(/^export async function (?:GET|PUT|POST)\([^)]*\) \{\n  const benutzer = await pruefeZugriff\(RECHT\.SYSTEM_MAILVERSAND\);\n  if \(benutzer instanceof Response\) return benutzer;/gm)].length);
+  pruefe(
+    "vier Handler (GET, PUT, POST pruefen, POST testmail), jeder prüft zuerst SYSTEM_MAILVERSAND",
+    JSON.stringify(handler) === JSON.stringify([2, 1, 1]) && JSON.stringify(geschuetzt) === JSON.stringify(handler),
+    { handler, geschuetzt },
+  );
+  pruefe("keine Mailversand-Route nutzt SYSTEM_EINSTELLUNGEN", routen.every((r) => !r.includes("SYSTEM_EINSTELLUNGEN")));
+  const testmailRoute = routen[2];
+  const ablaeufe = lies("src/lib/mail-einstellungen-io.ts");
+  const testmail = ablaeufe.slice(ablaeufe.indexOf("export async function sendeTestmail"));
+  pruefe(
+    "Testmail: die Route liest keinen Rumpf, der Empfänger ist die eigene Adresse — kein offenes Relay",
+    /^export async function POST\(\) \{/m.test(testmailRoute) &&
+      !/request|\.json\(/.test(testmailRoute) &&
+      (testmail.match(/\ban: /g) ?? []).length === 2 &&
+      /an: akteur\.email,/.test(testmail) &&
+      /return \{ ok: true, an: akteur\.email,/.test(testmail),
+  );
+  pruefe(
+    "GET antwortet ohne Zwischenspeicher im Browser (no-store)",
+    /antwort\.headers\.set\("Cache-Control", "no-store"\);/.test(routen[0]),
+  );
+  pruefe(
+    "das Audit entfernt auch den Geheimtext des SMTP-Passworts",
+    /const GEHEIM = new Set\(\[[^\]]*"passwortVerschluesselt"[^\]]*\]\)/.test(lies("src/lib/audit.ts")),
+  );
+  const aendere = ablaeufe.slice(ablaeufe.indexOf("export async function aendereMailversand"), ablaeufe.indexOf("async function warneNachAenderung"));
+  pruefe(
+    "PUT: Drossel zuerst, dann Speichern, Audit GEAENDERT vor der Warnung, GEWARNT danach",
+    aendere.indexOf("pruefungGedrosselt(akteur.id)") >= 0 &&
+      aendere.indexOf("pruefungGedrosselt(akteur.id)") < aendere.indexOf("speichereMailKonfiguration(") &&
+      aendere.indexOf("speichereMailKonfiguration(") < aendere.indexOf('aktion: "MAIL_KONFIGURATION_GEAENDERT"') &&
+      aendere.indexOf('aktion: "MAIL_KONFIGURATION_GEAENDERT"') < aendere.indexOf("await warneNachAenderung(") &&
+      aendere.indexOf("await warneNachAenderung(") < aendere.indexOf('aktion: "MAIL_KONFIGURATION_GEWARNT"'),
+  );
+  pruefe(
+    "Audit-Nutzlasten: nur Stände ohne Passwort, das Passwort nur als „geändert“/„unverändert“",
+    /vorher,\n/.test(aendere) &&
+      /const vorher = mailStandOhneGeheimnis\(ergebnis\.vorher\);/.test(aendere) &&
+      /nachher: \{ \.\.\.nachher, passwortAenderung: passwortGeaendert \? "geändert" : "unverändert" \}/.test(aendere) &&
+      (ablaeufe.match(/smtp: zugangOhneGeheimnis\(/g) ?? []).length === 2 &&
+      !/(vorher|nachher): ergebnis\.(vorher|nachher)\b/.test(ablaeufe) &&
+      !/\bpasswort: /.test(ablaeufe),
+  );
+  const warne = ablaeufe.slice(ablaeufe.indexOf("async function warneNachAenderung"), ablaeufe.indexOf("function ergebnisFuersAudit"));
+  pruefe(
+    "Warnung (E-27): an ADMIN und SCHULLEITER, fester Text, über einen ausdrücklichen Zugang",
+    /rollen: \[ROLLE\.ADMIN, ROLLE\.SCHULLEITER\],/.test(warne) && /textFest: true,/.test(warne) && /\n\s+ueber,\n/.test(warne),
+  );
+  pruefe(
+    "Warnung zuerst über den bisherigen Zugang, Rückfall auf den neuen nur, wenn darüber keine einzige ankam",
+    /const ueberBisherigen = await sende\("BISHERIG", vorher\.smtp\);/.test(warne) &&
+      /if \(ueberBisherigen\.empfaenger === 0 \|\| ueberBisherigen\.gesendet > 0 \|\| !neu\) return ueberBisherigen;\s*return sende\("NEU_RUECKFALL", neu\);/.test(warne) &&
+      /if \(!vorher\.smtp\) return neu \? sende\("NEU_ERSTMALS", neu\)/.test(warne),
+  );
+  const vorlagen = seed.slice(seed.indexOf("const MAIL_VORLAGEN = ["), seed.indexOf("\n];", seed.indexOf("const MAIL_VORLAGEN = [")));
+  pruefe(
+    "der Warntext liegt nicht in email_vorlagen (sonst ließe er sich vor dem Umleiten entschärfen)",
+    vorlagen.length > 0 &&
+      !/MAIL_KONFIGURATION_GEAENDERT/.test(vorlagen) &&
+      !/MAIL_KONFIGURATION_GEAENDERT/.test(konstanten) &&
+      /export const PROTOKOLL_WARNUNG = "MAIL_KONFIGURATION_GEAENDERT";/.test(ablaeufe),
+  );
+  const verteiler = lies("src/lib/verteiler.ts");
+  pruefe(
+    "Verteiler: textFest liest keine Vorlage, ueber verschickt über genau diesen Zugang",
+    /auftrag\.textFest \? null : prisma\.emailVorlage\.findUnique\(/.test(verteiler) &&
+      /\(auftrag\.ueber \? sendeMailUeber\(auftrag\.ueber, mail\) : sendeMail\(mail\)\)/.test(verteiler),
+  );
+  pruefe(
+    "Mailer: fester Zugang über eine eigene Verbindung (kein Pool), die danach geschlossen wird",
+    /const einzeln = festerZugang \? nodemailer\.createTransport\(pruefOptionen\(festerZugang\)\) : null;/.test(mailer) &&
+      /\} finally \{\s*einzeln\?\.close\(\);\s*\}/.test(mailer) &&
+      /erklaereMailFehler\(fehler, \[festerZugang\.passwort\]\)/.test(mailer),
+  );
+  pruefe(
+    "Drossel: Prüfen und Speichern je Person 30/Stunde, Testmail 10/Stunde, jeweils vor allem anderen",
+    /export const PRUEFUNGEN_JE_STUNDE = 30;/.test(ablaeufe) &&
+      /export const TESTMAILS_JE_STUNDE = 10;/.test(ablaeufe) &&
+      /drosselUeberschritten\(`MAIL_PRUEFUNG:\$\{akteurId\}`, PRUEFUNGEN_JE_STUNDE, 60\)/.test(ablaeufe) &&
+      /\{\s*if \(await drosselUeberschritten\(`MAIL_TESTMAIL:\$\{akteur\.id\}`, TESTMAILS_JE_STUNDE, 60\)\)/.test(testmail) &&
+      /\{\s*if \(await pruefungGedrosselt\(akteur\.id\)\) return \{ ok: false, art: "GEDROSSELT" \};/.test(
+        ablaeufe.slice(ablaeufe.indexOf("export async function pruefeMailversand")),
+      ),
+  );
+  const uebersicht = ablaeufe.slice(ablaeufe.indexOf("export async function mailversandUebersicht"), ablaeufe.indexOf("export type WarnErgebnis"));
+  pruefe(
+    "GET: die gespeicherte Zeile Feld für Feld, das Passwort nur als passwortGesetzt",
+    /passwortGesetzt: zeile\.passwortVerschluesselt !== null,/.test(uebersicht) &&
+      !/\.\.\.zeile\b/.test(uebersicht) &&
+      (uebersicht.match(/passwortVerschluesselt/g) ?? []).length === 2,
+  );
+  pruefe("die Abläufe loggen nichts selbst (kein Weg für ein Passwort ins Log)", !/console\./.test(ablaeufe));
+
   // Soll-Zahl: Ein Abschnitt, der still nicht läuft (etwa weil ein früher Abbruch
   // ihn überspringt), fällt so auf. Beim Ergänzen anheben.
-  const ERWARTET = 88;
+  const ERWARTET = 117;
   // vorgegriffen, damit sich die Prüfung selbst mitzählt.
   const gelaufen = geprueft + 1;
   pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);

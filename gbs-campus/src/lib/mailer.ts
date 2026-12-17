@@ -14,7 +14,13 @@
 
 import nodemailer from "nodemailer";
 import { prisma } from "@/lib/db";
-import { poolOptionen, type SmtpZugang } from "@/lib/mail-konfiguration";
+import {
+  erklaereMailFehler,
+  poolOptionen,
+  pruefOptionen,
+  type MailFehlerErklaerung,
+  type SmtpZugang,
+} from "@/lib/mail-konfiguration";
 import { ladeMailKonfiguration } from "@/lib/mail-konfiguration-io";
 
 /** Ein Dateianhang. `inhalt` sind die Rohbytes (z. B. eine erzeugte PDF). */
@@ -154,7 +160,33 @@ async function schliesseProtokollAb(
   }
 }
 
+/**
+ * `fehler` nur bei `sendeMailUeber`: die Erklaerung fuer den Bedienenden
+ * (Testmail), Passwort darin entfernt.
+ */
+export type VersandErgebnis = { gesendet: boolean; fehler?: MailFehlerErklaerung };
+
 export async function sendeMail(auftrag: MailAuftrag): Promise<{ gesendet: boolean }> {
+  const { gesendet } = await versende(auftrag, null);
+  return { gesendet };
+}
+
+/**
+ * Verschickt ueber genau diesen Zugang statt ueber den gerade gueltigen —
+ * ueber eine eigene Verbindung, nicht ueber den Pool. Protokolliert wird wie
+ * bei `sendeMail`.
+ *
+ * Gebraucht fuer die Warnung nach einer Aenderung des Zugangs, die ueber den
+ * BISHERIGEN Zugang gehen muss (11_SPEC-Mailversand-Einstellungen, E-27: wer
+ * umleitet, soll die Warnung nicht mit umleiten), und fuer die Testmail, die
+ * die Fehlerursache zuruecksagen soll. Ueber den Pool ginge beides nicht: Er
+ * gehoert dem gueltigen Zugang, und ein Wechsel hin und zurueck schloesse ihn.
+ */
+export async function sendeMailUeber(zugang: SmtpZugang, auftrag: MailAuftrag): Promise<VersandErgebnis> {
+  return versende(auftrag, zugang);
+}
+
+async function versende(auftrag: MailAuftrag, festerZugang: SmtpZugang | null): Promise<VersandErgebnis> {
   const protokollId = await legeProtokollAn(auftrag);
 
   // Ohne Protokollzeile wird nicht verschickt. Eine Mail, von der es keine Spur
@@ -162,7 +194,7 @@ export async function sendeMail(auftrag: MailAuftrag): Promise<{ gesendet: boole
   // keine einzelne Zeile mehr annimmt, ist ohnehin nicht arbeitsfaehig.
   if (!protokollId) return { gesendet: false };
 
-  const { smtp } = await ladeMailKonfiguration();
+  const smtp = festerZugang ?? (await ladeMailKonfiguration()).smtp;
   if (!smtp) {
     // Der Text wird NICHT geloggt. Er enthaelt bei Anmeldelinks einen
     // vollwertigen Kontoschluessel — wer Log-Zugriff haette (Docker-Logs,
@@ -183,8 +215,9 @@ export async function sendeMail(auftrag: MailAuftrag): Promise<{ gesendet: boole
     return { gesendet: false };
   }
 
+  const einzeln = festerZugang ? nodemailer.createTransport(pruefOptionen(festerZugang)) : null;
   try {
-    await holeTransport(smtp).sendMail({
+    await (einzeln ?? holeTransport(smtp)).sendMail({
       from: { name: smtp.absenderName, address: smtp.absenderAdresse },
       replyTo: smtp.antwortAn ?? undefined,
       to: auftrag.an,
@@ -203,12 +236,24 @@ export async function sendeMail(auftrag: MailAuftrag): Promise<{ gesendet: boole
     // gerade fehlgeschlagen ist.
     return { gesendet: true };
   } catch (fehler) {
+    // Beim festen Zugang steht die bereinigte Antwort im Protokoll: Dieser Weg
+    // ist neu, und das Passwort soll auch dort nicht hingeraten koennen.
+    const erklaerung = festerZugang ? erklaereMailFehler(fehler, [festerZugang.passwort]) : undefined;
+    const bereinigt = erklaerung
+      ? [erklaerung.code, erklaerung.antwort ?? erklaerung.meldung].filter(Boolean).join(": ")
+      : null;
     await schliesseProtokollAb(protokollId, {
       status: "FEHLER",
-      fehler: fehler instanceof Error ? fehler.message : "Unbekannter Fehler",
+      fehler: bereinigt ?? (fehler instanceof Error ? fehler.message : "Unbekannter Fehler"),
     });
-    console.error("[MAIL] Versand fehlgeschlagen", mailImLog(auftrag, protokollId), fehlerFuersLog(fehler));
-    return { gesendet: false };
+    console.error(
+      "[MAIL] Versand fehlgeschlagen",
+      mailImLog(auftrag, protokollId),
+      bereinigt !== null ? ohneAdressen(bereinigt) : fehlerFuersLog(fehler),
+    );
+    return { gesendet: false, fehler: erklaerung };
+  } finally {
+    einzeln?.close();
   }
 }
 

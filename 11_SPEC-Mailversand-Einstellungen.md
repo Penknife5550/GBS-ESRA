@@ -156,7 +156,8 @@ Umgesetzt mit zwei Abweichungen (Abschnitt 8.1): `aktualisiertVonId` ohne Relati
 Alle Routen verlangen das Recht nach E-28. Die bestehende Herkunftsprüfung der Middleware greift automatisch.
 
 Neue Audit-Aktionen sind `MAIL_KONFIGURATION_GEAENDERT` und `MAIL_KONFIGURATION_GEPRUEFT`. Das Audit hält die
-alten und neuen Werte fest, beim Passwort aber nur „geändert“ oder „unverändert“, nie das Passwort selbst.
+alten und neuen Werte fest, beim Passwort aber nur „geändert“ oder „unverändert“, nie das Passwort selbst. Beim
+Bau kam `MAIL_KONFIGURATION_GEWARNT` hinzu (siehe 8.1).
 
 ### 5.4 Oberfläche
 
@@ -352,6 +353,75 @@ eine leere Tabelle an. Die Oberfläche kann noch nichts speichern, das kommt mit
 - **Bekannte Grenze:** Das DMS-Postfach lässt sich in der Oberfläche nur zusammen mit einem SMTP-Zugang
   speichern.
 
+**P2 ist umgesetzt (17.12.2026).** Die API steht, die Oberfläche (P3) fehlt noch. Ohne gespeicherte Zeile
+verhält sich weiter alles wie bisher.
+
+- **Dateien:**
+  - Routen: `src/app/api/einstellungen/mailversand/route.ts` (GET, PUT), `…/pruefen/route.ts` und
+    `…/testmail/route.ts`. Alle verlangen `SYSTEM_MAILVERSAND`.
+  - `src/lib/mail-einstellungen-io.ts`: die Abläufe (Übersicht, Speichern mit Audit und Warnung, Prüfen,
+    Testmail, Drossel). Die Routen übersetzen nur in HTTP.
+  - `src/lib/mail-einstellungen-antwort.ts`: einheitliche Antworten für Eingabefehler, Drossel und
+    Verbindungsfehler.
+  - Erweitert:
+    - `mail-konfiguration.ts`: Stand ohne Passwort, Zeilen „bisher → neu“, Warntext;
+    - `mail-konfiguration-io.ts`: `zugangAusEingabe()`, und das Speichern liefert den bisherigen und den neuen
+      Stand mit;
+    - `mailer.ts`: `sendeMailUeber()` verschickt über einen ausdrücklich genannten Zugang, über eine eigene
+      Verbindung statt über den Pool;
+    - `verteiler.ts`: `textFest` und `ueber`;
+    - `audit.ts`: `passwortVerschluesselt` gilt als geheim;
+    - Recht `SYSTEM_MAILVERSAND` in `constants.ts` und im Seed, nur bei ADMIN. Der Seed baut die Rechte bei
+      jedem Start neu auf, bestehende Installationen bekommen es also beim nächsten Deploy.
+- **Abweichungen vom Entwurf, mit Grund:**
+  - **Der Warntext steht fest im Code, nicht in `email_vorlagen`.** Wer ein Admin-Konto übernimmt, hat auch
+    `MAIL_VORLAGEN_BEARBEITEN` und könnte die Vorlage vor dem Umleiten entschärfen. Das widerspräche 5.6 („kann
+    die Warnung nicht unterdrücken“). Im Versandprotokoll steht der Code `MAIL_KONFIGURATION_GEAENDERT`.
+  - **Eine dritte Audit-Aktion, `MAIL_KONFIGURATION_GEWARNT`.** `…_GEAENDERT` steht sofort nach dem Speichern
+    im Audit. Die Warnung kann über einen hängenden alten Server bis zu einer Minute dauern. Was sie erreicht
+    hat (Weg, Empfänger, zugestellt), hält deshalb ein zweiter Eintrag fest.
+  - **Im Audit heißt das Feld `passwortAenderung`** mit den Werten „geändert“ und „unverändert“. Unter dem
+    Schlüssel `passwort` würde das Audit den Wert ohnehin durch „[entfernt]“ ersetzen.
+- **Entscheidungen im Bau (bitte bestätigen):**
+  - **Rückfall der Warnung:** Kommt über den bisherigen Zugang keine einzige Warnung an, etwa weil der alte
+    Anbieter abgeschaltet ist, geht sie über den neuen. Das steht im Text der Warnung und im Audit. Ein
+    teilweiser Ausfall löst keinen Rückfall aus; er liegt dann meist am Postfach, nicht am Server.
+  - **Keine Warnung ohne sichtbare Änderung:** Wer dieselben Werte noch einmal speichert, erzeugt einen
+    Audit-Eintrag, aber keine Mail.
+  - **Gedrosselt sind auch Prüfen und Speichern,** zusammen 30-mal je Person und Stunde. Die Testmail ist wie
+    geplant auf 10 je Stunde begrenzt.
+  - **Die Testmail geht über den Zugang, der gerade gilt,** nicht über die Werte im Formular. So prüft sie den
+    echten Weg. Die Formularwerte prüft „Verbindung prüfen“.
+  - **Auch ein gescheitertes Speichern steht im Audit,** als `MAIL_KONFIGURATION_GEPRUEFT` mit Anlass
+    `SPEICHERN`. Wiederholte Fehlschläge mit fremden Servern will man nachher sehen können.
+  - **Statuscodes:**
+    - `POST …/pruefen` antwortet bei gescheiterter Verbindung mit 200 und `verbunden: false`, denn die Prüfung
+      selbst hat geklappt.
+    - `PUT` antwortet dann mit 400, wie in 5.3.
+    - Die Testmail antwortet bei gescheitertem Versand mit 502 und ohne eingerichteten Zugang mit 409.
+- **Der Text der Warnung** (Betreff „Sicherheitshinweis: Der E-Mail-Versand wurde geändert“) nennt:
+  - wer wann geändert hat;
+  - jede Änderung als „bisher → neu“ (Herkunft, Mailserver, Benutzer, Absender, Antwortadresse,
+    DMS-Postfach), das Passwort nur als „geändert“;
+  - was das für die Anmeldelinks bedeutet und was bei einer nicht abgesprochenen Änderung zu tun ist;
+  - über welchen Zugang die Nachricht kommt.
+- **Geprüft:**
+  - `pruefe-mailversand.ts`: 117 Prüfungen, `pruefe-mailversand-db.ts`: 51;
+  - 19 von 19 absichtlich eingebauten Fehlern fallen auf, darunter: Warnung über den neuen statt den bisherigen
+    Zugang, Passwort oder Geheimtext im Audit, Testmail an eine fremde Adresse, fehlende Drossel, falsches Recht;
+  - Rauchtest über HTTP am gebauten Server: 401 ohne Sitzung, 403 für die Verwaltung, 403 bei fremder
+    Herkunft, echtes STARTTLS mit Zertifikatsprüfung, Warnung über den alten Server an Admin und Schulleitung,
+    Testmail nur an die eigene Adresse. Weder das Server-Log noch das Audit enthielten das Passwort.
+- **Für P3 vorgemerkt:**
+  - Eingabefehler kommen als `details` mit `feld`. Bei einem Verbindungsfehler steht die Antwort des Servers in
+    `details` ohne `feld`.
+  - Nach dem Speichern zeigt die Seite das Ergebnis der Warnung, vor allem, wenn sie niemanden erreicht hat.
+  - Aus P1 noch offen: die Texte in Startmeldung, Healthcheck und Versandprotokoll auf die neue Seite umstellen.
+- **Für P5 bestätigt:** Ein selbst signiertes Zertifikat mit der IP im Namen und `NODE_EXTRA_CA_CERTS` reicht
+  für STARTTLS mit Zertifikatsprüfung. So lässt sich auch Mailpit im Durchstich anbinden.
+- **Bekannte Grenze:** Wer ein Admin-Konto übernommen hat, kann vor dem Umleiten auch Rollen oder Adressen der
+  Empfänger ändern. Ob das jeweils eigene Hinweise auslöst, ist in dieser SPEC nicht geprüft.
+
 ## 9. Risiken und offene Punkte
 
 - **Microsoft 365 (E-30):** Lässt der Anbieter keine Anmeldung mit Passwort mehr zu, hilft auch die schönste
@@ -360,4 +430,4 @@ eine leere Tabelle an. Die Oberfläche kann noch nichts speichern, das kommt mit
   weist nur darauf hin.
 - **Die Doku aus Pull Request #1** ist nach der Umsetzung teilweise überholt. Bis dahin gilt sie, denn der
   Server braucht SMTP jetzt, und das geht heute nur über die `.env`.
-- **Beim Bau festzulegen:** der genaue Text der Benachrichtigung (P2). Über `DELETE` ist entschieden, siehe 8.1.
+- **Beim Bau festgelegt:** der Text der Benachrichtigung (P2) und `DELETE` (P1), beides in 8.1.

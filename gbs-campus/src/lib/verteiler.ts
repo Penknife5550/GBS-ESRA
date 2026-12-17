@@ -18,8 +18,9 @@
  */
 
 import { prisma } from "@/lib/db";
-import { fehlerFuersLog, fuelleVorlage, sendeMail } from "@/lib/mailer";
+import { fehlerFuersLog, fuelleVorlage, sendeMail, sendeMailUeber } from "@/lib/mailer";
 import type { RolleCode } from "@/lib/constants";
+import type { SmtpZugang } from "@/lib/mail-konfiguration";
 
 export type VerteilerAuftrag = {
   /** An welche Rollen. Mehrere, wenn niemand warten soll, bis eine bestimmte Person am Schreibtisch sitzt. */
@@ -31,6 +32,15 @@ export type VerteilerAuftrag = {
   /** Greift nur, wenn die Vorlage fehlt (frische Datenbank, Seed noch nicht gelaufen). */
   ersatzBetreff: string;
   ersatzText: string;
+  /**
+   * Betreff und Text NICHT aus `email_vorlagen`, sondern immer `ersatzBetreff`/
+   * `ersatzText`. Für Sicherheitshinweise, die sich nicht über die
+   * Vorlagenpflege entschärfen lassen sollen. `vorlageCode` steht dann nur im
+   * Versandprotokoll.
+   */
+  textFest?: boolean;
+  /** Über genau diesen Zugang statt über den gültigen (`sendeMailUeber`). */
+  ueber?: SmtpZugang;
 };
 
 export type VerteilerErgebnis = {
@@ -49,7 +59,7 @@ export type VerteilerErgebnis = {
 export async function sendeAnRollen(auftrag: VerteilerAuftrag): Promise<VerteilerErgebnis> {
   try {
     const [vorlage, empfaenger] = await Promise.all([
-      prisma.emailVorlage.findUnique({ where: { code: auftrag.vorlageCode } }),
+      auftrag.textFest ? null : prisma.emailVorlage.findUnique({ where: { code: auftrag.vorlageCode } }),
       prisma.person.findMany({
         where: {
           rollen: { some: { rolleCode: { in: auftrag.rollen } } },
@@ -75,8 +85,9 @@ export async function sendeAnRollen(auftrag: VerteilerAuftrag): Promise<Verteile
     // und der Absender wartete bisher bei hakendem SMTP je Empfänger bis zu
     // 20 Sekunden vor einem Spinner.
     const ergebnisse = await Promise.all(
-      empfaenger.map((ziel) =>
-        sendeMail({ an: ziel.email, personId: ziel.id, vorlageCode: auftrag.vorlageCode, betreff, text }).catch(
+      empfaenger.map((ziel) => {
+        const mail = { an: ziel.email, personId: ziel.id, vorlageCode: auftrag.vorlageCode, betreff, text };
+        return (auftrag.ueber ? sendeMailUeber(auftrag.ueber, mail) : sendeMail(mail)).catch(
           (fehler) => {
             // Person-ID statt Adresse: Das Container-Log erreicht keine
             // Anonymisierung (siehe mailer.ts, ohneAdressen).
@@ -86,8 +97,8 @@ export async function sendeAnRollen(auftrag: VerteilerAuftrag): Promise<Verteile
             );
             return { gesendet: false };
           },
-        ),
-      ),
+        );
+      }),
     );
 
     const gesendet = ergebnisse.filter((e) => e.gesendet).length;

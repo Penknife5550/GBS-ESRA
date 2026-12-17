@@ -18,8 +18,8 @@
  *     prüft die Verbindung vorher; scheitert das, bleibt die bisherige
  *     Konfiguration aktiv.
  *
- * Audit, Benachrichtigung der Administratoren (E-27) und die API folgen in
- * Phase P2 — bis dahin ruft nichts `speichereMailKonfiguration` auf.
+ * Audit, Warnung an Administratoren und Schulleitung (E-27), Drossel und die
+ * Abläufe der API stehen in `mail-einstellungen-io.ts`.
  */
 
 import { prisma } from "@/lib/db";
@@ -159,26 +159,27 @@ async function ladeFrisch(): Promise<AufgeloesteMailKonfiguration> {
 // Speichern
 // -----------------------------------------------------------------------------
 
+export type EingabeFehler = { ok: false; art: "EINGABE"; fehler: Partial<Record<MailEingabeFeld | "allgemein", string>> };
+
 export type SpeicherErgebnis =
-  | { ok: true }
-  | { ok: false; art: "EINGABE"; fehler: Partial<Record<MailEingabeFeld | "allgemein", string>> }
-  | { ok: false; art: "VERBINDUNG"; erklaerung: MailFehlerErklaerung };
+  | {
+      ok: true;
+      /** Was bis eben galt — über diesen Zugang geht die Warnung (E-27). Enthält das Passwort. */
+      vorher: AufgeloesteMailKonfiguration;
+      /** Was ab jetzt gilt. Enthält das Passwort. */
+      nachher: AufgeloesteMailKonfiguration;
+    }
+  | EingabeFehler
+  | { ok: false; art: "VERBINDUNG"; erklaerung: MailFehlerErklaerung; zugang: SmtpZugang };
 
 /**
- * Speichert die Konfiguration aus den Einstellungen — nur, wenn die Verbindung
- * damit gelingt. Sonst bleibt die bisherige aktiv, und das Ergebnis sagt warum.
- *
- * Ein leeres Passwort heißt „unverändert“: Dann wird mit dem gespeicherten
- * geprüft. Ohne Benutzer wird kein Passwort gespeichert (Relay ohne Anmeldung).
- *
- * `pruefe` nur für die Prüfskripte (ein Mailserver mit gültigem Zertifikat steht
- * dort nicht bereit).
+ * Macht aus den Formularwerten einen Zugang. Ein leeres Passwort heißt
+ * „unverändert“: Dann gilt das gespeicherte. Ohne Benutzer gibt es kein
+ * Passwort (Relay ohne Anmeldung).
  */
-export async function speichereMailKonfiguration(
+export async function zugangAusEingabe(
   roh: unknown,
-  akteurId: string,
-  optionen: { pruefe?: (zugang: SmtpZugang) => Promise<VerbindungsErgebnis> } = {},
-): Promise<SpeicherErgebnis> {
+): Promise<{ ok: true; zugang: SmtpZugang; werte: GespeicherteMailWerte; dmsEmail: string | null } | EingabeFehler> {
   const eingabe = pruefeMailEingabe(roh);
   if (!eingabe.ok) return { ok: false, art: "EINGABE", fehler: eingabe.fehler };
   const { dmsEmail, ...werte } = eingabe.werte;
@@ -203,15 +204,43 @@ export async function speichereMailKonfiguration(
     }
   }
 
-  const zugang = zugangAusEinstellungen({ ...werte, passwort });
+  const mitPasswort = { ...werte, passwort };
+  return { ok: true, zugang: zugangAusEinstellungen(mitPasswort), werte: mitPasswort, dmsEmail };
+}
+
+/**
+ * Speichert die Konfiguration aus den Einstellungen — nur, wenn die Verbindung
+ * damit gelingt. Sonst bleibt die bisherige aktiv, und das Ergebnis sagt warum.
+ *
+ * Ein leeres Passwort heißt „unverändert“: Dann wird mit dem gespeicherten
+ * geprüft. Ohne Benutzer wird kein Passwort gespeichert (Relay ohne Anmeldung).
+ *
+ * `pruefe` nur für die Prüfskripte (ein Mailserver mit gültigem Zertifikat steht
+ * dort nicht bereit).
+ */
+export async function speichereMailKonfiguration(
+  roh: unknown,
+  akteurId: string,
+  optionen: { pruefe?: (zugang: SmtpZugang) => Promise<VerbindungsErgebnis> } = {},
+): Promise<SpeicherErgebnis> {
+  const vorbereitet = await zugangAusEingabe(roh);
+  if (!vorbereitet.ok) return vorbereitet;
+  const { zugang, werte, dmsEmail } = vorbereitet;
+  const { passwort } = werte;
+
   const ergebnis = await (optionen.pruefe ?? pruefeVerbindung)(zugang);
   if (!ergebnis.ok) {
     return {
       ok: false,
       art: "VERBINDUNG",
       erklaerung: { code: ergebnis.code, meldung: ergebnis.meldung, antwort: ergebnis.antwort },
+      zugang,
     };
   }
+
+  // Frisch gelesen statt aus dem Zwischenspeicher: Die Warnung soll über den
+  // Zugang gehen, der in diesem Moment gilt.
+  const vorher = await ladeFrisch();
 
   const daten = {
     host: werte.host,
@@ -233,5 +262,14 @@ export async function speichereMailKonfiguration(
   // Dieser Prozess sendet ab sofort über den neuen Zugang, alle anderen nach
   // spätestens ZWISCHENSPEICHER_MS.
   vergissMailKonfiguration();
-  return { ok: true };
+
+  // Dasselbe, was ein frisches Laden jetzt ergäbe — ohne zweiten Lesezugriff.
+  const nachher = loeseMailKonfigurationAuf({
+    gespeichert: werte,
+    gespeicherteDmsAdresse: dmsEmail,
+    env: mailUmgebung(process.env),
+    standardAbsenderName: EINRICHTUNG.name,
+    stoerung: null,
+  });
+  return { ok: true, vorher, nachher };
 }

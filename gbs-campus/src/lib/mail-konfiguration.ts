@@ -431,7 +431,10 @@ export function poolOptionen(z: SmtpZugang): SMTPPool.Options {
   return { ...gemeinsameOptionen(z), pool: true, maxConnections: 3, ...VERSAND_ZEITGRENZEN };
 }
 
-/** Eine einzelne Verbindung für „Verbindung prüfen“ — kein Pool, der offen bliebe. */
+/**
+ * Eine einzelne Verbindung — kein Pool, der offen bliebe. Für „Verbindung prüfen“
+ * und für den Versand über einen festen Zugang (`sendeMailUeber` im Mailer).
+ */
 export function pruefOptionen(z: SmtpZugang, zeitgrenzen = VERSAND_ZEITGRENZEN): SMTPTransport.Options {
   return { ...gemeinsameOptionen(z), ...zeitgrenzen };
 }
@@ -510,4 +513,147 @@ function base64(text: string): string {
   let binaer = "";
   for (const b of bytes) binaer += String.fromCharCode(b);
   return btoa(binaer);
+}
+
+// -----------------------------------------------------------------------------
+// Ohne Passwort: Anzeige, Audit und Warnung nach einer Änderung (P2)
+// -----------------------------------------------------------------------------
+
+/**
+ * Wie der Zugang verschlüsselt. `STARTTLS_WENN_ANGEBOTEN` gibt es nur beim
+ * Rückfall auf die `.env`: Dort erzwingt der Versand STARTTLS nicht (E-25,
+ * bisheriges Verhalten).
+ */
+export type MailVerschluesselungAnzeige = MailVerschluesselungWert | "STARTTLS_WENN_ANGEBOTEN";
+
+/** Ein Zugang ohne Passwort — für API-Antworten, Audit und die Warnung nach einer Änderung. */
+export type MailZugangOhneGeheimnis = {
+  quelle: MailQuelle;
+  host: string;
+  port: number;
+  verschluesselung: MailVerschluesselungAnzeige;
+  benutzer: string | null;
+  passwortGesetzt: boolean;
+  absenderName: string;
+  absenderAdresse: string;
+  antwortAn: string | null;
+};
+
+/**
+ * Feld für Feld übernommen, nicht per Spread: Kommt in `SmtpZugang` ein Feld
+ * hinzu, gerät es so nicht von selbst in eine Antwort oder ins Audit.
+ */
+export function zugangOhneGeheimnis(z: SmtpZugang): MailZugangOhneGeheimnis {
+  return {
+    quelle: z.quelle,
+    host: z.host,
+    port: z.port,
+    verschluesselung: z.secure ? "TLS" : z.requireTLS ? "STARTTLS" : "STARTTLS_WENN_ANGEBOTEN",
+    benutzer: z.benutzer,
+    passwortGesetzt: Boolean(z.passwort),
+    absenderName: z.absenderName,
+    absenderAdresse: z.absenderAdresse,
+    antwortAn: z.antwortAn,
+  };
+}
+
+/** Die gültige Konfiguration ohne Passwort. */
+export type MailStand = {
+  smtp: MailZugangOhneGeheimnis | null;
+  dms: { adresse: string; quelle: MailQuelle } | null;
+};
+
+export function mailStandOhneGeheimnis(k: Pick<AufgeloesteMailKonfiguration, "smtp" | "dms">): MailStand {
+  return {
+    smtp: k.smtp ? zugangOhneGeheimnis(k.smtp) : null,
+    dms: k.dms ? { adresse: k.dms.adresse, quelle: k.dms.quelle } : null,
+  };
+}
+
+const QUELLE_TEXT: Record<MailQuelle, string> = {
+  OBERFLAECHE: "Einstellungen",
+  ENV: "Server-Konfiguration (.env)",
+};
+
+const VERSCHLUESSELUNG_TEXT: Record<MailVerschluesselungAnzeige, string> = {
+  TLS: "SSL/TLS",
+  STARTTLS: "STARTTLS",
+  STARTTLS_WENN_ANGEBOTEN: "STARTTLS, wenn angeboten",
+};
+
+function serverText(z: MailZugangOhneGeheimnis | null): string {
+  return z ? `${z.host}:${z.port} (${VERSCHLUESSELUNG_TEXT[z.verschluesselung]})` : "keiner";
+}
+
+/**
+ * Die Zeilen „bisher → neu“ für die Warnung nach einer Änderung (E-27). Leer,
+ * wenn sich nichts geändert hat, was die Empfänger angeht (dann geht keine
+ * Warnung hinaus). Das Passwort erscheint nur als „geändert“.
+ */
+export function beschreibeMailAenderung(vorher: MailStand, nachher: MailStand, passwortGeaendert: boolean): string[] {
+  const v = vorher.smtp;
+  const n = nachher.smtp;
+  const zeilen: string[] = [];
+  const vergleiche = (feld: string, alt: string, neu: string) => {
+    if (alt !== neu) zeilen.push(`${feld}: ${alt} → ${neu}`);
+  };
+  const benutzer = (z: MailZugangOhneGeheimnis | null) => (z ? (z.benutzer ?? "(ohne Anmeldung)") : "–");
+  const absender = (z: MailZugangOhneGeheimnis | null) => (z ? `${z.absenderName} <${z.absenderAdresse}>` : "–");
+
+  vergleiche("Herkunft", v ? QUELLE_TEXT[v.quelle] : "nicht eingerichtet", n ? QUELLE_TEXT[n.quelle] : "nicht eingerichtet");
+  vergleiche("Mailserver", serverText(v), serverText(n));
+  vergleiche("Benutzer", benutzer(v), benutzer(n));
+  if (passwortGeaendert) zeilen.push("Passwort: geändert");
+  vergleiche("Absender", absender(v), absender(n));
+  vergleiche("Antworten gehen an", v?.antwortAn ?? "–", n?.antwortAn ?? "–");
+  vergleiche("DMS-Postfach", vorher.dms?.adresse ?? "–", nachher.dms?.adresse ?? "–");
+  return zeilen;
+}
+
+/**
+ * Über welchen Zugang die Warnung geht:
+ *  - `BISHERIG`: über den bisherigen — der Regelfall (E-27);
+ *  - `NEU_RUECKFALL`: über den neuen, weil über den bisherigen keine einzige Mail
+ *    ankam (etwa weil der alte Anbieter abgeschaltet ist);
+ *  - `NEU_ERSTMALS`: über den neuen, weil es vorher keinen Zugang gab.
+ */
+export type WarnWeg = "BISHERIG" | "NEU_RUECKFALL" | "NEU_ERSTMALS";
+
+const WEG_TEXT: Record<WarnWeg, string> = {
+  BISHERIG:
+    "Diese Nachricht kommt noch über den bisherigen Zugang. So erreicht sie Sie auch dann, wenn jemand die " +
+    "Mails auf einen eigenen Server umgeleitet hat.",
+  NEU_RUECKFALL:
+    "Über den bisherigen Zugang ließ sich diese Nachricht nicht zustellen. Sie kommt deshalb über den neuen.",
+  NEU_ERSTMALS: "Bisher war kein Zugang eingerichtet. Diese Nachricht kommt deshalb über den neuen.",
+};
+
+/**
+ * Die Warnung nach einer Änderung (E-27). Der Text steht bewusst im Code und
+ * nicht in `email_vorlagen`: Wer ein Admin-Konto übernommen hat, könnte sonst
+ * vor dem Umleiten die Vorlage entschärfen (Recht MAIL_VORLAGEN_BEARBEITEN
+ * gehört ebenfalls zur Rolle ADMIN). Der Betreff nennt keine Person (M6b).
+ */
+export function warnungNachAenderung(e: {
+  aenderungen: string[];
+  akteur: string;
+  zeitpunkt: string;
+  link: string;
+  weg: WarnWeg;
+}): { betreff: string; text: string } {
+  return {
+    betreff: "Sicherheitshinweis: Der E-Mail-Versand wurde geändert",
+    text:
+      "Guten Tag,\n\n" +
+      `${e.akteur} hat am ${e.zeitpunkt} Uhr den E-Mail-Versand des Portals geändert:\n\n` +
+      e.aenderungen.map((z) => `- ${z}`).join("\n") +
+      "\n\n" +
+      "Über diesen Zugang gehen alle Mails des Portals, auch die Anmeldelinks. Wer ihn umstellt, kann diese " +
+      "Mails mitlesen.\n\n" +
+      "Ist die Änderung abgesprochen, ist nichts weiter zu tun. Sonst prüfen Sie bitte sofort die Einstellungen " +
+      `(${e.link}), fragen Sie bei ${e.akteur} nach und sehen Sie im Protokoll unter der Aktion ` +
+      "MAIL_KONFIGURATION_GEAENDERT nach.\n\n" +
+      `${WEG_TEXT[e.weg]} Sie geht an alle Administratoren und die Schulleitung. Das Passwort steht nicht ` +
+      "darin.\n",
+  };
 }

@@ -42,6 +42,8 @@ const GEHEIM = new Set([
   "passwort",
   "passwortHash",
   "smtpPassword",
+  // mail_konfiguration: Geheimtext des SMTP-Passworts (11_SPEC-Mailversand-Einstellungen).
+  "passwortVerschluesselt",
 ]);
 
 /**
