@@ -37,7 +37,8 @@ export async function register() {
     if (!(await smtpKonfiguriert())) {
       const inProduktion = process.env.NODE_ENV === "production";
       console.warn(
-        `\n[START] SMTP ist nicht konfiguriert (SMTP_HOST / MAIL_ABSENDER_ADRESSE).${
+        `\n[START] SMTP ist nicht konfiguriert — weder unter Einstellungen → E-Mail-Versand noch in der .env ` +
+          `(SMTP_HOST / MAIL_ABSENDER_ADRESSE).${
           inProduktion
             ? " In Produktion bedeutet das: Es geht keine E-Mail raus, und es kommt niemand ohne" +
               " Passwort ins Portal. Der Healthcheck meldet das als Störung."
@@ -48,7 +49,8 @@ export async function register() {
 
     if (!(await dmsAdresse())) {
       console.warn(
-        "\n[START] DMS_EMAIL ist nicht gesetzt: Honorar-Belege und Zeugnis-Archivkopien werden erzeugt, aber nicht " +
+        "\n[START] Kein DMS-Postfach eingerichtet (weder unter Einstellungen → E-Mail-Versand noch DMS_EMAIL in der " +
+          ".env): Honorar-Belege und Zeugnis-Archivkopien werden erzeugt, aber nicht " +
           "an das DMS zugestellt — sie stehen als offen unter Verwaltung → Betrieb.\n",
       );
     }

@@ -37,10 +37,16 @@ export type FehlerDetail = { feld?: string; meldung: string };
 type Optionen = {
   methode?: "GET" | "POST" | "PUT" | "DELETE";
   rumpf?: unknown;
+  /**
+   * Wie lange auf die Antwort gewartet wird; Standard 30 s. Länger nur, wo der
+   * Server selbst auf einen Dritten wartet — etwa beim Mailversand auf einen
+   * Mailserver, der nicht antwortet (Zeitgrenzen in `mail-konfiguration.ts`).
+   */
+  zeitgrenzeMs?: number;
 };
 
 export async function sendeAnfrage<T>(pfad: string, optionen: Optionen = {}): Promise<AnfrageErgebnis<T>> {
-  const { methode = "GET", rumpf } = optionen;
+  const { methode = "GET", rumpf, zeitgrenzeMs = ZEITGRENZE_MS } = optionen;
 
   let antwort: Response;
   try {
@@ -48,7 +54,7 @@ export async function sendeAnfrage<T>(pfad: string, optionen: Optionen = {}): Pr
       method: methode,
       headers: rumpf ? { "Content-Type": "application/json" } : undefined,
       body: rumpf ? JSON.stringify(rumpf) : undefined,
-      signal: AbortSignal.timeout(ZEITGRENZE_MS),
+      signal: AbortSignal.timeout(zeitgrenzeMs),
     });
   } catch (fehler) {
     const abgelaufen = fehler instanceof DOMException && fehler.name === "TimeoutError";

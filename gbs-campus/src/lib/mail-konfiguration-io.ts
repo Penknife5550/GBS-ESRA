@@ -27,11 +27,13 @@ import { EINRICHTUNG } from "@/lib/constants";
 import { entschluesseln, verschluesseln } from "@/lib/encryption";
 import { pruefeVerbindung, type VerbindungsErgebnis } from "@/lib/mail-verbindung";
 import {
+  gespeichertesPasswortGilt,
   loeseMailKonfigurationAuf,
   mailUmgebung,
   pruefeGespeicherteZeile,
   pruefeMailEingabe,
   zugangAusEinstellungen,
+  PASSWORT_NEU_EINGEBEN,
   type AufgeloesteMailKonfiguration,
   type GespeicherteMailWerte,
   type MailEingabeFeld,
@@ -174,7 +176,8 @@ export type SpeicherErgebnis =
 
 /**
  * Macht aus den Formularwerten einen Zugang. Ein leeres Passwort heißt
- * „unverändert“: Dann gilt das gespeicherte. Ohne Benutzer gibt es kein
+ * „unverändert“: Dann gilt das gespeicherte — aber nur für denselben Server
+ * und Benutzer (`gespeichertesPasswortGilt`). Ohne Benutzer gibt es kein
  * Passwort (Relay ohne Anmeldung).
  */
 export async function zugangAusEingabe(
@@ -191,8 +194,13 @@ export async function zugangAusEingabe(
     } else {
       const bisher = await prisma.mailKonfiguration.findUnique({
         where: { id: ZEILE_ID },
-        select: { passwortVerschluesselt: true },
+        select: { host: true, benutzer: true, passwortVerschluesselt: true },
       });
+      // Vor dem Entschlüsseln: Für einen anderen Server oder Benutzer wird das
+      // gespeicherte Passwort gar nicht erst angefasst.
+      if (bisher?.passwortVerschluesselt && !gespeichertesPasswortGilt(bisher, werte)) {
+        return { ok: false, art: "EINGABE", fehler: { passwort: PASSWORT_NEU_EINGEBEN } };
+      }
       try {
         passwort = bisher?.passwortVerschluesselt ? entschluesseln(bisher.passwortVerschluesselt) : null;
       } catch {

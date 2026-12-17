@@ -52,7 +52,7 @@ import {
 /** Wer handelt — die Felder, die die Abläufe brauchen (aus `AngemeldeteBenutzer`). */
 export type MailAkteur = { id: string; vorname: string; nachname: string; email: string };
 
-/** Prüfen und Speichern zusammen, je Person und Stunde. Großzügig: Wer M365 einrichtet, probiert. */
+/** Prüfen und Speichern zusammen, je Person und Stunde. Großzügig: Wer einen Zugang einrichtet, probiert. */
 export const PRUEFUNGEN_JE_STUNDE = 30;
 export const TESTMAILS_JE_STUNDE = 10;
 

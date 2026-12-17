@@ -79,21 +79,26 @@ Zurücksetzen der Drossel erklärt `DEPLOY.md`, Abschnitt „Störungen“.
 - Merge von Pull Request #1 (Entscheidung des Projektverantwortlichen).
 - Auf Wunsch des Projektverantwortlichen soll der Admin SMTP künftig in der Oberfläche einrichten. Die Planung
   steht in [`../11_SPEC-Mailversand-Einstellungen.md`](../11_SPEC-Mailversand-Einstellungen.md). Sie ist am
-  17.12.2026 freigegeben (E-25 bis E-29 wie empfohlen, E-30 offen).
+  17.12.2026 freigegeben (E-25 bis E-29 wie empfohlen). E-30 ist mit P3 entschieden: Die Konten liegen nicht
+  bei Microsoft, der Versand läuft über SMTP mit Benutzer und Passwort, ohne Anbieter-Vorlagen.
   - **P1 ist umgesetzt:** Tabelle `mail_konfiguration` (Migration 26), Kernlogik, Mailer, Worker, Healthcheck
     und Startprüfung lesen „Einstellungen vor `.env`“. Was abweicht und warum, steht in Abschnitt 8.1 der SPEC.
   - **P2 ist umgesetzt:** API unter `/api/einstellungen/mailversand` (GET, PUT, `pruefen`, `testmail`), neues
     Recht `SYSTEM_MAILVERSAND` (nur ADMIN), Audit ohne Passwort, Warnung an Admins und Schulleitung über den
     bisherigen Zugang, Drossel. Abweichungen und Entscheidungen im Bau stehen in Abschnitt 8.1 der SPEC.
-  - **Ohne gespeicherte Zeile ändert sich nichts.** Die Oberfläche dafür kommt mit P3; bis dahin gilt weiter
-    die `.env`.
-  - **Prüfzahlen seit P2:**
-    - `npm run pruefen`: 1477 in 21 Skripten;
-    - `npm run pruefen:db`: 19 + 18 + 51.
+  - **P3 ist umgesetzt:** Karte auf `/verwaltung/einstellungen` und eigene Seite
+    `/verwaltung/einstellungen/mailversand` (beides nur mit `SYSTEM_MAILVERSAND`). Dabei wurde eine Lücke aus P2
+    geschlossen: Das gespeicherte Passwort gilt nur noch für denselben Server und Benutzer. Abweichungen und
+    Entscheidungen im Bau stehen in Abschnitt 8.1 der SPEC.
+  - **Ohne gespeicherte Zeile ändert sich nichts.** Es gilt weiter die `.env`; die Seite zeigt dann „Aus der
+    Server-Konfiguration“.
+  - **Prüfzahlen seit P3:**
+    - `npm run pruefen`: 1501 in 21 Skripten;
+    - `npm run pruefen:db`: 19 + 18 + 55.
     - `pruefe-mailversand-db.ts` braucht einen freien Port 2525 auf 127.0.0.1. Es lässt eine Testperson
       `pruefskript-mailversand-admin@example.invalid` ohne Rollen stehen, weil sie im Audit steht.
     - `pruefe-auskunft-db.ts` braucht wie bisher einen `ENCRYPTION_KEY` in der Umgebung.
-  - **Als Nächstes:** P3 (Oberfläche: Karte und eigene Seite), nach Freigabe.
+  - **Als Nächstes:** P4 (Skript für den ersten Admin und Doku), nach Freigabe.
 - SMTP-Zugang sowie SPF/DKIM/DMARC für `gbs-minden.de`, beim IT-Dienstleister (siehe
   [`../0_LIESMICH.md`](../0_LIESMICH.md), „Was blockiert“).
 - Beifang, gemeldet, aber nicht geändert: `../0_LIESMICH.md` ist an vier Stellen veraltet.

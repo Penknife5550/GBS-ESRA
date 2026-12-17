@@ -1,9 +1,11 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { ladeMitRecht } from "@/lib/berechtigung";
+import { hatRecht, ladeMitRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
+import { mailversandUebersicht } from "@/lib/mail-einstellungen-io";
 import { ZurueckLeiste } from "@/components/ui/zurueck-leiste";
 import { EinstellungsFeld } from "./einstellungs-feld";
+import { MailStatusKarte } from "./mailversand/status-karte";
 
 export const metadata = { title: "Einstellungen" };
 export const dynamic = "force-dynamic";
@@ -18,9 +20,11 @@ export default async function EinstellungenSeite() {
   const benutzer = await ladeMitRecht(RECHT.SYSTEM_EINSTELLUNGEN);
   if (!benutzer) redirect("/anmelden");
 
-  const einstellungen = await prisma.einstellung.findMany({
-    orderBy: [{ bereich: "asc" }, { sortierung: "asc" }],
-  });
+  // Den Mailversand sieht nur, wer ihn einrichten darf (E-28).
+  const [einstellungen, mailversand] = await Promise.all([
+    prisma.einstellung.findMany({ orderBy: [{ bereich: "asc" }, { sortierung: "asc" }] }),
+    hatRecht(benutzer, RECHT.SYSTEM_MAILVERSAND) ? mailversandUebersicht() : null,
+  ]);
 
   const bereiche = [...new Set(einstellungen.map((e) => e.bereich))];
 
@@ -33,6 +37,12 @@ export default async function EinstellungenSeite() {
         Diese Werte gelten sofort, ohne Neustart. Jede Änderung steht im Audit-Log. Die zulässigen Grenzen sind
         fest hinterlegt — was außerhalb liegt, wird abgelehnt.
       </p>
+
+      {mailversand && (
+        <section className="mt-10">
+          <MailStatusKarte ansicht={mailversand} variante="einstieg" />
+        </section>
+      )}
 
       {bereiche.map((bereich) => (
         <section key={bereich} className="mt-10">

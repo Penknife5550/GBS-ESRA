@@ -1,6 +1,6 @@
 /**
  * Gegenprobe für den Mailversand aus den Einstellungen — mit Datenbank
- * (11_SPEC-Mailversand-Einstellungen.md, Phasen P1 und P2).
+ * (11_SPEC-Mailversand-Einstellungen.md, Phasen P1 bis P3).
  * Aufruf: npx tsx scripts/pruefe-mailversand-db.ts  (braucht die Datenbank)
  *
  * **Dieses Skript schreibt in die Datenbank.** Es legt die Zeile in
@@ -19,7 +19,7 @@
 import { createCipheriv, randomBytes } from "crypto";
 import { prisma } from "../src/lib/db";
 import { entschluesseln } from "../src/lib/encryption";
-import type { SmtpZugang } from "../src/lib/mail-konfiguration";
+import { PASSWORT_NEU_EINGEBEN, type SmtpZugang } from "../src/lib/mail-konfiguration";
 import {
   dmsAdresse,
   ladeMailKonfiguration,
@@ -254,19 +254,56 @@ async function main() {
     );
 
     geprueftMit = null;
-    const unveraendert = await speichereMailKonfiguration({ ...EINGABE, passwort: "", host: "smtp2.example.org" }, AKTEUR, {
-      pruefe: async (zugang) => {
-        geprueftMit = zugang;
-        return { ok: true };
+    const unveraendert = await speichereMailKonfiguration(
+      { ...EINGABE, passwort: "", port: 465, verschluesselung: "TLS" },
+      AKTEUR,
+      {
+        pruefe: async (zugang) => {
+          geprueftMit = zugang;
+          return { ok: true };
+        },
       },
-    });
+    );
     const zeile2 = await prisma.mailKonfiguration.findUnique({ where: { id: 1 } });
     pruefe(
-      "leeres Passwort: geprüft und gespeichert mit dem bisherigen",
+      "leeres Passwort, gleicher Server und Benutzer (anderer Port): geprüft und gespeichert mit dem bisherigen",
       unveraendert.ok &&
         (geprueftMit as SmtpZugang | null)?.passwort === PASSWORT &&
-        zeile2?.host === "smtp2.example.org" &&
+        zeile2?.port === 465 &&
         entschluesseln(zeile2.passwortVerschluesselt ?? "") === PASSWORT,
+    );
+
+    // Das gespeicherte Passwort darf nie an einen neu eingetragenen Server gehen —
+    // auch nicht über die Prüfung vor dem Speichern.
+    for (const [was, aenderung] of [
+      ["anderer Server", { host: "smtp-fremd.example.org" }],
+      ["anderer Benutzer", { benutzer: "fremd@example.org" }],
+    ] as const) {
+      geprueftMit = null;
+      const vorher = await prisma.mailKonfiguration.findUnique({ where: { id: 1 } });
+      const fremd = await speichereMailKonfiguration({ ...EINGABE, ...aenderung, passwort: "" }, AKTEUR, {
+        pruefe: async (zugang) => {
+          geprueftMit = zugang;
+          return { ok: true };
+        },
+      });
+      const danach = await prisma.mailKonfiguration.findUnique({ where: { id: 1 } });
+      pruefe(
+        `leeres Passwort, ${was}: „neu eingeben“, keine Verbindung, nichts gespeichert`,
+        !fremd.ok &&
+          fremd.art === "EINGABE" &&
+          fremd.fehler.passwort === PASSWORT_NEU_EINGEBEN &&
+          geprueftMit === null &&
+          danach?.aktualisiertAm.getTime() === vorher?.aktualisiertAm.getTime(),
+        fremd,
+      );
+    }
+    const neuMitPasswort = await speichereMailKonfiguration({ ...EINGABE, host: "smtp2.example.org" }, AKTEUR, {
+      pruefe: async () => ({ ok: true }),
+    });
+    pruefe(
+      "anderer Server mit eingegebenem Passwort: gespeichert",
+      neuMitPasswort.ok && (await prisma.mailKonfiguration.findUnique({ where: { id: 1 } }))?.host === "smtp2.example.org",
     );
 
     const ohneBenutzer = await speichereMailKonfiguration({ ...EINGABE, benutzer: "", passwort: "" }, AKTEUR, {
@@ -559,8 +596,26 @@ async function main() {
       "ungültige Eingabe: Fehler am Feld, kein Audit",
       !falsch.ok && falsch.art === "EINGABE" && "port" in falsch.fehler && (await auditSeitBeginn()).length === auditVorPruefen,
     );
+    let fremdGeprueft = false;
+    const auditVorFremd = (await auditSeitBeginn()).length;
+    const fremd = await pruefeMailversand({ ...EINGABE, host: "smtp.anders.example", passwort: "" }, akteur, undefined, {
+      pruefe: async () => {
+        fremdGeprueft = true;
+        return { ok: true };
+      },
+    });
+    pruefe(
+      "Prüfen mit leerem Passwort an einen anderen Server: „neu eingeben“, keine Verbindung, kein Audit",
+      !fremd.ok &&
+        fremd.art === "EINGABE" &&
+        fremd.fehler.passwort === PASSWORT_NEU_EINGEBEN &&
+        !fremdGeprueft &&
+        (await auditSeitBeginn()).length === auditVorFremd,
+      fremd,
+    );
+    const gleicherServer = { host: zeileVorPruefen?.host ?? "", port: zeileVorPruefen?.port ?? 0 };
     let mitPasswort: string | null = null;
-    const abgelehnt = await pruefeMailversand({ ...EINGABE, host: "smtp.anders.example", passwort: "" }, akteur, undefined, {
+    const abgelehnt = await pruefeMailversand({ ...EINGABE, ...gleicherServer, passwort: "" }, akteur, undefined, {
       pruefe: async (zugang) => {
         mitPasswort = zugang.passwort;
         return { ok: false, code: "EAUTH", meldung: "Benutzer oder Passwort abgelehnt.", antwort: "535 5.7.8" };
@@ -569,7 +624,7 @@ async function main() {
     const zeileNachPruefen = await prisma.mailKonfiguration.findUnique({ where: { id: 1 } });
     const pruefAudit = (await auditSeitBeginn()).filter((e) => e.aktion === "MAIL_KONFIGURATION_GEPRUEFT").at(-1);
     pruefe(
-      "Prüfen: leeres Passwort heißt „das gespeicherte“, Ergebnis mit Erklärung, nichts gespeichert",
+      "Prüfen: leeres Passwort heißt beim selben Server „das gespeicherte“, Ergebnis mit Erklärung, nichts gespeichert",
       abgelehnt.ok &&
         !abgelehnt.verbunden &&
         abgelehnt.erklaerung.code === "EAUTH" &&
@@ -581,7 +636,7 @@ async function main() {
       "Prüfen steht im Audit (GEPRUEFT, Anlass, Ergebnis-Code), ohne Passwort",
       (pruefAudit?.nachher as { anlass?: string; ergebnis?: string; smtp?: { host?: string } } | null)?.anlass === "PRUEFEN" &&
         (pruefAudit?.nachher as { ergebnis?: string }).ergebnis === "EAUTH" &&
-        (pruefAudit?.nachher as { smtp?: { host?: string } }).smtp?.host === "smtp.anders.example" &&
+        (pruefAudit?.nachher as { smtp?: { host?: string } }).smtp?.host === gleicherServer.host &&
         !JSON.stringify(pruefAudit).includes(PASSWORT),
       pruefAudit?.nachher,
     );
@@ -719,7 +774,7 @@ async function main() {
   }
 
   // Soll-Zahl wie in den übrigen Prüfskripten. Beim Ergänzen anheben.
-  const ERWARTET = 51;
+  const ERWARTET = 55;
   // vorgegriffen, damit sich die Prüfung selbst mitzählt.
   const gelaufen = geprueft + 1;
   pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);

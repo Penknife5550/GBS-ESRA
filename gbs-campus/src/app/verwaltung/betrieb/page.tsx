@@ -286,9 +286,9 @@ export default async function BetriebSeite() {
           {!dmsEingerichtet && (
             <p className="mt-3 text-xs text-credo-rot">
               Es ist keine DMS-Adresse eingerichtet (DMS_EMAIL). Honorar-Belege und Zeugnis-Archivkopien
-              werden erzeugt, aber nicht zugestellt, und bleiben hier als offen stehen. Bitte DMS_EMAIL in
-              der .env auf dem Server eintragen und den Server neu starten — danach lassen sie sich
-              nachsenden.
+              werden erzeugt, aber nicht zugestellt, und bleiben hier als offen stehen. Eintragen lässt sich
+              die Adresse unter Einstellungen → E-Mail-Versand (Administrator), ohne Neustart — danach
+              lassen sie sich nachsenden.
             </p>
           )}
           {dmsEingerichtet && dmsOffen > 0 && (

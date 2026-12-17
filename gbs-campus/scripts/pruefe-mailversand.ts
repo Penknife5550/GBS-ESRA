@@ -1,6 +1,6 @@
 /**
  * Gegenprobe für den Mailversand aus den Einstellungen
- * (11_SPEC-Mailversand-Einstellungen.md, Phasen P1 und P2).
+ * (11_SPEC-Mailversand-Einstellungen.md, Phasen P1 bis P3).
  *
  * Ohne Datenbank. Läuft über `npm run pruefen` mit. Die Verbindungsprüfung läuft
  * gegen einen Schein-Mailserver auf 127.0.0.1 (scripts/smtp-attrappe.ts) — kein
@@ -30,12 +30,28 @@ import {
   mailStandOhneGeheimnis,
   warnungNachAenderung,
   zugangOhneGeheimnis,
+  gespeichertesPasswortGilt,
+  VERSAND_ZEITGRENZEN,
   type GespeicherteMailWerte,
   type MailStand,
   type MailUmgebung,
   type SmtpZugang,
 } from "../src/lib/mail-konfiguration";
 import { pruefeVerbindung } from "../src/lib/mail-verbindung";
+import {
+  FELD_NAMEN,
+  PORT_OPTIONEN,
+  envHinweis,
+  formularStart,
+  mailStatus,
+  meldungAusFehler,
+  meldungNachPruefen,
+  meldungNachSpeichern,
+  passwortZustand,
+  rumpfAusFormular,
+  verschluesselungFuerPort,
+  type MailversandAnsicht,
+} from "../src/lib/mailversand-anzeige";
 import { starteSmtpAttrappe } from "./smtp-attrappe";
 
 let geprueft = 0;
@@ -748,9 +764,267 @@ async function main() {
   );
   pruefe("die Abläufe loggen nichts selbst (kein Weg für ein Passwort ins Log)", !/console\./.test(ablaeufe));
 
+  // ---------------------------------------------------------------------------
+  console.log("\n9. Oberfläche (P3): Anzeige, Formular, Passwortregel");
+  // ---------------------------------------------------------------------------
+  pruefe(
+    "gespeichertes Passwort gilt nur für denselben Server und Benutzer (Port darf wechseln)",
+    gespeichertesPasswortGilt({ host: "smtp.a.de", benutzer: "u@a.de" }, { host: "smtp.a.de", benutzer: "u@a.de" }) &&
+      !gespeichertesPasswortGilt({ host: "smtp.a.de", benutzer: "u@a.de" }, { host: "smtp.b.de", benutzer: "u@a.de" }) &&
+      !gespeichertesPasswortGilt({ host: "smtp.a.de", benutzer: "u@a.de" }, { host: "smtp.a.de", benutzer: "x@a.de" }) &&
+      !gespeichertesPasswortGilt({ host: "smtp.a.de", benutzer: "u@a.de" }, { host: "smtp.a.de", benutzer: null }) &&
+      !gespeichertesPasswortGilt(null, { host: "smtp.a.de", benutzer: "u@a.de" }),
+  );
+  const ioP3 = lies("src/lib/mail-konfiguration-io.ts");
+  const zugangAusEingabeQuelle = ioP3.slice(ioP3.indexOf("export async function zugangAusEingabe"), ioP3.indexOf("export async function speichereMailKonfiguration"));
+  pruefe(
+    "Server prüft die Regel, bevor er das gespeicherte Passwort entschlüsselt",
+    /if \(bisher\?\.passwortVerschluesselt && !gespeichertesPasswortGilt\(bisher, werte\)\) \{\s*return \{ ok: false, art: "EINGABE", fehler: \{ passwort: PASSWORT_NEU_EINGEBEN \} \};/.test(zugangAusEingabeQuelle) &&
+      zugangAusEingabeQuelle.indexOf("gespeichertesPasswortGilt(bisher, werte)") < zugangAusEingabeQuelle.indexOf("entschluesseln("),
+  );
+  const fehlerTexte = [
+    ...["EAUTH", "EDNS", "ETIMEDOUT", "ESOCKET", "ETLS", "ECONNECTION", "EPROTOCOL", "EGANZANDERS"].map(
+      (code) => erklaereMailFehler(Object.assign(new Error("x"), { code })).meldung,
+    ),
+    erklaereMailFehler(Object.assign(new Error("Hostname/IP does not match certificate's altnames"), { code: "ESOCKET" })).meldung,
+  ];
+  pruefe(
+    "kein Fehlertext nennt einen bestimmten Anbieter (die Konten liegen nicht bei Microsoft)",
+    fehlerTexte.every((t) => !/microsoft|office365|google|gmail|m365/i.test(t)),
+    fehlerTexte,
+  );
+
+  const zugangEnv = {
+    quelle: "ENV" as const,
+    host: "smtp.env.example",
+    port: 587,
+    verschluesselung: "STARTTLS_WENN_ANGEBOTEN" as const,
+    benutzer: "env@example.org",
+    passwortGesetzt: true,
+    absenderName: "Aus der Env",
+    absenderAdresse: "env@example.org",
+    antwortAn: null,
+  };
+  const gespeicherteZeile = {
+    host: "smtp.ui.example",
+    port: 465,
+    verschluesselung: "TLS" as const,
+    benutzer: "ui@example.org",
+    passwortGesetzt: true,
+    absenderName: "Aus der Oberfläche",
+    absenderAdresse: "ui@example.org",
+    antwortAn: "antwort@example.org",
+    dmsEmail: "dms@example.org",
+    zuletztGeprueftAm: "2026-12-17T09:42:00.000Z",
+    aktualisiertAm: "2026-12-17T09:42:00.000Z",
+    aktualisiertVon: "Anna Admin",
+  };
+  const versand = { letzterErfolgAm: null, fehlerLetzte7Tage: 3 };
+  const ansichtUi: MailversandAnsicht = {
+    aktiv: { smtp: { ...zugangEnv, quelle: "OBERFLAECHE", host: "smtp.ui.example", port: 465, verschluesselung: "TLS" }, dms: null },
+    stoerung: null,
+    gespeichert: gespeicherteZeile,
+    versand,
+  };
+  const ansichtEnv: MailversandAnsicht = {
+    aktiv: { smtp: zugangEnv, dms: { adresse: "dms-env@example.org", quelle: "ENV" } },
+    stoerung: null,
+    gespeichert: null,
+    versand,
+  };
+  const ansichtLeer: MailversandAnsicht = { aktiv: { smtp: null, dms: null }, stoerung: null, gespeichert: null, versand };
+  const ansichtStoerung: MailversandAnsicht = { ...ansichtUi, aktiv: ansichtEnv.aktiv, stoerung: "Das gespeicherte SMTP-Passwort lässt sich nicht entschlüsseln." };
+
+  const stati = [ansichtUi, ansichtEnv, ansichtLeer, ansichtStoerung].map((a) => mailStatus(a));
+  pruefe(
+    "Status: Aktiv (grün), Aus der Server-Konfiguration (gelb), Nicht eingerichtet und Störung (rot)",
+    JSON.stringify(stati.map((st) => [st.art, st.text, st.knopf])) ===
+      JSON.stringify([
+        ["AKTIV", "Aktiv", "Bearbeiten"],
+        ["ENV", "Aus der Server-Konfiguration", "Einrichten"],
+        ["NICHT_EINGERICHTET", "Nicht eingerichtet", "Einrichten"],
+        ["STOERUNG", "Störung", "Beheben"],
+      ]) &&
+      stati[0].ton.includes("gruen") &&
+      stati[1].ton.includes("gelb") &&
+      stati[2].ton.includes("rot") &&
+      stati[3].ton.includes("rot"),
+    stati,
+  );
+  pruefe(
+    "Störung sagt, was bis dahin gilt; Fehlversände allein färben den Status nicht",
+    (stati[3].erklaerung ?? "").includes("Bis dahin gilt der SMTP-Zugang aus der .env.") &&
+      (mailStatus({ ...ansichtStoerung, aktiv: { smtp: null, dms: null } }).erklaerung ?? "").includes("keine Mails") &&
+      stati[0].art === "AKTIV" &&
+      versand.fehlerLetzte7Tage > 0,
+  );
+  pruefe(
+    "Hinweis beim Rückfall auf die .env: sagt ehrlich, dass dort STARTTLS nicht erzwungen wird",
+    (envHinweis(zugangEnv) ?? "").includes("STARTTLS nicht erzwungen") &&
+      !(envHinweis({ ...zugangEnv, verschluesselung: "TLS" }) ?? "").includes("nicht erzwungen") &&
+      envHinweis(ansichtUi.aktiv.smtp) === null,
+  );
+
+  const startUi = formularStart(ansichtUi);
+  const startEnv = formularStart(ansichtEnv);
+  const startLeer = formularStart(ansichtLeer);
+  pruefe(
+    "Startwerte aus der gespeicherten Zeile; das Passwortfeld bleibt leer, gilt aber für Server und Benutzer der Zeile",
+    startUi.werte.host === "smtp.ui.example" &&
+      startUi.werte.verschluesselung === "TLS" &&
+      startUi.werte.dmsEmail === "dms@example.org" &&
+      startUi.werte.passwort === "" &&
+      JSON.stringify(startUi.gespeichertesPasswortFuer) === JSON.stringify({ host: "smtp.ui.example", benutzer: "ui@example.org" }),
+    startUi,
+  );
+  pruefe(
+    "bei einer Störung gilt das gespeicherte Passwort nicht (muss neu eingegeben werden)",
+    formularStart(ansichtStoerung).gespeichertesPasswortFuer === null,
+  );
+  pruefe(
+    "Vorschlag aus der .env: STARTTLS statt „wenn angeboten“, ohne Passwort, DMS-Feld leer (die .env gilt dort weiter)",
+    startEnv.werte.host === "smtp.env.example" &&
+      startEnv.werte.verschluesselung === "STARTTLS" &&
+      startEnv.werte.passwort === "" &&
+      startEnv.werte.dmsEmail === "" &&
+      startEnv.gespeichertesPasswortFuer === null &&
+      startEnv.hinweis === null,
+    startEnv,
+  );
+  const startPort = formularStart({ ...ansichtEnv, aktiv: { ...ansichtEnv.aktiv, smtp: { ...zugangEnv, port: 1025 } } });
+  pruefe(
+    "Port aus der .env, den die Seite nicht erlaubt: 587 vorgeschlagen, mit Hinweis",
+    startPort.werte.port === 587 && (startPort.hinweis ?? "").includes("1025"),
+    startPort,
+  );
+  pruefe(
+    "ohne alles: Port 587, STARTTLS, Absendername der Einrichtung",
+    startLeer.werte.port === 587 && startLeer.werte.verschluesselung === "STARTTLS" && startLeer.werte.absenderName.length > 0,
+  );
+
+  pruefe(
+    "Passwortfeld: ohne Benutzer keins; gleicher Server „gespeichert“; Groß-/Kleinschreibung und Leerzeichen zählen nicht",
+    passwortZustand({ ...startUi.werte, benutzer: "  " }, startUi, false) === "OHNE_ANMELDUNG" &&
+      passwortZustand(startUi.werte, startUi, false) === "GESPEICHERT" &&
+      passwortZustand(startUi.werte, startUi, true) === "AENDERN" &&
+      passwortZustand({ ...startUi.werte, host: " SMTP.UI.example " }, startUi, false) === "GESPEICHERT",
+  );
+  pruefe(
+    "Passwortfeld: anderer Server oder Benutzer, oder nichts gespeichert → Pflicht",
+    passwortZustand({ ...startUi.werte, host: "smtp.fremd.example" }, startUi, false) === "PFLICHT" &&
+      passwortZustand({ ...startUi.werte, benutzer: "fremd@example.org" }, startUi, true) === "PFLICHT" &&
+      passwortZustand(startEnv.werte, startEnv, false) === "PFLICHT",
+  );
+  const mitAltlast = { ...startUi.werte, passwort: "liegengeblieben" };
+  pruefe(
+    "Rumpf: das Passwort geht nur mit, wenn das Feld offen ist",
+    rumpfAusFormular(mitAltlast, "GESPEICHERT").passwort === "" &&
+      rumpfAusFormular(mitAltlast, "OHNE_ANMELDUNG").passwort === "" &&
+      rumpfAusFormular(mitAltlast, "AENDERN").passwort === "liegengeblieben" &&
+      rumpfAusFormular(mitAltlast, "PFLICHT").passwort === "liegengeblieben",
+  );
+  const rumpf = rumpfAusFormular({ ...startUi.werte, passwort: "geheim" }, "AENDERN");
+  const vomServer = pruefeMailEingabe(rumpf);
+  pruefe(
+    "der Rumpf der Seite besteht die Prüfung des Servers (keine unbekannten Felder, gleiche Namen)",
+    vomServer.ok && JSON.stringify(Object.keys(vomServer.werte).sort()) === JSON.stringify(Object.keys(FELD_NAMEN).sort()),
+    vomServer,
+  );
+  pruefe(
+    "Ports der Auswahl = erlaubte Ports; 465 schlägt SSL/TLS vor, die übrigen STARTTLS",
+    JSON.stringify(PORT_OPTIONEN.map((o) => o.port).sort()) === JSON.stringify([...ERLAUBTE_PORTS].sort()) &&
+      ERLAUBTE_PORTS.every((p) => verschluesselungFuerPort(p) === (p === 465 ? "TLS" : "STARTTLS")),
+  );
+
+  const aenderungen = ["Mailserver: a:587 (STARTTLS) → b:587 (STARTTLS)", "Passwort: geändert"];
+  const alle = meldungNachSpeichern({ aenderungen, warnung: { weg: "BISHERIG", empfaenger: 3, gesendet: 3 } });
+  const niemand = meldungNachSpeichern({ aenderungen, warnung: { weg: "NEU_RUECKFALL", empfaenger: 3, gesendet: 0 } });
+  const teils = meldungNachSpeichern({ aenderungen, warnung: { weg: "BISHERIG", empfaenger: 3, gesendet: 2 } });
+  const keinEmpfaenger = meldungNachSpeichern({ aenderungen, warnung: { weg: "BISHERIG", empfaenger: 0, gesendet: 0 } });
+  const nichtsGeaendert = meldungNachSpeichern({ aenderungen: [], warnung: null });
+  pruefe(
+    "nach dem Speichern: Ergebnis des Sicherheitshinweises sichtbar, „niemand erreicht“ als Warnung",
+    alle.art === "ok" &&
+      alle.text.includes("an 3 Personen") &&
+      alle.text.includes("über den bisherigen Zugang") &&
+      JSON.stringify(alle.punkte) === JSON.stringify(aenderungen) &&
+      niemand.art === "warnung" &&
+      niemand.text.includes("niemanden erreicht") &&
+      teils.art === "warnung" &&
+      teils.text.includes("2 von 3") &&
+      keinEmpfaenger.art === "warnung" &&
+      nichtsGeaendert.art === "ok" &&
+      nichtsGeaendert.text.includes("nichts geändert"),
+    { alle, niemand, teils, keinEmpfaenger, nichtsGeaendert },
+  );
+  const geklappt = meldungNachPruefen({ verbunden: true }, true);
+  const ohneAnmeldung = meldungNachPruefen({ verbunden: true }, false);
+  const abgelehnt = meldungNachPruefen({ verbunden: false, code: "EAUTH", meldung: "Benutzer oder Passwort abgelehnt.", antwort: "535 5.7.8" }, true);
+  pruefe(
+    "nach dem Prüfen: Erfolg sagt „nichts gespeichert“; Fehler mit Code und Antwort des Servers klein dahinter",
+    geklappt.art === "ok" &&
+      geklappt.text.includes("und die Anmeldung") &&
+      !ohneAnmeldung.text.includes("Anmeldung") &&
+      geklappt.text.includes("nichts gespeichert") &&
+      abgelehnt.art === "fehler" &&
+      JSON.stringify(abgelehnt.technisch) === JSON.stringify(["Code: EAUTH", "Antwort des Servers: 535 5.7.8"]),
+  );
+  const zerlegt = meldungAusFehler({
+    meldung: "Bitte die markierten Angaben prüfen.",
+    details: [{ feld: "host", meldung: "Bitte den Server angeben." }, { meldung: "Antwort des Servers: 554" }, { meldung: "Unbekannte Felder: x." }],
+  });
+  pruefe(
+    "Fehlerantwort: Feldfehler ans Feld, Antwort des Servers klein, Übriges in die Meldung",
+    zerlegt.feldfehler.host === "Bitte den Server angeben." &&
+      JSON.stringify(zerlegt.meldung.technisch) === JSON.stringify(["Antwort des Servers: 554"]) &&
+      JSON.stringify(zerlegt.meldung.punkte) === JSON.stringify(["Unbekannte Felder: x."]),
+    zerlegt,
+  );
+
+  const seite = lies("src/app/verwaltung/einstellungen/mailversand/page.tsx");
+  const einstellungen = lies("src/app/verwaltung/einstellungen/page.tsx");
+  const formular = lies("src/app/verwaltung/einstellungen/mailversand/mailversand-formular.tsx");
+  const karte = lies("src/app/verwaltung/einstellungen/mailversand/status-karte.tsx");
+  const anzeige = lies("src/lib/mailversand-anzeige.ts");
+  pruefe(
+    "Seite nur mit SYSTEM_MAILVERSAND; Karte auf „Einstellungen“ nur für Inhaber dieses Rechts",
+    /const benutzer = await ladeMitRecht\(RECHT\.SYSTEM_MAILVERSAND\);\n\s*if \(!benutzer\) redirect\(/.test(seite) &&
+      /hatRecht\(benutzer, RECHT\.SYSTEM_MAILVERSAND\) \? mailversandUebersicht\(\) : null/.test(einstellungen) &&
+      /\{mailversand && \(/.test(einstellungen),
+  );
+  const browserImporte = [formular, karte, anzeige].flatMap((q) => [...q.matchAll(/^import (?!type )[^;]*? from "([^"]+)";/gm)].map((m) => m[1]));
+  pruefe(
+    "was im Browser läuft, zieht weder Datenbank noch nodemailer noch ein -io-Modul nach",
+    browserImporte.length > 0 && browserImporte.every((pfad) => !/-io$|\/db$|nodemailer|prisma|encryption/.test(pfad)),
+    browserImporte,
+  );
+  pruefe(
+    "Passwortfeld: type=password, autoComplete=new-password (sonst trägt der Browser das Portal-Passwort ein)",
+    /type="password"[^]*?autoComplete="new-password"/.test(
+      formular.slice(formular.indexOf('id="mail-passwort"'), formular.indexOf("/>", formular.indexOf('id="mail-passwort"'))),
+    ) &&
+      (formular.match(/type="password"/g) ?? []).length === 1,
+  );
+  const zahl = (name: string) => Number((formular.match(new RegExp(`const ${name} = ([0-9_]+);`))?.[1] ?? "0").replaceAll("_", ""));
+  const eineVerbindung = VERSAND_ZEITGRENZEN.connectionTimeout + VERSAND_ZEITGRENZEN.greetingTimeout + VERSAND_ZEITGRENZEN.socketTimeout;
+  pruefe(
+    "der Browser wartet länger als der Server auf den Mailserver (Prüfen: eine Verbindung, Speichern: drei)",
+    zahl("ZEITGRENZE_PRUEFEN_MS") > eineVerbindung &&
+      zahl("ZEITGRENZE_SPEICHERN_MS") > 3 * eineVerbindung &&
+      /methode: "PUT", rumpf: rumpfAusFormular\(werte, zustand\), zeitgrenzeMs: ZEITGRENZE_SPEICHERN_MS/.test(formular) &&
+      /`\$\{API\}\/pruefen`, \{ methode: "POST", rumpf: rumpfAusFormular\(werte, zustand\), zeitgrenzeMs: ZEITGRENZE_PRUEFEN_MS/.test(formular),
+    { pruefen: zahl("ZEITGRENZE_PRUEFEN_MS"), speichern: zahl("ZEITGRENZE_SPEICHERN_MS"), eineVerbindung },
+  );
+  pruefe(
+    "Hinweise zeigen auf die neue Seite: Startmeldung, Versandprotokoll, Betrieb (kein „Server neu starten“ mehr)",
+    (lies("src/instrumentation.ts").match(/Einstellungen → E-Mail-Versand/g) ?? []).length === 2 &&
+      /Einstellungen → E-Mail-Versand, sonst SMTP_HOST/.test(lies("src/lib/mailer.ts")) &&
+      /unter Einstellungen → E-Mail-Versand \(Administrator\), ohne Neustart/.test(lies("src/app/verwaltung/betrieb/page.tsx")),
+  );
+
   // Soll-Zahl: Ein Abschnitt, der still nicht läuft (etwa weil ein früher Abbruch
   // ihn überspringt), fällt so auf. Beim Ergänzen anheben.
-  const ERWARTET = 117;
+  const ERWARTET = 141;
   // vorgegriffen, damit sich die Prüfung selbst mitzählt.
   const gelaufen = geprueft + 1;
   pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);

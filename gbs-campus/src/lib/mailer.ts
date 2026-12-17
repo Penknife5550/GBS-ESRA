@@ -210,7 +210,7 @@ async function versende(auftrag: MailAuftrag, festerZugang: SmtpZugang | null): 
     }
     await schliesseProtokollAb(protokollId, {
       status: "FEHLER",
-      fehler: "SMTP ist nicht konfiguriert (SMTP_HOST / MAIL_ABSENDER_ADRESSE).",
+      fehler: "SMTP ist nicht konfiguriert (Einstellungen → E-Mail-Versand, sonst SMTP_HOST / MAIL_ABSENDER_ADRESSE in der .env).",
     });
     return { gesendet: false };
   }

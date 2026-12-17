@@ -1,7 +1,8 @@
 # SPEC: Mailversand in den Einstellungen
 
-**Status: freigegeben am 17.12.2026** (Projektverantwortlicher): E-25 bis E-29 wie empfohlen. E-30 (Anbieter) ist noch offen
-und blockiert P1 bis P4 nicht. Umsetzung in Phasen nach Abschnitt 8, jede einzeln freizugeben.
+**Status: freigegeben am 17.12.2026** (Projektverantwortlicher): E-25 bis E-29 wie empfohlen. E-30 ist mit der
+Freigabe von P3 entschieden: Die Konten liegen nicht bei Microsoft, der Versand läuft über SMTP mit Benutzer und
+Passwort, ohne Anbieter-Vorlagen. Umsetzung in Phasen nach Abschnitt 8, jede einzeln freizugeben.
 
 ---
 
@@ -39,7 +40,6 @@ jederzeit, ob er funktioniert. Er braucht dafür weder Zugang zum Server noch ei
 2. Eine eigene Seite „E-Mail-Versand“ unter den Einstellungen mit:
    - Statusanzeige;
    - Formular;
-   - Anbieter-Vorlagen;
    - „Verbindung prüfen“ und „Testmail an mich“.
 3. App und Worker übernehmen Änderungen ohne Neustart.
 4. Der erste Admin kommt ohne Mail hinein: Ein Kommandozeilen-Skript im Image legt ihn mit Passwort an.
@@ -48,7 +48,8 @@ jederzeit, ob er funktioniert. Er braucht dafür weder Zugang zum Server noch ei
 
 **Nicht in Version 1:**
 
-- OAuth2-Anmeldung bei Microsoft 365 oder Google (siehe E-30).
+- OAuth2-Anmeldung bei Microsoft 365 oder Google. Nach E-30 nicht nötig.
+- Anbieter-Vorlagen, die Server, Port und Verschlüsselung vorbelegen (E-30 = A).
 - DKIM-Signatur durch die App und eigene Verarbeitung von Rückläufern.
 - Mehrere Absender oder Konten.
 - Automatische DNS-Prüfung von SPF und DMARC. Das ist ein Kandidat für später; DKIM lässt sich ohne Selector
@@ -56,7 +57,8 @@ jederzeit, ob er funktioniert. Er braucht dafür weder Zugang zum Server noch ei
 
 ## 4. Entscheidungen
 
-Freigegeben am 17.12.2026: **E-25 = A, E-26 = A, E-27 = A, E-28 = A, E-29 = ja.** E-30 ist offen.
+Freigegeben am 17.12.2026: **E-25 = A, E-26 = A, E-27 = A, E-28 = A, E-29 = ja.** Mit der Freigabe von P3,
+ebenfalls am 17.12.2026: **E-30 = A.**
 
 | Nr. | Frage | Optionen | Empfehlung |
 |---|---|---|---|
@@ -65,7 +67,7 @@ Freigegeben am 17.12.2026: **E-25 = A, E-26 = A, E-27 = A, E-28 = A, E-29 = ja.*
 | **E-27** | Schutz davor, dass jemand die Mails umleitet | **A:** Audit plus Benachrichtigung an alle Admins und die Schulleitung, verschickt über die *bisherige* Konfiguration. **B:** zusätzlich ein Sperrschalter in der `.env`. **C:** nur Audit. | **A.** B lässt sich später nachrüsten. |
 | **E-28** | Welches Recht braucht man? | **A:** neues Recht `SYSTEM_MAILVERSAND`, nur für ADMIN. **B:** `SYSTEM_EINSTELLUNGEN` mitnutzen. | **A.** So lässt sich der Mailversand später von den übrigen Einstellungen trennen, ohne Code zu ändern. |
 | **E-29** | Gehört das DMS-Postfach (`DMS_EMAIL`) auf dieselbe Seite? | Ja / nein | **Ja.** Sonst braucht der Admin für das Mailthema doch wieder die `.env`. |
-| **E-30** | Über welchen Anbieter verschickt `gbs-minden.de`? | Microsoft 365, Google Workspace, IONOS, Strato, eigener Server … | **Zuerst klären.** Bei Microsoft 365 schränkt Microsoft die SMTP-Anmeldung mit Passwort ein. Dann könnte OAuth2 Pflicht werden, und das würde den Umfang deutlich vergrößern. |
+| **E-30** | Über welchen Anbieter verschickt `gbs-minden.de`, und braucht die Seite Anbieter-Vorlagen? | **A:** keine Vorlagen, schlichte SMTP-Felder. **B:** Vorlagen für verbreitete Anbieter. | **Entschieden: A.** Die Konten liegen nicht bei Microsoft; der Versand soll primär über SMTP mit Benutzer und Passwort laufen. OAuth2 ist damit kein Thema. Fehlertexte nennen keinen bestimmten Anbieter. |
 
 ## 5. Entwurf
 
@@ -130,7 +132,7 @@ Umgesetzt mit zwei Abweichungen (Abschnitt 8.1): `aktualisiertVonId` ohne Relati
 
 | Code | Erklärung |
 |---|---|
-| `EAUTH` | Benutzer oder Passwort abgelehnt. Bei Microsoft 365 oder Google meist ein App-Passwort oder eine Freischaltung nötig. |
+| `EAUTH` | Benutzer oder Passwort abgelehnt. Manche Anbieter verlangen für SMTP ein eigenes Passwort oder eine Freischaltung im Postfach. |
 | `EDNS` | Den Server-Namen gibt es nicht. |
 | `ETIMEDOUT`, `ESOCKET` | Port und Verschlüsselung passen nicht zusammen, oder eine Firewall sperrt den Port. |
 | `ETLS` | Verschlüsselung gescheitert. |
@@ -161,29 +163,30 @@ Bau kam `MAIL_KONFIGURATION_GEWARNT` hinzu (siehe 8.1).
 
 ### 5.4 Oberfläche
 
-- **Einstieg:** Ganz oben auf `/verwaltung/einstellungen` steht eine Karte „E-Mail-Versand“. Ihr Status-Badge
-  zeigt:
-  - grün: „Aktiv“;
-  - gelb: „Aus der Server-Konfiguration“;
-  - rot: „Nicht eingerichtet“ oder „Fehler“.
-  Ein Knopf „Einrichten“ bzw. „Bearbeiten“ führt zur eigenen Seite.
+- **Einstieg:** Ganz oben auf `/verwaltung/einstellungen` steht eine Karte „E-Mail-Versand“, nur für Inhaber von
+  `SYSTEM_MAILVERSAND`. Ihr Status-Badge zeigt:
+  - grün: „Aktiv“, die gespeicherte Konfiguration gilt;
+  - gelb: „Aus der Server-Konfiguration“, es gilt die `.env`;
+  - rot: „Nicht eingerichtet“, es gibt weder eine gespeicherte Konfiguration noch SMTP in der `.env`;
+  - rot: „Störung“, eine gespeicherte Konfiguration greift nicht (ungültig, nicht lesbar oder das Passwort lässt
+    sich nicht entschlüsseln).
+  Gescheiterte Versände färben den Status nicht. Sie stehen als Zahl in der Karte und verweisen auf „Betrieb“.
+  Ein Knopf „Einrichten“, „Bearbeiten“ oder „Beheben“ führt zur eigenen Seite.
 - **Eigene Seite `/verwaltung/einstellungen/mailversand`** im Stil der übrigen Verwaltung: `max-w-3xl`,
   `ZurueckLeiste`, kleine Abschnittsüberschriften, `MeldungsBox`, `Badge`.
 
 ```text
 Verwaltung · Einstellungen · E-Mail-Versand
 ┌────────────────────────────────────────────────────────────────────────┐
-│ E-Mail-Versand                                         ● Aktiv          │
-│ Zuletzt erfolgreich geprüft: 17.12.2026, 10:42 · letzte Mail: vor 3 Min │
-│ Fehlversände (7 Tage): 0  →  Betrieb                                    │
+│ Stand                                                  ● Aktiv          │
+│ Herkunft      Einstellungen, zuletzt geändert von …, 17.12.2026, 10:42  │
+│ Mailserver    smtp.ihr-anbieter.de · Port 587 · STARTTLS                │
+│ Letzte Mail   17.12.2026, 10:45                                         │
+│ Fehlversände  0 in den letzten 7 Tagen                                  │
 └────────────────────────────────────────────────────────────────────────┘
 
-ANBIETER
-  [ Microsoft 365 ▾ ]  füllt Server, Port und Verschlüsselung vor
-  ⓘ Bei Microsoft 365 muss „Authentifiziertes SMTP“ für das Postfach erlaubt sein.
-
 VERBINDUNG
-  Server            [ smtp.office365.com        ]
+  Server            [ smtp.ihr-anbieter.de      ]
   Port              [ 587 ▾ ]   Verschlüsselung  ( • STARTTLS  ○ SSL/TLS )
   Benutzer          [ no-reply@gbs-minden.de    ]
   Passwort          ••••••••  gespeichert   [ Ändern ]
@@ -197,11 +200,11 @@ ABSENDER
   ⓘ Damit Mails nicht im Spam landen, müssen SPF, DKIM und DMARC der
     Absender-Domain zu diesem Server passen (macht der IT-Dienstleister).
 
-[ Verbindung prüfen ]   [ Testmail an mich ]                [ Speichern ]
+[ Verbindung prüfen ]   [ Testmail an mich ]       [ Prüfen und speichern ]
 ```
 
-- **Anbieter-Vorlagen:** Microsoft 365, Google Workspace, IONOS, Strato und „Eigener Server“. Die Werte werden
-  beim Bau gegen die Doku der Anbieter geprüft, nicht aus dem Gedächtnis übernommen.
+- **Keine Anbieter-Vorlagen (E-30 = A):** Der Admin trägt Server, Port und Verschlüsselung selbst ein. Die
+  Portauswahl schlägt die passende Verschlüsselung vor (465: SSL/TLS, sonst STARTTLS).
 - **Passwort:** Es geht nie an den Browser. Das Feld zeigt „gespeichert“ und wird erst nach „Ändern“
   beschreibbar.
 - **Fehlermeldungen:** Klartext zuerst, der Code klein dahinter, zum Beispiel: „Benutzer oder Passwort
@@ -241,6 +244,8 @@ sudo docker exec -it gbs-app node admin-anlegen.js
   - Die Testmail geht nur an die eigene Adresse.
   - Begrenzte Ports.
   - Das Passwort ist nur schreibbar, nie lesbar.
+  - Das gespeicherte Passwort gilt nur für denselben Server und Benutzer. Wer beides ändert, muss das Passwort
+    neu eingeben (seit P3, siehe 8.1).
 - **Passwort-Ablage:**
   - In der Datenbank und damit in jedem Backup liegt nur Geheimtext. Der Schlüssel liegt getrennt im
     Notfall-Tresor.
@@ -422,12 +427,80 @@ verhält sich weiter alles wie bisher.
 - **Bekannte Grenze:** Wer ein Admin-Konto übernommen hat, kann vor dem Umleiten auch Rollen oder Adressen der
   Empfänger ändern. Ob das jeweils eigene Hinweise auslöst, ist in dieser SPEC nicht geprüft.
 
+**P3 ist umgesetzt (17.12.2026).** Die Seite und die Karte stehen. Ohne gespeicherte Zeile verhält sich weiter
+alles wie bisher; die Seite zeigt dann „Aus der Server-Konfiguration“ und schlägt die Werte der `.env` vor.
+
+- **Dateien:**
+  - Neu: `src/app/verwaltung/einstellungen/mailversand/` mit `page.tsx` (verlangt `SYSTEM_MAILVERSAND`),
+    `mailversand-formular.tsx` (das Formular im Browser) und `status-karte.tsx` (Karte für Einstieg und Seite).
+  - Neu: `src/lib/mailversand-anzeige.ts`: die Regeln der Anzeige ohne Datenbank (Status, Startwerte,
+    Passwortfeld, Anfrage an die API, Meldungen). Sie läuft im Browser und lässt sich ohne Datenbank prüfen.
+  - Geändert:
+    - `src/app/verwaltung/einstellungen/page.tsx`: die Karte, nur für Inhaber von `SYSTEM_MAILVERSAND`;
+    - `src/lib/api-client.ts`: eine eigene Zeitgrenze je Anfrage;
+    - `mail-konfiguration.ts` und `mail-konfiguration-io.ts`: die Regel für das gespeicherte Passwort (siehe
+      unten) und Fehlertexte ohne Anbieter;
+    - `instrumentation.ts`, `mailer.ts` und `verwaltung/betrieb/page.tsx`: Die Hinweise zeigen auf
+      „Einstellungen → E-Mail-Versand“ (aus P1 offen).
+- **Abweichungen vom Entwurf, mit Grund:**
+  - **Sicherheitslücke aus P2 behoben: Das gespeicherte Passwort gilt nur noch für denselben Server und
+    Benutzer.** Bis P2 galt ein leeres Passwortfeld als „gespeichertes Passwort verwenden“, egal welcher Server
+    im Formular stand. Ein übernommenes Admin-Konto konnte so mit „Verbindung prüfen“ das SMTP-Passwort an einen
+    eigenen Server schicken: ohne zu speichern, also ohne Warnung nach E-27, nur mit einem Eintrag im Audit.
+    Das widerspricht 5.6 („nur schreibbar, nie lesbar“). Jetzt lehnt der Server Prüfen und Speichern mit „Server
+    oder Benutzer wurden geändert. Bitte das Passwort dazu neu eingeben.“ ab, bevor er das Passwort entschlüsselt
+    oder eine Verbindung aufbaut. Port und Verschlüsselung dürfen ohne neues Passwort wechseln.
+  - **Kein „zuletzt erfolgreich geprüft“ in der Karte.** Gespeichert wird nur nach erfolgreicher Prüfung; die
+    Zeit wäre dieselbe wie „zuletzt geändert“. Die Karte zeigt stattdessen Herkunft, Mailserver, letzte Mail und
+    Fehlversände der letzten 7 Tage.
+  - **Der Knopf heißt „Prüfen und speichern“,** weil er genau das tut (5.4).
+- **Mit der Freigabe entschieden:**
+  - E-30 = A: keine Anbieter-Vorlagen; die beiden Fehlertexte, die Microsoft nannten, sind allgemein gefasst.
+  - Rot ist der Status nur, wenn eine gespeicherte Konfiguration nicht greift („Störung“) oder gar nichts
+    eingerichtet ist. Gescheiterte Versände färben ihn nicht.
+- **Entscheidungen im Bau (bitte bestätigen):**
+  - **Vorschlag aus der `.env`:** Ist nichts gespeichert, füllt die Seite Server, Port, Benutzer und Absender
+    aus der `.env` vor, ohne Passwort. Die Verschlüsselung wird dabei auf STARTTLS gesetzt (erzwungen statt „wenn
+    angeboten“). Ein Port, den die Seite nicht erlaubt, wird zu 587, mit Hinweis. Das DMS-Feld bleibt leer,
+    denn leer heißt „`DMS_EMAIL` aus der `.env` gilt weiter“.
+  - **Bei einer Störung verlangt die Seite das Passwort neu,** auch bei gleichem Server und Benutzer.
+  - **„Testmail an mich“ ist gesperrt, solange kein SMTP-Zugang gilt.**
+  - **Der Browser wartet länger als der Server:** 90 Sekunden auf „Verbindung prüfen“, 180 auf „Prüfen und
+    speichern“. Die Zeitgrenzen des Servers ergeben zusammen 40 Sekunden je Verbindung, und beim Speichern
+    können drei Wege nacheinander nötig sein (Prüfung, Warnung über den bisherigen Zugang, Rückfall über den
+    neuen). Bricht das Speichern im Browser trotzdem ab,
+    lädt die Seite den Stand neu und sagt, dass er zeigt, ob gespeichert wurde.
+  - **Passwortfeld mit `autocomplete="new-password"`,** damit der Browser nicht das eigene Anmeldepasswort des
+    Admins einträgt.
+  - **Der Text „keine DMS-Adresse eingerichtet (DMS_EMAIL)“ auf „Betrieb“ bleibt,** weil der Durchstich ihn
+    prüft. Der Satz danach nennt die neue Seite.
+- **Geprüft:**
+  - `pruefe-mailversand.ts`: 141 Prüfungen, `pruefe-mailversand-db.ts`: 55; `npm run pruefen` insgesamt 1501 in
+    21 Skripten, `pruefen:db` 19, 18 und 55, alle grün; Produktionsbuild grün.
+  - 19 von 19 absichtlich eingebauten Fehlern fallen auf, darunter: gespeichertes Passwort für einen fremden
+    Server, Passwort geht immer mit, Störung ohne neues Passwort, falsches Recht für Seite oder Karte,
+    `autocomplete` mit dem Anmeldepasswort, zu kurze Zeitgrenze im Browser, ein Anbieter im Fehlertext, ein
+    Datenbankmodul im Browser-Bundle.
+  - Browsertest am gebauten Server mit zwei Schein-Mailservern mit STARTTLS, 29 Prüfungen: Weg von der Karte zur
+    Seite, Vorschlag aus der `.env`, Beschriftung jedes Felds, Fehler und Fokus am Feld, Prüfen ohne Mail,
+    Speichern mit Warnung über den alten Server an Admin und Schulleitung, Passwort nirgends in der Seite,
+    anderer Server verlangt das Passwort ohne Verbindung, Testmail an die eigene Adresse, keine Fehler in der
+    Konsole, Handy ohne waagerechtes Scrollen.
+  - Im Browser-Bundle stecken weder nodemailer noch Datenbankzugriff.
+- **Für P4 vorgemerkt:**
+  - Skript für den ersten Admin, `DEPLOY.md`, `.env.example`, die Blocker-Zeile in `0_LIESMICH.md`.
+  - Zwei Hinweise nennen noch `DMS_EMAIL` statt der neuen Seite: `api/zeugnisse/dms-nachsenden/route.ts` und
+    `verwaltung/zeugnisse/dms-nachversand.tsx`.
+- **Für P5 vorgemerkt:** Der Browsertest lief außerhalb des Repos. Ob er in den Durchstich gehört, ist zu
+  entscheiden.
+
 ## 9. Risiken und offene Punkte
 
-- **Microsoft 365 (E-30):** Lässt der Anbieter keine Anmeldung mit Passwort mehr zu, hilft auch die schönste
-  Oberfläche nicht. Dann braucht es OAuth2, als eigene Erweiterung.
+- **Anmeldung mit Passwort:** Nach E-30 liegen die Konten nicht bei Microsoft, OAuth2 ist kein Thema. Stellt der
+  Anbieter die SMTP-Anmeldung mit Passwort später ab, braucht es eine eigene Erweiterung.
 - **Zugestellt heißt nicht im Posteingang:** SPF, DKIM und DMARC bleiben Sache des IT-Dienstleisters. Die Seite
   weist nur darauf hin.
 - **Die Doku aus Pull Request #1** ist nach der Umsetzung teilweise überholt. Bis dahin gilt sie, denn der
   Server braucht SMTP jetzt, und das geht heute nur über die `.env`.
-- **Beim Bau festgelegt:** der Text der Benachrichtigung (P2) und `DELETE` (P1), beides in 8.1.
+- **Beim Bau festgelegt:** der Text der Benachrichtigung (P2), `DELETE` (P1) und die Regel für das gespeicherte
+  Passwort (P3), alles in 8.1.

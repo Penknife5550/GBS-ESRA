@@ -228,6 +228,28 @@ export function pruefeMailEingabe(roh: unknown): MailEingabeErgebnis {
   };
 }
 
+/** Feldfehler, wenn das gespeicherte Passwort nicht für die neuen Werte gilt. */
+export const PASSWORT_NEU_EINGEBEN = "Server oder Benutzer wurden geändert. Bitte das Passwort dazu neu eingeben.";
+
+/**
+ * Darf ein leeres Passwortfeld das gespeicherte Passwort weiterverwenden?
+ * Nur, wenn Server und Benutzer gleich bleiben.
+ *
+ * Sonst ginge das gespeicherte Passwort an einen Server, den gerade jemand
+ * eingetragen hat: Wer ein Admin-Konto übernommen hat, trüge seinen eigenen
+ * Server ein, ließe das Passwortfeld leer und drückte „Verbindung prüfen“ —
+ * der Server bekäme das Passwort bei der Anmeldung, ohne dass es je im
+ * Browser stand und ohne dass eine Warnung hinausgeht. Das hebelte „nur
+ * schreibbar, nie lesbar“ aus (SPEC 5.6). Port und Verschlüsselung dürfen
+ * sich ändern: Es bleibt derselbe Server.
+ */
+export function gespeichertesPasswortGilt(
+  bisher: { host: string; benutzer: string | null } | null,
+  neu: { host: string; benutzer: string | null },
+): boolean {
+  return bisher !== null && bisher.host === neu.host && (bisher.benutzer ?? null) === (neu.benutzer ?? null);
+}
+
 // -----------------------------------------------------------------------------
 // Vorrang der Quellen (E-25)
 // -----------------------------------------------------------------------------
@@ -445,8 +467,8 @@ export function pruefOptionen(z: SmtpZugang, zeitgrenzen = VERSAND_ZEITGRENZEN):
 
 const ERKLAERUNG: Record<string, string> = {
   EAUTH:
-    "Benutzer oder Passwort abgelehnt. Bei Microsoft 365 oder Google ist meist ein App-Passwort oder eine " +
-    "Freischaltung für SMTP nötig.",
+    "Benutzer oder Passwort abgelehnt. Manche Anbieter verlangen für SMTP ein eigenes Passwort oder eine " +
+    "Freischaltung im Postfach.",
   EDNS: "Den Server-Namen gibt es nicht. Ist er richtig geschrieben?",
   ETIMEDOUT:
     "Der Server antwortet nicht. Meist passen Port und Verschlüsselung nicht zusammen (587 mit STARTTLS, " +
@@ -462,7 +484,7 @@ const ERKLAERUNG: Record<string, string> = {
 const ZERTIFIKAT = /certificate|self[- ]signed|CERT_|altnames/i;
 const ZERTIFIKAT_ERKLAERUNG =
   "Das Zertifikat des Servers ist ungültig oder passt nicht zum angegebenen Namen. Bitte den Namen verwenden, " +
-  "auf den das Zertifikat ausgestellt ist (etwa smtp.office365.com statt einer IP-Adresse).";
+  "auf den das Zertifikat ausgestellt ist (etwa smtp.ihr-anbieter.de statt einer IP-Adresse).";
 
 const ANTWORT_MAX_LAENGE = 300;
 
@@ -570,12 +592,12 @@ export function mailStandOhneGeheimnis(k: Pick<AufgeloesteMailKonfiguration, "sm
   };
 }
 
-const QUELLE_TEXT: Record<MailQuelle, string> = {
+export const QUELLE_TEXT: Record<MailQuelle, string> = {
   OBERFLAECHE: "Einstellungen",
   ENV: "Server-Konfiguration (.env)",
 };
 
-const VERSCHLUESSELUNG_TEXT: Record<MailVerschluesselungAnzeige, string> = {
+export const VERSCHLUESSELUNG_TEXT: Record<MailVerschluesselungAnzeige, string> = {
   TLS: "SSL/TLS",
   STARTTLS: "STARTTLS",
   STARTTLS_WENN_ANGEBOTEN: "STARTTLS, wenn angeboten",
