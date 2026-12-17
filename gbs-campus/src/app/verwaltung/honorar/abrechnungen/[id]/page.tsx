@@ -4,7 +4,7 @@ import { ladeMitRecht, hatRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { euro } from "@/lib/honorar";
 import { datum, datumZeit, heuteBerlin } from "@/lib/datum";
-import { dmsAdresse } from "@/lib/konfiguration";
+import { dmsAdresse } from "@/lib/mail-konfiguration-io";
 import { ladeAbrechnung } from "@/lib/honorar-abrechnung-io";
 import {
   DMS_NICHT_EINGERICHTET,
@@ -44,7 +44,7 @@ export default async function AbrechnungDetailSeite({
   const nachsendbar = pruefeAbrechnungNachversand(a) === null;
   // Ohne DMS-Adresse endete „Beleg erneut senden“ sicher in einer 500 — dann
   // weder Knopf noch Aufforderung zum Nachsenden, sondern der Grund.
-  const dmsEingerichtet = dmsAdresse() !== null;
+  const dmsEingerichtet = (await dmsAdresse()) !== null;
   // Ausgang der Freigabe (?freigabe=…, gesetzt vom Freigabe-Knopf, der mit dem
   // Statuswechsel aushängt). Nur, solange er zum Stand passt: Nach einem
   // Nachversand ist „nicht zugestellt“ überholt, und „keine DMS-Adresse“ ist es,

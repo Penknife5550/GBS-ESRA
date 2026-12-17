@@ -13,9 +13,13 @@
  * Log, und `next build` warnte vor process.exit in Edge-Code. Die Prüfung steht
  * deshalb IM if-Zweig und nicht hinter einem frühen `return`: Nur einen Zweig,
  * dessen Bedingung beim Build feststeht, lässt webpack für Edge ganz weg.
+ *
+ * SMTP-Zugang und DMS-Postfach können seit Migration 26 aus den Einstellungen
+ * kommen, also aus der Datenbank. Ihr Modul wird deshalb erst im Node-Zweig
+ * dynamisch geladen — ein statischer Import zöge Prisma in das Edge-Bundle.
  */
 
-import { dmsAdresse, pruefeKonfiguration, smtpKonfiguriert } from "@/lib/konfiguration";
+import { pruefeKonfiguration } from "@/lib/konfiguration";
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
@@ -28,7 +32,9 @@ export async function register() {
       process.exit(1);
     }
 
-    if (!smtpKonfiguriert()) {
+    const { dmsAdresse, smtpKonfiguriert } = await import("@/lib/mail-konfiguration-io");
+
+    if (!(await smtpKonfiguriert())) {
       const inProduktion = process.env.NODE_ENV === "production";
       console.warn(
         `\n[START] SMTP ist nicht konfiguriert (SMTP_HOST / MAIL_ABSENDER_ADRESSE).${
@@ -40,7 +46,7 @@ export async function register() {
       );
     }
 
-    if (!dmsAdresse()) {
+    if (!(await dmsAdresse())) {
       console.warn(
         "\n[START] DMS_EMAIL ist nicht gesetzt: Honorar-Belege und Zeugnis-Archivkopien werden erzeugt, aber nicht " +
           "an das DMS zugestellt — sie stehen als offen unter Verwaltung → Betrieb.\n",

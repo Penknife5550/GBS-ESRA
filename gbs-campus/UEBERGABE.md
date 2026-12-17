@@ -78,9 +78,18 @@ Zurücksetzen der Drossel erklärt `DEPLOY.md`, Abschnitt „Störungen“.
 
 - Merge von Pull Request #1 (Entscheidung des Projektverantwortlichen).
 - Auf Wunsch des Projektverantwortlichen soll der Admin SMTP künftig in der Oberfläche einrichten. Die Planung
-  steht in [`../11_SPEC-Mailversand-Einstellungen.md`](../11_SPEC-Mailversand-Einstellungen.md) (17.12.2026).
-  Sie wartet auf Freigabe und auf die Entscheidungen E-25 bis E-30. Noch kein Code; bis zur Umsetzung gilt der
-  Weg über die `.env`.
+  steht in [`../11_SPEC-Mailversand-Einstellungen.md`](../11_SPEC-Mailversand-Einstellungen.md). Sie ist am
+  17.12.2026 freigegeben (E-25 bis E-29 wie empfohlen, E-30 offen).
+  - **P1 ist umgesetzt:** Tabelle `mail_konfiguration` (Migration 26), Kernlogik, Mailer, Worker, Healthcheck
+    und Startprüfung lesen „Einstellungen vor `.env`“. Was abweicht und warum, steht in Abschnitt 8.1 der SPEC.
+  - **Ohne gespeicherte Zeile ändert sich nichts.** Bis P3 gibt es keinen Weg, sie über die Oberfläche
+    anzulegen; bis dahin gilt weiter die `.env`.
+  - **Prüfzahlen seit P1:**
+    - `npm run pruefen`: 1447 in 21 Skripten;
+    - `npm run pruefen:db`: 19 + 18 + 30.
+    - `pruefe-mailversand-db.ts` braucht einen freien Port 2525 auf 127.0.0.1.
+    - `pruefe-auskunft-db.ts` braucht wie bisher einen `ENCRYPTION_KEY` in der Umgebung.
+  - **Als Nächstes:** P2 (API, Audit, Benachrichtigung, Drossel), nach Freigabe.
 - SMTP-Zugang sowie SPF/DKIM/DMARC für `gbs-minden.de`, beim IT-Dienstleister (siehe
   [`../0_LIESMICH.md`](../0_LIESMICH.md), „Was blockiert“).
 - Beifang, gemeldet, aber nicht geändert: `../0_LIESMICH.md` ist an vier Stellen veraltet.

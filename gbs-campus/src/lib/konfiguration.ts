@@ -103,15 +103,14 @@ export function pruefeKonfiguration(): Konfigurationsbefund[] {
   });
 }
 
-/**
- * SMTP wird getrennt behandelt: Ohne SMTP läuft die Anwendung im
- * Entwicklungsmodus (Mails gehen in die Konsole). In Produktion ist es dagegen
- * ein Ausfall des einzigen Login-Wegs — deshalb meldet der Healthcheck das,
- * auch wenn der Start gelingt.
+/*
+ * SMTP-Zugang und DMS-Postfach stehen nicht mehr hier, sondern in
+ * `mail-konfiguration-io.ts` (`smtpKonfiguriert`, `dmsAdresse`): Seit sie auch
+ * aus den Einstellungen kommen können, brauchen sie die Datenbank — und diese
+ * Datei bleibt frei davon, weil instrumentation.ts sie auch für Edge kompiliert.
+ * Ohne SMTP läuft die Anwendung weiter im Entwicklungsmodus (Mails gehen in die
+ * Konsole); in Produktion meldet der Healthcheck das als Störung.
  */
-export function smtpKonfiguriert(): boolean {
-  return Boolean(process.env.SMTP_HOST && process.env.MAIL_ABSENDER_ADRESSE);
-}
 
 /**
  * Der Cron-Endpunkt der Semesterüberleitung (`/api/cron/erinnerungen`) wird von
@@ -142,16 +141,4 @@ export function pruefeAppDbPasswort(passwort: string): string | null {
     return "darf nur Buchstaben und Ziffern enthalten (steht unkodiert in der Verbindungs-URL)";
   }
   return null;
-}
-
-/**
- * Postfach des Dokumentenmanagements, an das der Honorarsatz-Beleg geht. Wie bei
- * SMTP kein Fail-fast beim Start: Ist die Adresse nicht gesetzt, wird der Beleg
- * trotzdem erzeugt und die Genehmigung protokolliert — nur die Zustellung
- * unterbleibt und bleibt als offener Versand sichtbar. Die Honorar-Abrechnung
- * ist kein Anmeldeweg und darf den Start nicht blockieren.
- */
-export function dmsAdresse(): string | null {
-  const wert = process.env.DMS_EMAIL?.trim();
-  return wert ? wert : null;
 }

@@ -6,15 +6,16 @@
  * Kontoschlüssel: Wenn eine Adresse nicht erreichbar ist, muss das in der Akte
  * stehen und nicht nur im Serverlog verschwinden.
  *
- * Ohne konfiguriertes SMTP wird die Nachricht nicht verschickt, sondern in die
- * Konsole geschrieben. Das ist der Entwicklungsmodus — in Produktion fehlt dann
- * die Konfiguration, und das soll auffallen.
+ * Der SMTP-Zugang kommt aus den Einstellungen, sonst aus der `.env` (E-25,
+ * `mail-konfiguration-io.ts`). Ohne beides wird die Nachricht nicht verschickt,
+ * sondern in die Konsole geschrieben. Das ist der Entwicklungsmodus — in
+ * Produktion fehlt dann die Konfiguration, und das soll auffallen.
  */
 
 import nodemailer from "nodemailer";
 import { prisma } from "@/lib/db";
-import { smtpKonfiguriert } from "@/lib/konfiguration";
-import { EINRICHTUNG } from "@/lib/constants";
+import { poolOptionen, type SmtpZugang } from "@/lib/mail-konfiguration";
+import { ladeMailKonfiguration } from "@/lib/mail-konfiguration-io";
 
 /** Ein Dateianhang. `inhalt` sind die Rohbytes (z. B. eine erzeugte PDF). */
 export type MailAnhang = {
@@ -82,26 +83,31 @@ function mailImLog(auftrag: MailAuftrag, protokollId: string | null): string {
  *
  * Vorher entstand je Mail ein neuer Transport, also je Mail ein vollstaendiger
  * TCP-, TLS- und AUTH-Handshake. Und ohne Zeitgrenzen wartete nodemailer bis zu
- * zwei Minuten — bei /api/auth/anmelden also genau der Login.
+ * zwei Minuten — bei /api/auth/anmelden also genau der Login (Zeitgrenzen jetzt
+ * in `poolOptionen`).
+ *
+ * Seit der Zugang in den Einstellungen geaendert werden kann, gilt der Pool nur
+ * fuer genau einen Zugang (`kennung`). Aendert er sich, entsteht ein neuer Pool.
+ * Der alte wird erst spaeter geschlossen: nodemailer verwirft beim Schliessen
+ * die Mails, die im Pool noch auf eine freie Verbindung warten.
  */
-let transport: nodemailer.Transporter | null = null;
+let transport: { kennung: string; transporter: nodemailer.Transporter } | null = null;
 
-function holeTransport(): nodemailer.Transporter {
-  if (transport) return transport;
-  transport = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT ?? 587),
-    secure: process.env.SMTP_SECURE === "true",
-    auth: process.env.SMTP_USER
-      ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }
-      : undefined,
-    pool: true,
-    maxConnections: 3,
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 20_000,
-  });
-  return transport;
+const ALTEN_POOL_SCHLIESSEN_NACH_MS = 5 * 60_000;
+
+function holeTransport(zugang: SmtpZugang): nodemailer.Transporter {
+  const optionen = poolOptionen(zugang);
+  // Enthaelt das Passwort — wird nur verglichen, nie ausgegeben.
+  const kennung = JSON.stringify(optionen);
+  if (transport && transport.kennung === kennung) return transport.transporter;
+
+  const alt = transport?.transporter;
+  transport = { kennung, transporter: nodemailer.createTransport(optionen) };
+  if (alt) {
+    setTimeout(() => alt.close(), ALTEN_POOL_SCHLIESSEN_NACH_MS).unref();
+    console.info(`[MAIL] Neuer SMTP-Zugang uebernommen (Quelle: ${zugang.quelle === "OBERFLAECHE" ? "Einstellungen" : ".env"}).`);
+  }
+  return transport.transporter;
 }
 
 /**
@@ -156,7 +162,8 @@ export async function sendeMail(auftrag: MailAuftrag): Promise<{ gesendet: boole
   // keine einzelne Zeile mehr annimmt, ist ohnehin nicht arbeitsfaehig.
   if (!protokollId) return { gesendet: false };
 
-  if (!smtpKonfiguriert()) {
+  const { smtp } = await ladeMailKonfiguration();
+  if (!smtp) {
     // Der Text wird NICHT geloggt. Er enthaelt bei Anmeldelinks einen
     // vollwertigen Kontoschluessel — wer Log-Zugriff haette (Docker-Logs,
     // Log-Versand, ein Screenshot im Support), koennte sich damit anmelden.
@@ -177,12 +184,9 @@ export async function sendeMail(auftrag: MailAuftrag): Promise<{ gesendet: boole
   }
 
   try {
-    await holeTransport().sendMail({
-      from: {
-        name: process.env.MAIL_ABSENDER_NAME ?? EINRICHTUNG.name,
-        address: process.env.MAIL_ABSENDER_ADRESSE!,
-      },
-      replyTo: process.env.MAIL_ANTWORT_AN || undefined,
+    await holeTransport(smtp).sendMail({
+      from: { name: smtp.absenderName, address: smtp.absenderAdresse },
+      replyTo: smtp.antwortAn ?? undefined,
       to: auftrag.an,
       subject: auftrag.betreff,
       text: auftrag.text,

@@ -20,7 +20,7 @@ import { prisma } from "@/lib/db";
 import { ROLLE } from "@/lib/constants";
 import { protokolliere } from "@/lib/audit";
 import { erzeugePdf } from "@/lib/pdf";
-import { dmsAdresse } from "@/lib/konfiguration";
+import { dmsAdresse } from "@/lib/mail-konfiguration-io";
 import { mitDmsSperre, sendeBelegAnDms } from "@/lib/dms";
 import { ladeAkteurNamen } from "@/lib/personen-namen";
 import { datum } from "@/lib/datum";
@@ -311,7 +311,7 @@ function satzAnlass(betrag: number, gueltigAb: Date): string {
  * `mitDmsSperre`).
  */
 async function versendeSatzBeleg(satzId: string, nachversand: boolean): Promise<BelegAusgang> {
-  const an = dmsAdresse();
+  const an = await dmsAdresse();
   if (!an) return "KEINE_ADRESSE";
 
   // Gesetzt, sobald der Mailserver den Beleg angenommen hat.

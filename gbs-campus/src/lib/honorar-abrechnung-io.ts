@@ -14,7 +14,7 @@ import { randomUUID } from "crypto";
 import { prisma } from "@/lib/db";
 import { protokolliere } from "@/lib/audit";
 import { erzeugePdf } from "@/lib/pdf";
-import { dmsAdresse } from "@/lib/konfiguration";
+import { dmsAdresse } from "@/lib/mail-konfiguration-io";
 import { entschluesseln } from "@/lib/encryption";
 import { abrechnungStatusText, bauePosten, honorarBelegNr, satzFuer } from "@/lib/honorar";
 import { ladeSatzZeilen } from "@/lib/honorar-io";
@@ -403,7 +403,7 @@ export async function gibAbrechnungFrei(abrechnungId: string, akteurId: string, 
  * traegt das PDF selbst den Kopie-Vermerk (`nachversand`).
  */
 async function versendeAbrechnungsBeleg(abrechnungId: string, iban: string, nachversand: boolean): Promise<BelegAusgang> {
-  const an = dmsAdresse();
+  const an = await dmsAdresse();
   if (!an) return "KEINE_ADRESSE";
 
   // Gesetzt, sobald der Mailserver den Beleg angenommen hat.

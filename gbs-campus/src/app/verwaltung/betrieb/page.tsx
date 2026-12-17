@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { ladeMitRecht } from "@/lib/berechtigung";
 import { MINUTE_MS, RECHT, ROLLE, STUNDE_MS } from "@/lib/constants";
 import { datumZeit } from "@/lib/datum";
-import { dmsAdresse } from "@/lib/konfiguration";
+import { dmsAdresse } from "@/lib/mail-konfiguration-io";
 import { zaehleOffeneDmsArchivierungen } from "@/lib/zeugnis-io";
 import { SCHLUESSEL_EINGANG } from "@/lib/anmelde-schutz";
 import { ladeGesamtgrenzen, zaehlstand } from "@/lib/anmelde-schutz-io";
@@ -168,7 +168,7 @@ export default async function BetriebSeite() {
     return Array.isArray(nachher?.teillaeufe) ? nachher.teillaeufe.map(String).join(", ") : "";
   })();
   const dmsOffen = offeneZahlungsbelege + offeneSatzBelege + offeneZeugnisse;
-  const dmsEingerichtet = dmsAdresse() !== null;
+  const dmsEingerichtet = (await dmsAdresse()) !== null;
   const abweisungen = ANMELDESCHUTZ_AKTIONEN.map((a) => ({
     ...a,
     anzahl: anmeldeAbweisungen.find((g) => g.aktion === a.aktion)?._count._all ?? 0,

@@ -302,7 +302,7 @@ pruefe(
 );
 pruefe(
   "ohne DMS-Adresse zeigt die Detailseite statt „Beleg erneut senden“ und der Nachsende-Aufforderung den Grund",
-  /const dmsEingerichtet = dmsAdresse\(\) !== null;/.test(detailSeite) &&
+  /const dmsEingerichtet = \(await dmsAdresse\(\)\) !== null;/.test(detailSeite) &&
     /!dmsEingerichtet \?\s*\(\s*<span[^>]*>\{DMS_NICHT_EINGERICHTET\}/.test(detailSeite) &&
     /: `Der Zahlungsbeleg ist noch nicht im DMS angekommen\. \$\{DMS_NICHT_EINGERICHTET\}`/.test(detailSeite),
 );

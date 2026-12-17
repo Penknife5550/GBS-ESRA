@@ -1,7 +1,7 @@
 # SPEC: Mailversand in den Einstellungen
 
-**Status: Entwurf zur Freigabe** · 17.12.2026 · Kein Code vor Freigabe dieser SPEC und der Entscheidungen in
-Abschnitt 4.
+**Status: freigegeben am 17.12.2026** (Projektverantwortlicher): E-25 bis E-29 wie empfohlen. E-30 (Anbieter) ist noch offen
+und blockiert P1 bis P4 nicht. Umsetzung in Phasen nach Abschnitt 8, jede einzeln freizugeben.
 
 ---
 
@@ -54,7 +54,9 @@ jederzeit, ob er funktioniert. Er braucht dafür weder Zugang zum Server noch ei
 - Automatische DNS-Prüfung von SPF und DMARC. Das ist ein Kandidat für später; DKIM lässt sich ohne Selector
   ohnehin nicht prüfen.
 
-## 4. Entscheidungen (deine Freigabe nötig)
+## 4. Entscheidungen
+
+Freigegeben am 17.12.2026: **E-25 = A, E-26 = A, E-27 = A, E-28 = A, E-29 = ja.** E-30 ist offen.
 
 | Nr. | Frage | Optionen | Empfehlung |
 |---|---|---|---|
@@ -99,6 +101,8 @@ model MailKonfiguration {
 
 `prisma/setup-app-nutzer.ts` vergibt bei jedem Start Rechte auf alle Tabellen an `gbs_app`. Damit ist die neue
 Tabelle abgedeckt. Beim Bau ist zu prüfen, ob `DELETE` dort entzogen werden soll.
+
+Umgesetzt mit zwei Abweichungen (Abschnitt 8.1): `aktualisiertVonId` ohne Relation, und `DELETE` bleibt erlaubt.
 
 ### 5.2 Kernlogik (`src/lib/mail-konfiguration.ts`, neu)
 
@@ -302,6 +306,52 @@ sudo docker exec -it gbs-app node admin-anlegen.js
 | **P4** | Skript für den ersten Admin, Doku |
 | **P5** | Gesamtprüfung mit Build, Durchstich mit Mailpit und Code-Review, danach Deploy nach deiner Freigabe |
 
+### 8.1 Stand der Umsetzung
+
+**P1 ist umgesetzt (17.12.2026).** Ohne gespeicherte Zeile verhält sich alles wie bisher; die Migration legt nur
+eine leere Tabelle an. Die Oberfläche kann noch nichts speichern, das kommt mit P2 und P3.
+
+- **Dateien:**
+  - `src/lib/mail-konfiguration.ts`: Regeln ohne Datenbank (Eingabe, Vorrang, nodemailer-Optionen, Fehlertexte).
+  - `src/lib/mail-konfiguration-io.ts`: Laden mit Rückfall und Zwischenspeicher, `smtpKonfiguriert()`,
+    `dmsAdresse()`, `speichereMailKonfiguration()`.
+  - `src/lib/mail-verbindung.ts`: `pruefeVerbindung()`.
+  - Migration `20261217100000_mail_konfiguration`.
+  - Umgebaut: Mailer, Healthcheck, Startprüfung und alle Aufrufer von `dmsAdresse()`.
+- **Abweichungen vom Entwurf, mit Grund:**
+  - **`aktualisiertVonId` ohne Relation zu `Person`.** Das folgt der Konvention des Projekts für Akteur-IDs
+    (`erstelltVonId`, `storniertVonId`): Das Löschen eines Kontos soll den Nachweis nicht mitziehen.
+  - **Eingabeprüfung von Hand statt mit zod.** Die Oberfläche (P3) soll dieselben Regeln nutzen können, ohne zod
+    ins Browser-Bundle zu ziehen (wie bei `leistung-schema.ts`). Benutzerverwaltung und Zugangshilfe prüfen
+    ebenso.
+  - **Drei Module statt einem.** Regeln, Datenbankzugriff und Verbindungsprüfung sind getrennt (Muster `-io`).
+    So lassen sich Regeln und Verbindungsprüfung ohne Datenbank prüfen.
+  - **`smtpKonfiguriert()` und `dmsAdresse()` sind aus `konfiguration.ts` umgezogen.** Sie brauchen jetzt die
+    Datenbank. `konfiguration.ts` muss frei davon bleiben, weil `instrumentation.ts` sie auch für Edge
+    kompiliert.
+- **Entscheidungen im Bau:**
+  - **DMS-Postfach fällt einzeln zurück.** Bleibt das Feld in der Oberfläche leer, gilt `DMS_EMAIL` aus der
+    `.env` weiter. Wer den SMTP-Zugang umzieht und das DMS-Feld übersieht, verliert so nicht still die
+    DMS-Zustellung.
+  - **Der SMTP-Zugang kommt immer als Ganzes aus einer Quelle.** Es gibt keinen Mischzugang, etwa mit dem
+    Passwort aus der `.env`.
+  - **`DELETE` auf `mail_konfiguration` bleibt für `gbs_app` erlaubt.** Es gibt nicht mehr Macht als `UPDATE`,
+    und ein späteres „Zurück zur Server-Konfiguration“ braucht es.
+  - **Ports doppelt geschützt:** als CHECK in der Datenbank und in der Prüfung.
+  - **Wechselt der Zugang, wird der alte Verbindungspool erst nach 5 Minuten geschlossen.** nodemailer verwirft
+    beim Schließen die Mails, die im Pool noch warten.
+- **Noch nicht angepasst (bewusst, bis es die Seite gibt):** Die Texte in Startmeldung, Healthcheck und
+  Versandprotokoll sowie die DMS-Hinweise nennen weiter `SMTP_HOST`, `MAIL_ABSENDER_ADRESSE` und `DMS_EMAIL`. Sie
+  sollen erst dann auf „Einstellungen → E-Mail-Versand“ zeigen, wenn es die Seite gibt (P3/P4).
+- **Für P2 vorgemerkt:**
+  - `passwortVerschluesselt` in die Geheim-Liste von `src/lib/audit.ts` aufnehmen.
+  - `speichereMailKonfiguration` liefert dann den bisherigen Zugang mit, damit die Benachrichtigung über ihn
+    gehen kann (E-27).
+- **Für P5 vorgemerkt:** Mailpit muss für den Durchstich STARTTLS mit einem Zertifikat anbieten, dem Node traut
+  (`NODE_EXTRA_CA_CERTS`). Der Versand aus der Oberfläche erzwingt TLS und prüft das Zertifikat.
+- **Bekannte Grenze:** Das DMS-Postfach lässt sich in der Oberfläche nur zusammen mit einem SMTP-Zugang
+  speichern.
+
 ## 9. Risiken und offene Punkte
 
 - **Microsoft 365 (E-30):** Lässt der Anbieter keine Anmeldung mit Passwort mehr zu, hilft auch die schönste
@@ -310,5 +360,4 @@ sudo docker exec -it gbs-app node admin-anlegen.js
   weist nur darauf hin.
 - **Die Doku aus Pull Request #1** ist nach der Umsetzung teilweise überholt. Bis dahin gilt sie, denn der
   Server braucht SMTP jetzt, und das geht heute nur über die `.env`.
-- **Beim Bau festzulegen:** ob `DELETE` auf `mail_konfiguration` für `gbs_app` entzogen wird, und der genaue
-  Text der Benachrichtigung.
+- **Beim Bau festzulegen:** der genaue Text der Benachrichtigung (P2). Über `DELETE` ist entschieden, siehe 8.1.

@@ -57,7 +57,8 @@ export async function mitDmsSperre<T>(
 
 /**
  * Schickt einen Beleg als PDF-Anhang an die DMS-Adresse `an` (der Aufrufer
- * liest sie vorher über `dmsAdresse()` und meldet ihr Fehlen selbst). Liefert,
+ * liest sie vorher über `await dmsAdresse()` aus `mail-konfiguration-io.ts` und
+ * meldet ihr Fehlen selbst). Liefert,
  * ob der Mailserver den Beleg angenommen hat; der Versand steht wie jede Mail im
  * Versandprotokoll. Keine Personennamen in den Betreff — er bliebe in
  * `email_versand` stehen.

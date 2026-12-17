@@ -13,13 +13,16 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { pruefeKonfiguration, smtpKonfiguriert } from "@/lib/konfiguration";
+import { pruefeKonfiguration } from "@/lib/konfiguration";
+import { smtpKonfiguriert } from "@/lib/mail-konfiguration-io";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const befunde = pruefeKonfiguration();
-  const smtp = smtpKonfiguriert();
+  // Einstellungen vor .env (E-25); liest die Datenbank höchstens alle 30 s und
+  // wirft nie — ist sie nicht erreichbar, meldet das die Probe darunter.
+  const smtp = await smtpKonfiguriert();
   const inProduktion = process.env.NODE_ENV === "production";
 
   let datenbank: "erreichbar" | "nicht erreichbar" = "erreichbar";

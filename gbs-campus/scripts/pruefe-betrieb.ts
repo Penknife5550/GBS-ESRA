@@ -889,7 +889,7 @@ pruefe(
 );
 pruefe(
   "eine fehlende DMS_EMAIL wird gemeldet",
-  /const dmsEingerichtet = dmsAdresse\(\) !== null;/.test(betrieb) && /\{!dmsEingerichtet && \(/.test(betrieb),
+  /const dmsEingerichtet = \(await dmsAdresse\(\)\) !== null;/.test(betrieb) && /\{!dmsEingerichtet && \(/.test(betrieb),
 );
 const dashboard = lies("src/app/verwaltung/page.tsx");
 pruefe(

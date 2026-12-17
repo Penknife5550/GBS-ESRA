@@ -1,0 +1,513 @@
+/**
+ * GBS Campus — Mailversand: Regeln ohne Datenbank
+ *
+ * 11_SPEC-Mailversand-Einstellungen.md (freigegeben am 17.12.2026). Der
+ * SMTP-Zugang kommt aus zwei Quellen:
+ *
+ *  - aus den Einstellungen (Tabelle `mail_konfiguration`, vom Administrator
+ *    gepflegt) — sie gilt, sobald es sie gibt (E-25);
+ *  - sonst wie bisher aus der `.env` (SMTP_HOST, MAIL_ABSENDER_ADRESSE, ...).
+ *
+ * Hier steht nur, was sich ohne Datenbank und ohne Netz entscheiden lässt: die
+ * Prüfung der Eingabe, der Vorrang der Quellen, die Optionen für nodemailer
+ * und die Erklärung von Fehlercodes. Lesen, Zwischenspeichern, Entschlüsseln,
+ * Prüfen der Verbindung und Speichern stehen in `mail-konfiguration-io.ts`.
+ *
+ * Bewusst ohne zod und ohne Node-Module: Die Oberfläche soll Konstanten und
+ * Prüfregeln aus derselben Quelle nehmen können, ohne dass sie ins
+ * Browser-Bundle etwas mitzieht (wie bei `leistung-schema.ts`).
+ *
+ * Das Passwort steht in `SmtpZugang` im Klartext, weil nodemailer es so
+ * braucht. Ein `SmtpZugang` geht deshalb nie in ein Log, eine API-Antwort oder
+ * das Audit.
+ */
+
+import type SMTPPool from "nodemailer/lib/smtp-pool";
+import type SMTPTransport from "nodemailer/lib/smtp-transport";
+
+// -----------------------------------------------------------------------------
+// Grundwerte
+// -----------------------------------------------------------------------------
+
+/**
+ * Nur die üblichen SMTP-Ports. Ohne diese Grenze ließe sich über „Verbindung
+ * prüfen“ jeder interne Dienst abtasten (etwa `db:5432`). Die Datenbank hält
+ * dieselbe Liste als CHECK (Migration 20261217100000_mail_konfiguration).
+ */
+export const ERLAUBTE_PORTS = [25, 465, 587, 2525] as const;
+
+export const MAIL_VERSCHLUESSELUNGEN = ["STARTTLS", "TLS"] as const;
+export type MailVerschluesselungWert = (typeof MAIL_VERSCHLUESSELUNGEN)[number];
+
+/** Woher der gültige Wert kommt. */
+export type MailQuelle = "OBERFLAECHE" | "ENV";
+
+/** Gleiches Muster wie in Benutzerverwaltung und Zugangshilfe. */
+const EMAIL_MUSTER = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EMAIL_MAX_LAENGE = 120;
+
+/** Host-Name oder IPv4-Adresse, ohne Schema, Port oder Pfad. */
+const HOST_MUSTER = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+const HOST_MAX_LAENGE = 253;
+
+const BENUTZER_MAX_LAENGE = 254;
+const PASSWORT_MAX_LAENGE = 512;
+const ABSENDERNAME_MAX_LAENGE = 100;
+
+/** Zeilenumbrüche und andere Steuerzeichen — etwa ein mitkopierter Umbruch am Ende eines Passworts. */
+const STEUERZEICHEN = /[\u0000-\u001f\u007f]/;
+
+// -----------------------------------------------------------------------------
+// Eingabe aus der Oberfläche
+// -----------------------------------------------------------------------------
+
+/** Die geprüften Werte des Formulars. `passwort: null` heißt „unverändert lassen“. */
+export type MailEingabe = {
+  host: string;
+  port: number;
+  verschluesselung: MailVerschluesselungWert;
+  benutzer: string | null;
+  passwort: string | null;
+  absenderName: string;
+  absenderAdresse: string;
+  antwortAn: string | null;
+  dmsEmail: string | null;
+};
+
+export type MailEingabeFeld = keyof MailEingabe;
+
+export type MailEingabeErgebnis =
+  | { ok: true; werte: MailEingabe }
+  | { ok: false; fehler: Partial<Record<MailEingabeFeld | "allgemein", string>> };
+
+const FELDER: readonly MailEingabeFeld[] = [
+  "host",
+  "port",
+  "verschluesselung",
+  "benutzer",
+  "passwort",
+  "absenderName",
+  "absenderAdresse",
+  "antwortAn",
+  "dmsEmail",
+];
+
+function istErlaubterPort(port: number): boolean {
+  return (ERLAUBTE_PORTS as readonly number[]).includes(port);
+}
+
+function istVerschluesselung(wert: unknown): wert is MailVerschluesselungWert {
+  return typeof wert === "string" && (MAIL_VERSCHLUESSELUNGEN as readonly string[]).includes(wert);
+}
+
+/** Prüft eine Adresse. Liefert das Problem oder null. */
+function adressProblem(wert: string): string | null {
+  if (wert.length > EMAIL_MAX_LAENGE) return `ist zu lang (höchstens ${EMAIL_MAX_LAENGE} Zeichen).`;
+  if (!EMAIL_MUSTER.test(wert)) return "ist keine gültige E-Mail-Adresse.";
+  return null;
+}
+
+/** Leere Zeichenketten und fehlende Werte gelten als „nicht angegeben“. */
+function alsOptionalerText(wert: unknown): string | null | undefined {
+  if (wert === undefined || wert === null) return null;
+  if (typeof wert !== "string") return undefined; // falscher Typ
+  const getrimmt = wert.trim();
+  return getrimmt === "" ? null : getrimmt;
+}
+
+/**
+ * Prüft die Eingabe aus dem Formular (bzw. dem Rumpf der API).
+ *
+ * Unbekannte Felder werden abgewiesen statt still verworfen — eine Anfrage, die
+ * mehr schickt, als es gibt, ist ein Programmierfehler oder ein Versuch.
+ *
+ * Das Passwort wird nicht getrimmt (Leerzeichen können dazugehören), aber
+ * Steuerzeichen werden abgewiesen: Ein beim Einfügen mitkopierter Zeilenumbruch
+ * ergäbe sonst ein Passwort, das der Server ablehnt, ohne dass man den Grund
+ * sieht. Ein leeres Passwort heißt „unverändert“ — ob dann eins gespeichert ist,
+ * prüft das Speichern.
+ */
+export function pruefeMailEingabe(roh: unknown): MailEingabeErgebnis {
+  if (roh === null || typeof roh !== "object" || Array.isArray(roh)) {
+    return { ok: false, fehler: { allgemein: "Die Anfrage enthält keine Werte." } };
+  }
+  const daten = roh as Record<string, unknown>;
+  const fehler: Partial<Record<MailEingabeFeld | "allgemein", string>> = {};
+
+  const unbekannt = Object.keys(daten).filter((k) => !(FELDER as readonly string[]).includes(k));
+  if (unbekannt.length > 0) fehler.allgemein = `Unbekannte Felder: ${unbekannt.join(", ")}.`;
+
+  // Server
+  let host = "";
+  if (typeof daten.host !== "string" || daten.host.trim() === "") {
+    fehler.host = "Bitte den Server angeben.";
+  } else {
+    host = daten.host.trim().toLowerCase();
+    if (host.length > HOST_MAX_LAENGE || !HOST_MUSTER.test(host)) {
+      fehler.host = "Bitte nur den Namen des Servers angeben, etwa smtp.example.org — ohne https://, Port oder Pfad.";
+    }
+  }
+
+  // Port
+  const port = daten.port;
+  if (typeof port !== "number" || !Number.isInteger(port) || !istErlaubterPort(port)) {
+    fehler.port = `Erlaubt sind die Ports ${ERLAUBTE_PORTS.join(", ")}.`;
+  }
+
+  // Verschlüsselung — eine Option „unverschlüsselt“ gibt es nicht.
+  if (!istVerschluesselung(daten.verschluesselung)) {
+    fehler.verschluesselung = "Bitte STARTTLS oder SSL/TLS wählen.";
+  }
+
+  // Benutzer
+  const benutzer = alsOptionalerText(daten.benutzer);
+  if (benutzer === undefined) fehler.benutzer = "Ungültiger Wert.";
+  else if (benutzer && (benutzer.length > BENUTZER_MAX_LAENGE || STEUERZEICHEN.test(benutzer))) {
+    fehler.benutzer = `Der Benutzer ist zu lang oder enthält Steuerzeichen (höchstens ${BENUTZER_MAX_LAENGE} Zeichen).`;
+  }
+
+  // Passwort
+  let passwort: string | null = null;
+  if (daten.passwort !== undefined && daten.passwort !== null) {
+    if (typeof daten.passwort !== "string") fehler.passwort = "Ungültiger Wert.";
+    else if (daten.passwort.length > PASSWORT_MAX_LAENGE) {
+      fehler.passwort = `Das Passwort ist zu lang (höchstens ${PASSWORT_MAX_LAENGE} Zeichen).`;
+    } else if (STEUERZEICHEN.test(daten.passwort)) {
+      fehler.passwort = "Das Passwort enthält einen Zeilenumbruch oder ein anderes Steuerzeichen — beim Einfügen mitkopiert?";
+    } else if (daten.passwort !== "") passwort = daten.passwort;
+  }
+
+  // Absender
+  let absenderName = "";
+  if (typeof daten.absenderName !== "string" || daten.absenderName.trim() === "") {
+    fehler.absenderName = "Bitte den Namen angeben, der als Absender erscheint.";
+  } else {
+    absenderName = daten.absenderName.trim();
+    if (absenderName.length > ABSENDERNAME_MAX_LAENGE || STEUERZEICHEN.test(absenderName)) {
+      fehler.absenderName = `Der Name ist zu lang oder enthält Steuerzeichen (höchstens ${ABSENDERNAME_MAX_LAENGE} Zeichen).`;
+    }
+  }
+
+  let absenderAdresse = "";
+  if (typeof daten.absenderAdresse !== "string" || daten.absenderAdresse.trim() === "") {
+    fehler.absenderAdresse = "Bitte die Absenderadresse angeben.";
+  } else {
+    absenderAdresse = daten.absenderAdresse.trim();
+    const problem = adressProblem(absenderAdresse);
+    if (problem) fehler.absenderAdresse = `Die Absenderadresse ${problem}`;
+  }
+
+  const antwortAn = alsOptionalerText(daten.antwortAn);
+  if (antwortAn === undefined) fehler.antwortAn = "Ungültiger Wert.";
+  else if (antwortAn) {
+    const problem = adressProblem(antwortAn);
+    if (problem) fehler.antwortAn = `Die Antwortadresse ${problem}`;
+  }
+
+  const dmsEmail = alsOptionalerText(daten.dmsEmail);
+  if (dmsEmail === undefined) fehler.dmsEmail = "Ungültiger Wert.";
+  else if (dmsEmail) {
+    const problem = adressProblem(dmsEmail);
+    if (problem) fehler.dmsEmail = `Das DMS-Postfach ${problem}`;
+  }
+
+  if (Object.keys(fehler).length > 0) return { ok: false, fehler };
+  return {
+    ok: true,
+    werte: {
+      host,
+      port: port as number,
+      verschluesselung: daten.verschluesselung as MailVerschluesselungWert,
+      benutzer: benutzer ?? null,
+      passwort,
+      absenderName,
+      absenderAdresse,
+      antwortAn: antwortAn ?? null,
+      dmsEmail: dmsEmail ?? null,
+    },
+  };
+}
+
+// -----------------------------------------------------------------------------
+// Vorrang der Quellen (E-25)
+// -----------------------------------------------------------------------------
+
+/** Alles, was nodemailer für den Versand braucht — gleich aus welcher Quelle. */
+export type SmtpZugang = {
+  quelle: MailQuelle;
+  host: string;
+  port: number;
+  /** Von Anfang an TLS (465). */
+  secure: boolean;
+  /** STARTTLS erzwingen: ohne Verschlüsselung keine Anmeldung, kein Versand. */
+  requireTLS: boolean;
+  benutzer: string | null;
+  passwort: string | null;
+  absenderName: string;
+  absenderAdresse: string;
+  antwortAn: string | null;
+};
+
+/** Die gespeicherte Zeile, geprüft und mit entschlüsseltem Passwort. */
+export type GespeicherteMailWerte = Omit<MailEingabe, "dmsEmail">;
+
+/** Die Variablen der `.env`, die den Mailversand betreffen. */
+export type MailUmgebung = {
+  SMTP_HOST?: string;
+  SMTP_PORT?: string;
+  SMTP_SECURE?: string;
+  SMTP_USER?: string;
+  SMTP_PASSWORD?: string;
+  MAIL_ABSENDER_NAME?: string;
+  MAIL_ABSENDER_ADRESSE?: string;
+  MAIL_ANTWORT_AN?: string;
+  DMS_EMAIL?: string;
+};
+
+const UMGEBUNG_SCHLUESSEL = [
+  "SMTP_HOST",
+  "SMTP_PORT",
+  "SMTP_SECURE",
+  "SMTP_USER",
+  "SMTP_PASSWORD",
+  "MAIL_ABSENDER_NAME",
+  "MAIL_ABSENDER_ADRESSE",
+  "MAIL_ANTWORT_AN",
+  "DMS_EMAIL",
+] as const satisfies readonly (keyof MailUmgebung)[];
+
+/** Liest genau die Mail-Variablen aus einer Umgebung wie `process.env`. */
+export function mailUmgebung(env: Record<string, string | undefined>): MailUmgebung {
+  const werte: MailUmgebung = {};
+  for (const schluessel of UMGEBUNG_SCHLUESSEL) werte[schluessel] = env[schluessel];
+  return werte;
+}
+
+export type AufgeloesteMailKonfiguration = {
+  /** null: kein SMTP-Zugang — in der Entwicklung gehen Mails in die Konsole. */
+  smtp: SmtpZugang | null;
+  dms: { adresse: string; quelle: MailQuelle } | null;
+  /**
+   * Gesetzt, wenn es eine gespeicherte Konfiguration gibt, sie aber nicht gilt
+   * (nicht lesbar, ungültig, Passwort nicht zu entschlüsseln). Dann greift der
+   * Rückfall, und die Oberfläche soll das sagen.
+   */
+  stoerung: string | null;
+};
+
+/** Zugang aus den Einstellungen. Die Verschlüsselung ist nie abschaltbar. */
+export function zugangAusEinstellungen(w: GespeicherteMailWerte): SmtpZugang {
+  return {
+    quelle: "OBERFLAECHE",
+    host: w.host,
+    port: w.port,
+    secure: w.verschluesselung === "TLS",
+    requireTLS: w.verschluesselung === "STARTTLS",
+    benutzer: w.benutzer,
+    passwort: w.benutzer ? w.passwort : null,
+    absenderName: w.absenderName,
+    absenderAdresse: w.absenderAdresse,
+    antwortAn: w.antwortAn,
+  };
+}
+
+/**
+ * Zugang aus der `.env` — genau das bisherige Verhalten des Mailers, damit kein
+ * heute laufender Server bricht: konfiguriert, sobald SMTP_HOST und
+ * MAIL_ABSENDER_ADRESSE gesetzt sind; `SMTP_SECURE=true` für Port 465, sonst
+ * STARTTLS nur, wenn der Server es anbietet (kein requireTLS).
+ */
+export function zugangAusUmgebung(env: MailUmgebung, standardAbsenderName: string): SmtpZugang | null {
+  if (!env.SMTP_HOST || !env.MAIL_ABSENDER_ADRESSE) return null;
+  return {
+    quelle: "ENV",
+    host: env.SMTP_HOST,
+    port: Number(env.SMTP_PORT ?? 587),
+    secure: env.SMTP_SECURE === "true",
+    requireTLS: false,
+    benutzer: env.SMTP_USER ? env.SMTP_USER : null,
+    passwort: env.SMTP_USER ? (env.SMTP_PASSWORD ?? null) : null,
+    absenderName: env.MAIL_ABSENDER_NAME ?? standardAbsenderName,
+    absenderAdresse: env.MAIL_ABSENDER_ADRESSE,
+    antwortAn: env.MAIL_ANTWORT_AN || null,
+  };
+}
+
+/**
+ * Entscheidet, was gilt (E-25: Einstellungen vor `.env`).
+ *
+ * Der SMTP-Zugang kommt als Ganzes aus EINER Quelle — Server aus den
+ * Einstellungen und Passwort aus der `.env` ergäben einen Zugang, den niemand
+ * so eingetragen hat. Das DMS-Postfach (E-29) fällt dagegen einzeln zurück: Wer
+ * den SMTP-Zugang in die Einstellungen holt und das DMS-Feld leer lässt,
+ * verliert damit nicht still die Zustellung an das DMS.
+ */
+export function loeseMailKonfigurationAuf(eingang: {
+  gespeichert: GespeicherteMailWerte | null;
+  gespeicherteDmsAdresse: string | null;
+  env: MailUmgebung;
+  standardAbsenderName: string;
+  stoerung: string | null;
+}): AufgeloesteMailKonfiguration {
+  const smtp = eingang.gespeichert
+    ? zugangAusEinstellungen(eingang.gespeichert)
+    : zugangAusUmgebung(eingang.env, eingang.standardAbsenderName);
+
+  const dmsAusUmgebung = eingang.env.DMS_EMAIL?.trim();
+  const dms = eingang.gespeicherteDmsAdresse
+    ? { adresse: eingang.gespeicherteDmsAdresse, quelle: "OBERFLAECHE" as const }
+    : dmsAusUmgebung
+      ? { adresse: dmsAusUmgebung, quelle: "ENV" as const }
+      : null;
+
+  return { smtp, dms, stoerung: eingang.stoerung };
+}
+
+/**
+ * Prüft eine aus der Datenbank gelesene Zeile mit denselben Regeln wie die
+ * Eingabe. Eine Zeile, die per SQL am Formular vorbei geändert wurde, soll nicht
+ * gelten — dann greift der Rückfall (Grundsatz der Einstellungen: Eine kaputte
+ * Einstellung legt nichts lahm). Das Passwort prüft das Entschlüsseln.
+ */
+export function pruefeGespeicherteZeile(zeile: {
+  host: string;
+  port: number;
+  verschluesselung: string;
+  benutzer: string | null;
+  absenderName: string;
+  absenderAdresse: string;
+  antwortAn: string | null;
+  dmsEmail: string | null;
+}): { ok: true; werte: Omit<GespeicherteMailWerte, "passwort">; dmsEmail: string | null } | { ok: false; problem: string } {
+  const ergebnis = pruefeMailEingabe({
+    host: zeile.host,
+    port: zeile.port,
+    verschluesselung: zeile.verschluesselung,
+    benutzer: zeile.benutzer,
+    absenderName: zeile.absenderName,
+    absenderAdresse: zeile.absenderAdresse,
+    antwortAn: zeile.antwortAn,
+    dmsEmail: zeile.dmsEmail,
+  });
+  if (!ergebnis.ok) return { ok: false, problem: Object.keys(ergebnis.fehler).join(", ") };
+  const w = ergebnis.werte;
+  return {
+    ok: true,
+    werte: {
+      host: w.host,
+      port: w.port,
+      verschluesselung: w.verschluesselung,
+      benutzer: w.benutzer,
+      absenderName: w.absenderName,
+      absenderAdresse: w.absenderAdresse,
+      antwortAn: w.antwortAn,
+    },
+    dmsEmail: w.dmsEmail,
+  };
+}
+
+// -----------------------------------------------------------------------------
+// Optionen für nodemailer
+// -----------------------------------------------------------------------------
+
+/**
+ * Zeitgrenzen. Ohne sie wartete nodemailer bis zu zwei Minuten — bei
+ * /api/auth/anmelden also genau der Login.
+ */
+export const VERSAND_ZEITGRENZEN = { connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 };
+
+function gemeinsameOptionen(z: SmtpZugang) {
+  return {
+    host: z.host,
+    port: z.port,
+    secure: z.secure,
+    ...(z.requireTLS ? { requireTLS: true } : {}),
+    auth: z.benutzer ? { user: z.benutzer, pass: z.passwort ?? undefined } : undefined,
+  };
+}
+
+/** Der Verbindungspool für den Versand: ein Handshake für viele Mails statt einer je Mail. */
+export function poolOptionen(z: SmtpZugang): SMTPPool.Options {
+  return { ...gemeinsameOptionen(z), pool: true, maxConnections: 3, ...VERSAND_ZEITGRENZEN };
+}
+
+/** Eine einzelne Verbindung für „Verbindung prüfen“ — kein Pool, der offen bliebe. */
+export function pruefOptionen(z: SmtpZugang, zeitgrenzen = VERSAND_ZEITGRENZEN): SMTPTransport.Options {
+  return { ...gemeinsameOptionen(z), ...zeitgrenzen };
+}
+
+// -----------------------------------------------------------------------------
+// Fehlercodes in Klartext
+// -----------------------------------------------------------------------------
+
+const ERKLAERUNG: Record<string, string> = {
+  EAUTH:
+    "Benutzer oder Passwort abgelehnt. Bei Microsoft 365 oder Google ist meist ein App-Passwort oder eine " +
+    "Freischaltung für SMTP nötig.",
+  EDNS: "Den Server-Namen gibt es nicht. Ist er richtig geschrieben?",
+  ETIMEDOUT:
+    "Der Server antwortet nicht. Meist passen Port und Verschlüsselung nicht zusammen (587 mit STARTTLS, " +
+    "465 mit SSL/TLS), oder eine Firewall sperrt den Port.",
+  ESOCKET:
+    "Die Verbindung kam nicht zustande. Meist passen Port und Verschlüsselung nicht zusammen (587 mit " +
+    "STARTTLS, 465 mit SSL/TLS), oder der Server nimmt auf diesem Port keine Verbindungen an.",
+  ETLS: "Die Verschlüsselung ist gescheitert: Der Server bietet auf diesem Port kein STARTTLS an.",
+  ECONNECTION: "Der Server hat die Verbindung abgebrochen.",
+  EPROTOCOL: "Der Server antwortet nicht wie ein Mailserver. Stimmen Server und Port?",
+};
+
+const ZERTIFIKAT = /certificate|self[- ]signed|CERT_|altnames/i;
+const ZERTIFIKAT_ERKLAERUNG =
+  "Das Zertifikat des Servers ist ungültig oder passt nicht zum angegebenen Namen. Bitte den Namen verwenden, " +
+  "auf den das Zertifikat ausgestellt ist (etwa smtp.office365.com statt einer IP-Adresse).";
+
+const ANTWORT_MAX_LAENGE = 300;
+
+export type MailFehlerErklaerung = {
+  /** nodemailer-Code wie EAUTH, oder null. */
+  code: string | null;
+  /** Erklärung auf Deutsch. */
+  meldung: string;
+  /** Die Antwort des Servers bzw. die Fehlermeldung, gekürzt — für Fachleute, klein dahinter. */
+  antwort: string | null;
+};
+
+/**
+ * Macht aus einem nodemailer-Fehler eine Erklärung auf Deutsch.
+ *
+ * `geheimnisse` (das Passwort) werden aus der Antwort entfernt — im Klartext
+ * und Base64-kodiert, wie AUTH LOGIN es überträgt. nodemailer schreibt das
+ * Passwort nach heutigem Stand nicht in Fehlermeldungen; das hier stellt
+ * sicher, dass es auch ein künftiger Server, der den Befehl zurückspiegelt,
+ * nicht bis in die Oberfläche schafft.
+ */
+export function erklaereMailFehler(fehler: unknown, geheimnisse: (string | null | undefined)[] = []): MailFehlerErklaerung {
+  const code =
+    fehler && typeof fehler === "object" && typeof (fehler as { code?: unknown }).code === "string"
+      ? ((fehler as { code: string }).code)
+      : null;
+  let antwort = fehler instanceof Error ? fehler.message : typeof fehler === "string" ? fehler : null;
+
+  if (antwort) {
+    for (const geheim of geheimnisse) {
+      if (!geheim || geheim.length < 4) continue;
+      for (const form of [geheim, base64(geheim)]) antwort = antwort.split(form).join("[entfernt]");
+    }
+    antwort = antwort.replace(/\s+/g, " ").trim();
+    if (antwort.length > ANTWORT_MAX_LAENGE) antwort = `${antwort.slice(0, ANTWORT_MAX_LAENGE - 1)}…`;
+  }
+
+  const meldung =
+    antwort && ZERTIFIKAT.test(antwort)
+      ? ZERTIFIKAT_ERKLAERUNG
+      : (code && ERKLAERUNG[code]) || "Die Verbindung zum Mailserver ist gescheitert.";
+  return { code, meldung, antwort: antwort || null };
+}
+
+/** Base64 ohne Buffer (läuft auch im Browser). */
+function base64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binaer = "";
+  for (const b of bytes) binaer += String.fromCharCode(b);
+  return btoa(binaer);
+}
