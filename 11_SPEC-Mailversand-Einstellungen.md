@@ -5,8 +5,8 @@ Freigabe von P3 entschieden: Die Konten liegen nicht bei Microsoft, der Versand 
 Passwort, ohne Anbieter-Vorlagen. Umsetzung in Phasen nach Abschnitt 8, jede einzeln freizugeben. Stand:
 P1 bis P4 umgesetzt, P5 geprüft (Durchstich 880 von 880, beide Review-Befunde behoben). Die offenen Punkte sind
 am 17.12.2026 entschieden (8.1, „Entscheidungen vom 17.12.2026“). Der Deploy ist laut Projektverantwortlichem
-erfolgt. **Neu am 19.12.2026:** Nachtrag P6 zu Befund 1 aus der Prüfung vor dem Deploy (Abschnitt 10), noch nicht
-freigegeben.
+erfolgt. **Neu am 19.12.2026:** Nachtrag P6 zu Befund 1 aus der Prüfung vor dem Deploy (Abschnitt 10), am selben
+Tag freigegeben (E-32 = A, E-33 = A, E-34 = B) und umgesetzt; Merge und Deploy stehen aus.
 
 ---
 
@@ -118,7 +118,9 @@ Umgesetzt mit zwei Abweichungen (Abschnitt 8.1): `aktualisiertVonId` ohne Relati
   - Lässt sich die Zeile nicht lesen oder das Passwort nicht entschlüsseln (z. B. weil sich `ENCRYPTION_KEY`
     geändert hat), geht eine Warnung ins Log und der Rückfall greift. Nach dem Grundsatz der Einstellungen legt
     das nichts lahm.
-  - Für den reinen Lesefehler gilt das nicht ohne Weiteres: siehe Nachtrag P6 (Abschnitt 10).
+  - **Geändert mit Nachtrag P6 (Abschnitt 10):** Scheitert nur das Lesen, gilt der zuletzt gelesene Stand
+    weiter, und der Prozess versucht es nach 5 Sekunden erneut. Der Rückfall auf die `.env` bleibt für eine
+    ungültige Zeile, ein nicht entschlüsselbares Passwort und einen Prozess, der noch nie gelesen hat.
 - **Ohne Neustart:**
   - Jeder Prozess merkt sich die Konfiguration höchstens 30 Sekunden lang, Schlüssel ist `aktualisiertAm`.
   - Ändert sie sich, schließt der Mailer den alten Verbindungspool und baut einen neuen.
@@ -692,8 +694,8 @@ behoben. Auf den Server geht es erst nach eigener Freigabe.
 - **Nachtrag 19.12.2026:**
   - Der Deploy ist laut Projektverantwortlichem erfolgt. Die Schritte auf dem Server (`healthy`, Testmail,
     Anmeldelink für ein Konto ohne Admin-Rolle) hat Claude nicht selbst geprüft.
-  - Aus der Prüfung vor dem Deploy sind zwei Befunde offen: Befund 1 (Nachtrag P6, Abschnitt 10) und Befund 2
-    (veraltete SMTP-Hinweise in der Doku, E-34).
+  - Aus der Prüfung vor dem Deploy kamen zwei Befunde: Befund 1 (Nachtrag P6, Abschnitt 10) und Befund 2
+    (veraltete SMTP-Hinweise in der Doku, E-34). Beide sind am 19.12.2026 behoben, siehe 10.8.
 
 ## 9. Risiken und offene Punkte
 
@@ -708,15 +710,15 @@ behoben. Auf den Server geht es erst nach eigener Freigabe.
   in 8.1.
 - **Traefik-Variante (Befund aus P4):** Ohne SMTP ist die App hinter Traefik nicht erreichbar. Entschieden: so
   lassen, SMTP dort zuerst in die `.env`, siehe 8.1.
-- **Lesefehler (Befund 1):** Ein einzelner gescheiterter Lesezugriff legt heute den Versand bis zu
-  30 Sekunden lahm. Siehe Nachtrag P6, Abschnitt 10.
+- **Lesefehler (Befund 1):** Bis P6 legte ein einzelner gescheiterter Lesezugriff den Versand bis zu
+  30 Sekunden lahm. Mit P6 behoben; was bleibt, steht in 10.6 und 10.7.
 - **Zielsperre (P5):** Sie sperrt nur den Server des Portals selbst, nicht private Netze, und sie prüft beim
   Prüfen und Speichern, nicht bei jedem Versand. Siehe 8.1.
 
 ## 10. Nachtrag P6: Ein Lesefehler legt den Versand nicht lahm (Befund 1)
 
-**Status: Entwurf vom 19.12.2026, noch nicht freigegeben.** Kein Code vor der Freigabe. Die Entscheidungen
-E-32 bis E-34 stehen in 10.2.
+**Status: freigegeben am 19.12.2026** (Projektverantwortlicher): E-32 = A, E-33 = A, E-34 = B, die Annahmen
+A-0 bis A-4 wie in 10.6. Umgesetzt am selben Tag, Stand in 10.8.
 
 ### 10.1 Befund
 
@@ -841,3 +843,65 @@ Gefunden bei der Prüfung vor dem Deploy, geprüft am Code von `main` (7d1c43a).
   lesen“). Das ist irreführend, aber harmlos.
 - **Kein zweiter Versuch für Mails, die als FEHLER enden.** Das ist älter als diese SPEC.
 - **Befund 2** (veraltete SMTP-Hinweise in der Doku): siehe E-34.
+
+### 10.8 Stand der Umsetzung
+
+**P6 ist umgesetzt (19.12.2026).** Freigegeben wie empfohlen: E-32 = A, E-33 = A, E-34 = B, Annahmen A-0 bis A-4.
+
+- **Dateien:**
+  - `src/lib/mail-konfiguration-io.ts`:
+    - `leseStand` liest die Zeile und trennt den Lesefehler von einer ungültigen Zeile.
+    - `ladeFrisch` und `ladeMailKonfiguration` halten den zuletzt gelesenen Stand. Einen Lesefehler halten sie
+      nur `ZWISCHENSPEICHER_FEHLER_MS` (5 Sekunden), gezählt ab dem Ende des gescheiterten Lesens.
+    - `speichereMailKonfiguration` liest `vorher` streng und setzt nach dem Speichern den zuletzt gelesenen
+      Stand.
+    - Der Kopfkommentar ist angepasst (Grundsätze 1 und 3).
+  - `src/lib/mail-einstellungen-io.ts`: reicht den Prüf-Parameter `lese` an das Speichern durch.
+  - `src/app/api/health/route.ts`: nur der Kommentar zum Leseabstand.
+  - Prüfskripte: `pruefe-mailversand-db.ts` und `pruefe-mailversand.ts`.
+- **Abweichungen vom Entwurf (10.3), mit Grund:**
+  - **`src/lib/mail-einstellungen-io.ts` ändert sich doch,** aber nur um ein Durchreichen von `lese` in
+    `aendereMailversand`. Sonst ließe sich der Abbruch über den ganzen Ablauf (Audit, Warnung) nicht prüfen.
+  - **`src/app/api/health/route.ts`:** Nur der Kommentar zum Leseabstand ist angepasst, der Code nicht.
+- **Entscheidungen im Bau:**
+  - **Lesefehler nachstellen:** Der Prüf-Parameter `lese` ersetzt das Lesen der Zeile. Ihn gibt es an
+    `ladeMailKonfiguration`, `speichereMailKonfiguration` und `aendereMailversand`. Eine Prüfung im Quelltext
+    stellt sicher, dass die Anwendung ihn nur durchreicht.
+  - **`vergissMailKonfiguration` vergisst auch den zuletzt gelesenen Stand.** Außer den Prüfskripten ruft es
+    nur das Speichern auf, und das setzt den Stand gleich wieder auf `nachher`. So lässt sich der Start ohne
+    gelesenen Stand prüfen.
+  - **Abbruch beim Speichern als eigene Ausnahme mit Ursache** („… lässt sich nicht lesen; es wurde nichts
+    gespeichert“). Im Log steht sie über `mitFehlerbehandlung`, die Oberfläche zeigt den allgemeinen Text.
+  - **Die 5 Sekunden zählen ab dem Ende des gescheiterten Lesens** (Befund aus dem Review). Prisma gibt erst
+    nach seiner Zeitgrenze auf, 5 Sekunden beim Verbindungsaufbau und 10 Sekunden, wenn der Pool erschöpft ist.
+    Ab dem Beginn gezählt, wäre der Eintrag beim Ablegen schon abgelaufen. Dann wartete jeder Aufrufer die
+    Zeitgrenze erneut ab, auch der Healthcheck.
+  - **Eine Zeile, an der schon die Prüfung scheitert** (eine Ausnahme statt eines Befunds), gilt als ungültig,
+    nicht als Lesefehler. Vorher landete sie im selben `catch` wie der Lesefehler.
+- **Geprüft:**
+  - `pruefe-mailversand-db.ts`: 11 neue Prüfungen zu den Punkten 1 bis 6 der Abnahme, 83 insgesamt, grün.
+    Abschnitt 3b läuft wie auf dem Server ohne SMTP in der `.env` (A-0). Nur der Fall „noch nie gelesen“ hat
+    SMTP in der `.env`, damit der Rückfall sichtbar ist.
+  - `pruefe-mailversand.ts`: 2 neue Prüfungen im Quelltext (Abbruch vor dem Schreiben, kein eigener Leser in
+    der Anwendung), 168 insgesamt, grün.
+  - Gegenproben, jede mit dem alten Verhalten an genau einer Stelle:
+    - Lesefehler 30 Sekunden gehalten: 4 Prüfungen rot.
+    - `.env` statt des zuletzt gelesenen Stands: 6 rot.
+    - Speichern trotz Lesefehler: 2 rot, dazu 1 im Quelltext.
+    - Ohne `nachher` als zuletzt gelesenen Stand: 1 rot.
+    - Lesefehler ab dem Beginn des Lesens gezählt: 1 rot.
+  - `npm run pruefen`: 1528 in 21 Skripten, grün. `tsc` ohne Fehler.
+  - `npm run pruefen:db` gegen eine örtliche PostgreSQL 16 mit allen 26 Migrationen und Seed: 19 + 18 + 82,
+    grün.
+  - Produktions-Build grün. Kein neuer Durchstich (A-4).
+- **Review:** Ein unabhängiger Review des Diffs fand keinen ernsten Fehler.
+  - Einen kleinen echten Befund gab es: die Zählung der 5 Sekunden, siehe oben. Er ist behoben.
+  - Dazu kamen vier Kleinigkeiten an den Prüfungen und an dieser SPEC. Alle sind übernommen:
+    - der Server-Fall ohne SMTP in der `.env`;
+    - die Ursache auch beim Abbruch über `aendereMailversand`;
+    - gezählte Fehlversuche;
+    - die Abweichungen oben.
+- **Befund 2 (E-34 = B):** `0_LIESMICH.md` und `gbs-campus/UEBERGABE.md` beschreiben den Mailversand über die
+  Einstellungen und den Stand nach dem Deploy. Dazu kommt ein Eintrag für `12_Datenmodell.html`.
+- **Deploy (nach Freigabe des Merge):** wie in 8.1, ohne Migration. Danach meldet das Log bei einem Lesefehler
+  „… lässt sich nicht lesen (Code). Es gilt der zuletzt gelesene Stand.“

@@ -592,10 +592,31 @@ async function main() {
       speichern.indexOf("(optionen.pruefe ?? pruefeVerbindung)(zugang)") < speichern.indexOf("prisma.mailKonfiguration.upsert(") &&
       speichern.indexOf("prisma.mailKonfiguration.upsert(") < speichern.indexOf("vergissMailKonfiguration();"),
   );
+  const liestBisher = "const bisher = await leseStand(optionen.lese ?? leseZeile);";
   pruefe(
     "Speichern liest den bisherigen Stand frisch, nach der Prüfung und vor dem Schreiben (Weg der Warnung, E-27)",
-    speichern.indexOf("const vorher = await ladeFrisch();") > speichern.indexOf("(optionen.pruefe ?? pruefeVerbindung)(zugang)") &&
-      speichern.indexOf("const vorher = await ladeFrisch();") < speichern.indexOf("prisma.mailKonfiguration.upsert("),
+    speichern.indexOf(liestBisher) > speichern.indexOf("(optionen.pruefe ?? pruefeVerbindung)(zugang)") &&
+      speichern.indexOf(liestBisher) < speichern.indexOf("prisma.mailKonfiguration.upsert("),
+  );
+  const abbruchStelle = speichern.search(/if \(!bisher\.ok\) \{\s*throw new Error\(/);
+  pruefe(
+    "Speichern bricht ab, wenn sich der bisherige Stand nicht lesen lässt — vor dem Schreiben (Nachtrag P6, E-33)",
+    abbruchStelle > speichern.indexOf(liestBisher) && abbruchStelle < speichern.indexOf("prisma.mailKonfiguration.upsert("),
+  );
+  // Den Leser tauschen nur die Prüfskripte; die Anwendung reicht ihn höchstens
+  // durch. Das io-Modul selbst deklariert den Parameter und zählt nicht mit.
+  const leserIn = readdirSync("src", { recursive: true, encoding: "utf8" })
+    .filter((datei) => /\.(ts|tsx)$/.test(datei))
+    .map((datei) => ({ datei: datei.replace(/\\/g, "/"), text: lies(`src/${datei}`) }))
+    .filter(({ datei }) => datei !== "lib/mail-konfiguration-io.ts")
+    .filter(({ text }) => /\blese: |(?<!function )ladeMailKonfiguration\([^)]/.test(text))
+    .map(({ datei, text }) => ({ datei, stellen: [...text.matchAll(/\blese: [^,;)}]+|(?<!function )ladeMailKonfiguration\([^)][^)]*\)/g)].map((m) => m[0].trim()) }));
+  pruefe(
+    "keinen eigenen Leser in der Anwendung: nur das Durchreichen von optionen.lese",
+    leserIn.length === 1 &&
+      leserIn[0].datei === "lib/mail-einstellungen-io.ts" &&
+      leserIn[0].stellen.every((stelle) => stelle === "lese: optionen.lese"),
+    leserIn,
   );
   pruefe(
     "gespeichert wird nur Geheimtext",
@@ -1284,7 +1305,7 @@ async function main() {
 
   // Soll-Zahl: Ein Abschnitt, der still nicht läuft (etwa weil ein früher Abbruch
   // ihn überspringt), fällt so auf. Beim Ergänzen anheben.
-  const ERWARTET = 166;
+  const ERWARTET = 168;
   // vorgegriffen, damit sich die Prüfung selbst mitzählt.
   const gelaufen = geprueft + 1;
   pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
