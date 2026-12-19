@@ -47,6 +47,7 @@ import {
   speichereMailKonfiguration,
   zugangAusEingabe,
   type EingabeFehler,
+  type ZeilenLeser,
 } from "@/lib/mail-konfiguration-io";
 
 /** Wer handelt — die Felder, die die Abläufe brauchen (aus `AngemeldeteBenutzer`). */
@@ -168,17 +169,20 @@ export type AenderungsErgebnis =
 
 /**
  * Speichert, schreibt das Audit und warnt Administratoren und Schulleitung
- * (E-27). `pruefe` nur für die Prüfskripte.
+ * (E-27). `pruefe` und `lese` nur für die Prüfskripte.
+ *
+ * Lässt sich der bisherige Stand nicht lesen, wirft es, bevor etwas gespeichert
+ * ist (E-33): kein Audit „geändert“, keine Warnung.
  */
 export async function aendereMailversand(
   roh: unknown,
   akteur: MailAkteur,
   headers?: Headers,
-  optionen: { pruefe?: Pruefer } = {},
+  optionen: { pruefe?: Pruefer; lese?: ZeilenLeser } = {},
 ): Promise<AenderungsErgebnis> {
   if (await pruefungGedrosselt(akteur.id)) return { ok: false, art: "GEDROSSELT" };
 
-  const ergebnis = await speichereMailKonfiguration(roh, akteur.id, { pruefe: optionen.pruefe });
+  const ergebnis = await speichereMailKonfiguration(roh, akteur.id, { pruefe: optionen.pruefe, lese: optionen.lese });
   if (!ergebnis.ok) {
     if (ergebnis.art === "EINGABE") return ergebnis;
     // Auch der gescheiterte Versuch steht im Audit: Wiederholte Fehlschläge mit

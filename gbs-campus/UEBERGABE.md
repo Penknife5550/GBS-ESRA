@@ -1,4 +1,4 @@
-# Übergabe — Stand 15.12.2026
+# Übergabe — Stand 19.12.2026
 
 Diese Datei ist der Einstieg in eine neue Arbeitssitzung. Sie enthält, was man wissen muss, ohne den
 bisherigen Gesprächsverlauf zu kennen: was zuerst zu tun ist, wie man das Projekt zum Laufen bringt,
@@ -13,7 +13,34 @@ Fachliche Fragen beantwortet [`../1_Bauplan.html`](../1_Bauplan.html), technisch
 
 ---
 
-## Neuester Stand (15.12.2026): Inbetriebnahme — es fehlt nur SMTP
+## Neuester Stand (19.12.2026): in Betrieb, Mailversand über die Einstellungen
+
+- **Mailversand in der Oberfläche:** [Pull Request #1](https://github.com/Penknife5550/GBS-ESRA/pull/1) ist am
+  17.12.2026 nach `main` gemerged (Planung und Stand: [`../11_SPEC-Mailversand-Einstellungen.md`](../11_SPEC-Mailversand-Einstellungen.md)).
+  - Den SMTP-Zugang trägt der Admin unter Einstellungen → E-Mail-Versand ein. Die `.env` gilt nur noch, solange
+    dort nichts gespeichert ist (E-25).
+  - Das erste Admin-Konto entsteht ohne Mail: `sudo docker exec -it gbs-app node admin-anlegen.js`
+    ([`../DEPLOY.md`](../DEPLOY.md), Abschnitt 6).
+- **Deploy:** laut Projektverantwortlichem erfolgt, das Portal ist online. Noch nicht bestätigt:
+  `gbs-app` steht auf `healthy`, die Testmail kommt an, und ein Konto ohne Admin-Rolle meldet sich per
+  Anmeldelink an.
+- **Fachlicher Test:** Die Schulleitung testet mit eigenen Testkonten je Rolle. Die Anleitung dazu liegt nicht
+  im Repo.
+- **Offen:**
+  - Nachtrag P6 (Abschnitt 10 der Mailversand-SPEC): Ein einzelner Lesefehler der Datenbank soll den Versand
+    nicht mehr bis zu 30 Sekunden lahmlegen. Freigegeben und umgesetzt am 19.12.2026, Merge und Deploy stehen
+    aus.
+  - [`../12_Datenmodell.html`](../12_Datenmodell.html): Übersicht aller Tabellen nach Modulen, kommt mit P6
+    nach `main`.
+  - Branch `feat/oberflaeche`: hat Konflikte mit `main`, und seine Entscheidung E-25 kollidiert mit E-25 der
+    Mailversand-SPEC (Vorschlag: in E-31 umbenennen). Entscheidung des Projektverantwortlichen.
+  - Absage-Mail bei abgelehnter Anmeldung: Heute geht bei einer Ablehnung keine Mail hinaus. Entscheidung nach
+    der Rückmeldung der Schulleitung.
+
+## Stand 15.12.2026 (überholt): Inbetriebnahme — damals fehlte SMTP
+
+> Überholt seit dem Merge von Pull Request #1 am 17.12.2026: SMTP gehört jetzt in die Einstellungen, nicht mehr
+> in die `.env`. Der Abschnitt bleibt als Verlauf und für den Rückfall über die `.env` stehen.
 
 **Lage auf dem Server** (Caddy-Variante, gestartet im Hauptordner des Repos):
 

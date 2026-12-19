@@ -1,6 +1,6 @@
 /**
  * Gegenprobe für den Mailversand aus den Einstellungen — mit Datenbank
- * (11_SPEC-Mailversand-Einstellungen.md, Phasen P1 bis P4).
+ * (11_SPEC-Mailversand-Einstellungen.md, Phasen P1 bis P4 und Nachtrag P6).
  * Aufruf: npx tsx scripts/pruefe-mailversand-db.ts  (braucht die Datenbank)
  *
  * **Dieses Skript schreibt in die Datenbank.** Es legt die Zeile in
@@ -32,7 +32,9 @@ import {
   smtpKonfiguriert,
   speichereMailKonfiguration,
   vergissMailKonfiguration,
+  ZWISCHENSPEICHER_FEHLER_MS,
   ZWISCHENSPEICHER_MS,
+  type ZeilenLeser,
 } from "../src/lib/mail-konfiguration-io";
 import { sendeMail, sendeMailsUeber } from "../src/lib/mailer";
 import {
@@ -117,6 +119,31 @@ function mitFremdemSchluessel(klartext: string): string {
   const daten = Buffer.concat([cipher.update(klartext, "utf8"), cipher.final()]);
   return [iv.toString("base64"), cipher.getAuthTag().toString("base64"), daten.toString("base64")].join(":");
 }
+
+/** Nachtrag P6: ein Lesefehler, wie ihn Prisma bei einer weggebrochenen Datenbank meldet. Zählt mit. */
+let fehlVersuche = 0;
+const wirft: ZeilenLeser = async () => {
+  fehlVersuche++;
+  throw Object.assign(new Error("Datenbank nicht erreichbar"), { code: "P1001" });
+};
+
+/** Wie `wirft`, aber erst nach `ms` — wie ein Lesen, das an der Zeitgrenze der Verbindung scheitert. */
+const wirftNach =
+  (ms: number): ZeilenLeser =>
+  async () => {
+    await new Promise((fertig) => setTimeout(fertig, ms));
+    throw Object.assign(new Error("Zeitgrenze des Verbindungspools"), { code: "P2024" });
+  };
+
+/** Abstand für Zeitpunkte, die sicher nach einem Ablauf liegen sollen (das Lesen selbst dauert ein paar ms). */
+const RAND_MS = 1_000;
+
+/** Liest wie die Anwendung und zählt mit — so zeigt sich, ob überhaupt gelesen wurde. */
+let leseVersuche = 0;
+const zaehlt: ZeilenLeser = () => {
+  leseVersuche++;
+  return prisma.mailKonfiguration.findUnique({ where: { id: 1 } });
+};
 
 /** Fängt console.warn/console.info ab, solange `fn` läuft. */
 async function mitLog<T>(art: "warn" | "info" | "error", fn: () => Promise<T>): Promise<{ ergebnis: T; zeilen: string[] }> {
@@ -380,6 +407,113 @@ async function main() {
       [geladen.smtp?.host, kurzDanach.smtp?.host, spaeter.smtp?.host],
     );
     pruefe("der Zwischenspeicher hält höchstens 30 Sekunden", ZWISCHENSPEICHER_MS === 30_000);
+
+    // -------------------------------------------------------------------------
+    console.log("\n3b. Ein Lesefehler legt den Versand nicht lahm (Nachtrag P6, E-32 und E-33)");
+    // -------------------------------------------------------------------------
+    // Wie auf dem Server (A-0): SMTP steht nur in den Einstellungen, nicht in der .env.
+    setzeUmgebung({});
+    const t1 = Date.now();
+    const gelesen = await ladeMailKonfiguration(t1);
+    const tFehler = t1 + ZWISCHENSPEICHER_MS + 1;
+    const { ergebnis: beiFehler, zeilen: fehlerLog } = await mitLog("warn", () => ladeMailKonfiguration(tFehler, wirft));
+    pruefe(
+      "Lesefehler nach erfolgreichem Laden: der zuletzt gelesene Stand gilt weiter, SMTP bleibt eingerichtet",
+      gelesen.smtp?.host === "smtp-neu.example.org" &&
+        beiFehler.smtp?.quelle === "OBERFLAECHE" &&
+        beiFehler.smtp.host === "smtp-neu.example.org" &&
+        (await smtpKonfiguriert()),
+      [gelesen.smtp?.host, beiFehler.smtp?.quelle, beiFehler.smtp?.host],
+    );
+    pruefe(
+      "der Lesefehler steht einmal im Log, mit Code und dem Stand, der gilt — ohne Passwort",
+      fehlerLog.length === 1 &&
+        fehlerLog[0].includes("lässt sich nicht lesen (P1001)") &&
+        fehlerLog[0].includes("Es gilt der zuletzt gelesene Stand.") &&
+        !fehlerLog[0].includes(PASSWORT),
+      fehlerLog,
+    );
+
+    // Während des Ausfalls ändert ein anderer Prozess die Zeile.
+    await prisma.mailKonfiguration.update({ where: { id: 1 }, data: { host: "smtp-wieder.example.org" } });
+    leseVersuche = 0;
+    const imFenster = await ladeMailKonfiguration(tFehler + ZWISCHENSPEICHER_FEHLER_MS - 1, zaehlt);
+    pruefe(
+      "innerhalb von 5 Sekunden nach dem Lesefehler wird nicht erneut gelesen",
+      leseVersuche === 0 && imFenster.smtp?.host === "smtp-neu.example.org" && ZWISCHENSPEICHER_FEHLER_MS === 5_000,
+      { leseVersuche, host: imFenster.smtp?.host },
+    );
+    fehlVersuche = 0;
+    const { ergebnis: zweiterFehler, zeilen: zweitesLog } = await mitLog("warn", () =>
+      ladeMailKonfiguration(tFehler + ZWISCHENSPEICHER_FEHLER_MS + RAND_MS, wirft),
+    );
+    pruefe(
+      "dauert der Ausfall an: erneut versucht, weiter der zuletzt gelesene Stand, keine zweite Warnung im Log",
+      fehlVersuche === 1 && zweiterFehler.smtp?.host === "smtp-neu.example.org" && zweitesLog.length === 0,
+      { fehlVersuche, zweitesLog },
+    );
+    const wieder = await ladeMailKonfiguration(tFehler + 2 * (ZWISCHENSPEICHER_FEHLER_MS + RAND_MS), zaehlt);
+    pruefe(
+      "nach 5 Sekunden wird neu gelesen (nicht erst nach 30) — die Änderung kommt an",
+      leseVersuche === 1 && wieder.smtp?.quelle === "OBERFLAECHE" && wieder.smtp.host === "smtp-wieder.example.org",
+      { leseVersuche, host: wieder.smtp?.host },
+    );
+
+    // Langsam scheiternd: Die 5 Sekunden zählen ab dem Ende des Lesens, nicht ab seinem Beginn.
+    const tLangsam = Date.now() + 100 * ZWISCHENSPEICHER_MS;
+    await mitLog("warn", () => ladeMailKonfiguration(tLangsam, wirftNach(150)));
+    leseVersuche = 0;
+    const nachLangsam = await ladeMailKonfiguration(tLangsam + ZWISCHENSPEICHER_FEHLER_MS + 20, zaehlt);
+    pruefe(
+      "scheitert das Lesen erst nach einer Weile, zählen die 5 Sekunden ab seinem Ende",
+      leseVersuche === 0 && nachLangsam.smtp?.host === "smtp-wieder.example.org",
+      { leseVersuche, host: nachLangsam.smtp?.host },
+    );
+
+    // Noch nie gelesen, wie direkt nach dem Start: dann gilt die .env wie bisher.
+    setzeUmgebung({ SMTP_HOST: "smtp.env.example", MAIL_ABSENDER_ADRESSE: "env@example.org", DMS_EMAIL: "dms-env@example.org" });
+    const t2 = Date.now();
+    const ohneStand = (await mitLog("warn", () => ladeMailKonfiguration(t2, wirft))).ergebnis;
+    pruefe(
+      "noch nie gelesen (Start): die .env gilt wie bisher, die Störung ist sichtbar",
+      ohneStand.smtp?.quelle === "ENV" && (ohneStand.stoerung ?? "").includes("nicht lesen"),
+      ohneStand.stoerung,
+    );
+    leseVersuche = 0;
+    const ohneStandImFenster = await ladeMailKonfiguration(t2 + ZWISCHENSPEICHER_FEHLER_MS - 1, zaehlt);
+    const ohneStandDanach = await ladeMailKonfiguration(t2 + ZWISCHENSPEICHER_FEHLER_MS + RAND_MS, zaehlt);
+    pruefe(
+      "auch diesen Rückfall hält der Prozess nur 5 Sekunden",
+      ohneStandImFenster.smtp?.quelle === "ENV" && leseVersuche === 1 && ohneStandDanach.smtp?.host === "smtp-wieder.example.org",
+      { leseVersuche, vorher: ohneStandImFenster.smtp?.quelle, danach: ohneStandDanach.smtp?.host },
+    );
+
+    await speichereMailKonfiguration({ ...EINGABE, host: "smtp3.example.org" }, AKTEUR, { pruefe: async () => ({ ok: true }) });
+    const nachSpeichern = (await mitLog("warn", () => ladeMailKonfiguration(Date.now() + 10 * ZWISCHENSPEICHER_MS, wirft))).ergebnis;
+    pruefe(
+      "Lesefehler direkt nach dem Speichern: es gilt der neue Zugang, nicht der alte und nicht die .env",
+      nachSpeichern.smtp?.quelle === "OBERFLAECHE" && nachSpeichern.smtp.host === "smtp3.example.org",
+      [nachSpeichern.smtp?.quelle, nachSpeichern.smtp?.host],
+    );
+
+    const zeileVorAbbruch = await prisma.mailKonfiguration.findUnique({ where: { id: 1 } });
+    let abbruch: unknown = null;
+    await speichereMailKonfiguration({ ...EINGABE, host: "smtp-nie.example.org" }, AKTEUR, {
+      pruefe: async () => ({ ok: true }),
+      lese: wirft,
+    }).catch((fehler: unknown) => {
+      abbruch = fehler;
+    });
+    const zeileNachAbbruch = await prisma.mailKonfiguration.findUnique({ where: { id: 1 } });
+    pruefe(
+      "Speichern bei unlesbarem bisherigem Stand: Abbruch mit Ursache, nichts gespeichert (E-33)",
+      abbruch instanceof Error &&
+        abbruch.message.includes("nichts gespeichert") &&
+        (abbruch.cause as { code?: string } | undefined)?.code === "P1001" &&
+        zeileNachAbbruch?.host === "smtp3.example.org" &&
+        zeileNachAbbruch.aktualisiertAm.getTime() === zeileVorAbbruch?.aktualisiertAm.getTime(),
+      { abbruch: String(abbruch), host: zeileNachAbbruch?.host },
+    );
 
     // -------------------------------------------------------------------------
     console.log("\n4. Eine kaputte Konfiguration legt nichts lahm");
@@ -711,6 +845,31 @@ async function main() {
         ) &&
         !c.befehle.some((z) => /^(AUTH|MAIL)\b/i.test(z)),
       rueckfallErgebnis,
+    );
+
+    // Nachtrag P6 (E-33): Lässt sich der bisherige Stand nicht lesen, wird weder
+    // gespeichert noch protokolliert noch gewarnt — die Route antwortet dann über
+    // mitFehlerbehandlung mit dem allgemeinen Fehler.
+    const auditVorAbbruch = (await auditSeitBeginn()).length;
+    const warnungenVorAbbruch = await prisma.emailVersand.count({ where: { vorlageCode: PROTOKOLL_WARNUNG, erstelltAm: { gte: beginn } } });
+    const zeileVorApiAbbruch = await prisma.mailKonfiguration.findUnique({ where: { id: 1 } });
+    let apiAbbruch: unknown = null;
+    await aendereMailversand({ ...NEU_C, absenderName: "Nie gespeichert" }, akteur, undefined, { pruefe: geht, lese: wirft }).catch(
+      (fehler: unknown) => {
+        apiAbbruch = fehler;
+      },
+    );
+    const zeileNachApiAbbruch = await prisma.mailKonfiguration.findUnique({ where: { id: 1 } });
+    pruefe(
+      "Ändern bei unlesbarem bisherigem Stand: Abbruch ohne Audit, ohne Warnung, ohne Speichern",
+      apiAbbruch instanceof Error &&
+        apiAbbruch.message.includes("nichts gespeichert") &&
+        (apiAbbruch.cause as { code?: string } | undefined)?.code === "P1001" &&
+        (await auditSeitBeginn()).length === auditVorAbbruch &&
+        (await prisma.emailVersand.count({ where: { vorlageCode: PROTOKOLL_WARNUNG, erstelltAm: { gte: beginn } } })) === warnungenVorAbbruch &&
+        zeileNachApiAbbruch?.absenderName === zeileVorApiAbbruch?.absenderName &&
+        zeileNachApiAbbruch?.aktualisiertAm.getTime() === zeileVorApiAbbruch?.aktualisiertAm.getTime(),
+      String(apiAbbruch),
     );
 
     console.log("\n8. Prüfen ohne Speichern, gescheitertes Speichern");
@@ -1085,7 +1244,7 @@ async function main() {
   }
 
   // Soll-Zahl wie in den übrigen Prüfskripten. Beim Ergänzen anheben.
-  const ERWARTET = 72;
+  const ERWARTET = 83;
   // vorgegriffen, damit sich die Prüfung selbst mitzählt.
   const gelaufen = geprueft + 1;
   pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);

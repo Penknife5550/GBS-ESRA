@@ -20,7 +20,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const befunde = pruefeKonfiguration();
-  // Einstellungen vor .env (E-25); liest die Datenbank höchstens alle 30 s und
+  // Einstellungen vor .env (E-25); liest die Datenbank höchstens alle 30 s (nach
+  // einem Lesefehler alle 5 s, bis dahin gilt der zuletzt gelesene Stand) und
   // wirft nie — ist sie nicht erreichbar, meldet das die Probe darunter.
   const smtp = await smtpKonfiguriert();
   const inProduktion = process.env.NODE_ENV === "production";

@@ -7,21 +7,29 @@
  *
  * Grundsätze:
  *
- *  1. **Nichts legt den Versand lahm, was nicht muss.** Lässt sich die
- *     gespeicherte Zeile nicht lesen, ist sie ungültig oder das Passwort nicht zu
- *     entschlüsseln (etwa nach einem neuen ENCRYPTION_KEY), geht eine Warnung ins
- *     Log und die `.env` gilt wie bisher. `ladeMailKonfiguration` wirft nie.
+ *  1. **Nichts legt den Versand lahm, was nicht muss.** `ladeMailKonfiguration`
+ *     wirft nie.
+ *     - Ist die gespeicherte Zeile ungültig oder das Passwort nicht zu
+ *       entschlüsseln (etwa nach einem neuen ENCRYPTION_KEY), geht eine Warnung
+ *       ins Log und die `.env` gilt. Das ist ein dauerhafter Zustand.
+ *     - Scheitert dagegen nur das Lesen (Verbindungsabbruch, Neustart der
+ *       Datenbank), gilt der zuletzt gelesene Stand weiter, und der Prozess
+ *       versucht es nach `ZWISCHENSPEICHER_FEHLER_MS` erneut. Erst wenn er noch nie
+ *       gelesen hat, gilt die `.env` (Nachtrag P6, E-32).
  *  2. **Änderungen ohne Neustart.** Jeder Prozess (App und Worker) hält die
  *     Konfiguration höchstens `ZWISCHENSPEICHER_MS` lang; danach liest er sie neu.
  *     Der Prozess, der speichert, vergisst sie sofort.
  *  3. **Gespeichert wird nur, was geprüft ist.** `speichereMailKonfiguration`
  *     prüft die Verbindung vorher; scheitert das, bleibt die bisherige
- *     Konfiguration aktiv.
+ *     Konfiguration aktiv. Lässt sich die bisherige nicht lesen, wird ebenfalls
+ *     nichts gespeichert (E-33): Ohne sie ginge die Warnung nach E-27 über den
+ *     falschen Zugang.
  *
  * Audit, Warnung an Administratoren und Schulleitung (E-27), Drossel und die
  * Abläufe der API stehen in `mail-einstellungen-io.ts`.
  */
 
+import type { MailKonfiguration } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { EINRICHTUNG } from "@/lib/constants";
 import { entschluesseln, verschluesseln } from "@/lib/encryption";
@@ -44,13 +52,31 @@ import {
 /** Wie lange ein Prozess die Konfiguration hält, bevor er sie neu liest. */
 export const ZWISCHENSPEICHER_MS = 30_000;
 
+/**
+ * Wie lange ein Prozess nach einem Lesefehler wartet, bevor er es erneut
+ * versucht (Nachtrag P6, E-32). Kurz, damit nach einem Aussetzer kaum eine Mail
+ * verloren geht; lang genug, dass ein Ausfall die Datenbank nicht mit Anfragen
+ * überzieht.
+ */
+export const ZWISCHENSPEICHER_FEHLER_MS = 5_000;
+
 const ZEILE_ID = 1;
+
+/** Liest die gespeicherte Zeile. Einen eigenen Leser geben nur die Prüfskripte mit. */
+export type ZeilenLeser = () => Promise<MailKonfiguration | null>;
+
+const leseZeile: ZeilenLeser = () => prisma.mailKonfiguration.findUnique({ where: { id: ZEILE_ID } });
 
 // -----------------------------------------------------------------------------
 // Laden
 // -----------------------------------------------------------------------------
 
-let zwischenspeicher: { geladenAm: number; stand: AufgeloesteMailKonfiguration } | null = null;
+let zwischenspeicher: { geladenAm: number; haltbarMs: number; stand: AufgeloesteMailKonfiguration } | null = null;
+/**
+ * Das Ergebnis des letzten Ladens ohne Lesefehler. Scheitert das Lesen, gilt es
+ * weiter (E-32): Ändern lässt es sich nur über dieselbe Datenbank.
+ */
+let letzterGelesenerStand: AufgeloesteMailKonfiguration | null = null;
 /** Ein laufendes Laden teilen sich alle, die gleichzeitig fragen. */
 let laufendesLaden: Promise<AufgeloesteMailKonfiguration> | null = null;
 /** Zählt `vergissMailKonfiguration` — ein Laden von davor darf das Ergebnis nicht mehr ablegen. */
@@ -60,17 +86,33 @@ let gemeldeteStoerung: string | null = null;
 
 /**
  * Die gültige Mail-Konfiguration dieses Prozesses (E-25: Einstellungen vor
- * `.env`). Wirft nie: Im schlimmsten Fall gilt die `.env`.
+ * `.env`). Wirft nie: Scheitert das Lesen, gilt der zuletzt gelesene Stand, im
+ * schlimmsten Fall die `.env`.
  *
- * `jetzt` nur für die Prüfskripte (Ablauf des Zwischenspeichers ohne Warten).
+ * `jetzt` und `lese` nur für die Prüfskripte (Ablauf des Zwischenspeichers ohne
+ * Warten, Lesefehler nachstellen).
  */
-export async function ladeMailKonfiguration(jetzt: number = Date.now()): Promise<AufgeloesteMailKonfiguration> {
-  if (zwischenspeicher && jetzt - zwischenspeicher.geladenAm < ZWISCHENSPEICHER_MS) return zwischenspeicher.stand;
+export async function ladeMailKonfiguration(
+  jetzt: number = Date.now(),
+  lese: ZeilenLeser = leseZeile,
+): Promise<AufgeloesteMailKonfiguration> {
+  if (zwischenspeicher && jetzt - zwischenspeicher.geladenAm < zwischenspeicher.haltbarMs) return zwischenspeicher.stand;
   if (!laufendesLaden) {
     const meineGeneration = generation;
-    laufendesLaden = ladeFrisch()
-      .then((stand) => {
-        if (meineGeneration === generation) zwischenspeicher = { geladenAm: jetzt, stand };
+    const beginn = Date.now();
+    laufendesLaden = ladeFrisch(lese)
+      .then(({ stand, gelesen }) => {
+        if (meineGeneration === generation) {
+          // Einen Lesefehler nur kurz halten, danach soll der nächste Versuch
+          // kommen — gezählt ab dem Ende des gescheiterten Lesens. Scheitert es
+          // erst an der Zeitgrenze der Datenbankverbindung (5 bis 10 Sekunden),
+          // wäre der Eintrag sonst beim Ablegen schon abgelaufen, und jeder
+          // Aufrufer wartete die Zeitgrenze erneut ab.
+          zwischenspeicher = gelesen
+            ? { geladenAm: jetzt, haltbarMs: ZWISCHENSPEICHER_MS, stand }
+            : { geladenAm: jetzt + (Date.now() - beginn), haltbarMs: ZWISCHENSPEICHER_FEHLER_MS, stand };
+          if (gelesen) letzterGelesenerStand = stand;
+        }
         return stand;
       })
       .finally(() => {
@@ -80,11 +122,16 @@ export async function ladeMailKonfiguration(jetzt: number = Date.now()): Promise
   return laufendesLaden;
 }
 
-/** Vergisst die gehaltene Konfiguration — der nächste Aufruf liest neu. */
+/**
+ * Vergisst die gehaltene Konfiguration samt dem zuletzt gelesenen Stand — der
+ * nächste Aufruf liest neu. Außer den Prüfskripten ruft das nur das Speichern
+ * auf, und das setzt den zuletzt gelesenen Stand gleich wieder.
+ */
 export function vergissMailKonfiguration(): void {
   generation++;
   zwischenspeicher = null;
   laufendesLaden = null;
+  letzterGelesenerStand = null;
 }
 
 /** Ist ein SMTP-Zugang eingerichtet (Einstellungen oder `.env`)? */
@@ -111,50 +158,93 @@ function codeFuersLog(fehler: unknown): string {
   return fehler instanceof Error ? fehler.name : "unbekannt";
 }
 
-async function ladeFrisch(): Promise<AufgeloesteMailKonfiguration> {
-  let gespeichert: GespeicherteMailWerte | null = null;
-  let gespeicherteDmsAdresse: string | null = null;
-  let stoerung: string | null = null;
-
-  try {
-    const zeile = await prisma.mailKonfiguration.findUnique({ where: { id: ZEILE_ID } });
-    if (zeile) {
-      const geprueft = pruefeGespeicherteZeile(zeile);
-      if (!geprueft.ok) {
-        stoerung = `Die gespeicherte Mail-Konfiguration ist ungültig (${geprueft.problem}).`;
-      } else {
-        try {
-          const passwort = zeile.passwortVerschluesselt ? entschluesseln(zeile.passwortVerschluesselt) : null;
-          gespeichert = { ...geprueft.werte, passwort };
-          gespeicherteDmsAdresse = geprueft.dmsEmail;
-        } catch {
-          stoerung =
-            "Das gespeicherte SMTP-Passwort lässt sich nicht entschlüsseln (ENCRYPTION_KEY geändert?). " +
-            "Bitte unter Einstellungen → E-Mail-Versand neu eingeben.";
-          // Das DMS-Postfach hängt nicht am Passwort.
-          gespeicherteDmsAdresse = geprueft.dmsEmail;
-        }
-      }
-    }
-  } catch (fehler) {
-    stoerung = `Die gespeicherte Mail-Konfiguration lässt sich nicht lesen (${codeFuersLog(fehler)}).`;
-  }
-
-  const stand = loeseMailKonfigurationAuf({
+function loeseAuf(
+  gespeichert: GespeicherteMailWerte | null,
+  gespeicherteDmsAdresse: string | null,
+  stoerung: string | null,
+): AufgeloesteMailKonfiguration {
+  return loeseMailKonfigurationAuf({
     gespeichert,
     gespeicherteDmsAdresse,
     env: mailUmgebung(process.env),
     standardAbsenderName: EINRICHTUNG.name,
     stoerung,
   });
+}
+
+/**
+ * Liest die Zeile und löst die Konfiguration auf. Eine ungültige Zeile oder ein
+ * nicht entschlüsselbares Passwort ist ein Ergebnis (mit Störung, die `.env`
+ * gilt). Scheitert das Lesen selbst, gibt es kein Ergebnis — was dann gilt,
+ * entscheidet der Aufrufer.
+ */
+async function leseStand(
+  lese: ZeilenLeser,
+): Promise<{ ok: true; stand: AufgeloesteMailKonfiguration } | { ok: false; fehler: unknown }> {
+  let zeile: MailKonfiguration | null;
+  try {
+    zeile = await lese();
+  } catch (fehler) {
+    return { ok: false, fehler };
+  }
+  if (!zeile) return { ok: true, stand: loeseAuf(null, null, null) };
+
+  try {
+    const geprueft = pruefeGespeicherteZeile(zeile);
+    if (!geprueft.ok) {
+      return { ok: true, stand: loeseAuf(null, null, `Die gespeicherte Mail-Konfiguration ist ungültig (${geprueft.problem}).`) };
+    }
+    try {
+      const passwort = zeile.passwortVerschluesselt ? entschluesseln(zeile.passwortVerschluesselt) : null;
+      return { ok: true, stand: loeseAuf({ ...geprueft.werte, passwort }, geprueft.dmsEmail, null) };
+    } catch {
+      // Das DMS-Postfach hängt nicht am Passwort.
+      return {
+        ok: true,
+        stand: loeseAuf(
+          null,
+          geprueft.dmsEmail,
+          "Das gespeicherte SMTP-Passwort lässt sich nicht entschlüsseln (ENCRYPTION_KEY geändert?). " +
+            "Bitte unter Einstellungen → E-Mail-Versand neu eingeben.",
+        ),
+      };
+    }
+  } catch (fehler) {
+    // Eine Zeile, an der schon die Prüfung scheitert, ist so ungültig wie eine,
+    // die sie nicht besteht — dauerhaft, kein Lesefehler.
+    return { ok: true, stand: loeseAuf(null, null, `Die gespeicherte Mail-Konfiguration ist ungültig (${codeFuersLog(fehler)}).`) };
+  }
+}
+
+/** `gelesen` ist falsch, wenn das Lesen scheiterte: Dann wird das Ergebnis nur kurz gehalten. */
+async function ladeFrisch(lese: ZeilenLeser): Promise<{ stand: AufgeloesteMailKonfiguration; gelesen: boolean }> {
+  const gelesen = await leseStand(lese);
+  let stand: AufgeloesteMailKonfiguration;
+  let stoerung: string | null;
+  let gilt: string;
+
+  if (gelesen.ok) {
+    stand = gelesen.stand;
+    stoerung = stand.stoerung;
+    gilt = stand.smtp ? "der SMTP-Zugang aus der .env" : "kein SMTP-Zugang";
+  } else {
+    stoerung = `Die gespeicherte Mail-Konfiguration lässt sich nicht lesen (${codeFuersLog(gelesen.fehler)}).`;
+    if (letzterGelesenerStand) {
+      // E-32: Ohne Datenbank kann sich die Konfiguration nicht geändert haben.
+      stand = letzterGelesenerStand;
+      gilt = "der zuletzt gelesene Stand";
+    } else {
+      // Noch nie gelesen (Start, Worker vor der Migration): wie bisher die .env.
+      stand = loeseAuf(null, null, stoerung);
+      gilt = stand.smtp ? "der SMTP-Zugang aus der .env" : "kein SMTP-Zugang";
+    }
+  }
 
   if (stoerung && stoerung !== gemeldeteStoerung) {
-    console.warn(
-      `[MAIL] ${stoerung} Es gilt ${stand.smtp ? "der SMTP-Zugang aus der .env" : "kein SMTP-Zugang"}.`,
-    );
+    console.warn(`[MAIL] ${stoerung} Es gilt ${gilt}.`);
   }
   gemeldeteStoerung = stoerung;
-  return stand;
+  return { stand, gelesen: gelesen.ok };
 }
 
 // -----------------------------------------------------------------------------
@@ -229,7 +319,7 @@ export async function zugangAusEingabe(
 export async function speichereMailKonfiguration(
   roh: unknown,
   akteurId: string,
-  optionen: { pruefe?: (zugang: SmtpZugang) => Promise<VerbindungsErgebnis> } = {},
+  optionen: { pruefe?: (zugang: SmtpZugang) => Promise<VerbindungsErgebnis>; lese?: ZeilenLeser } = {},
 ): Promise<SpeicherErgebnis> {
   const vorbereitet = await zugangAusEingabe(roh);
   if (!vorbereitet.ok) return vorbereitet;
@@ -247,8 +337,17 @@ export async function speichereMailKonfiguration(
   }
 
   // Frisch gelesen statt aus dem Zwischenspeicher: Die Warnung soll über den
-  // Zugang gehen, der in diesem Moment gilt.
-  const vorher = await ladeFrisch();
+  // Zugang gehen, der in diesem Moment gilt. Lässt er sich nicht lesen, wird
+  // nichts gespeichert (E-33): Sonst ginge die Warnung über den neuen Zugang,
+  // und das Audit nennte einen falschen Vorher-Stand. Die API antwortet dann mit
+  // dem allgemeinen Fehler (mitFehlerbehandlung).
+  const bisher = await leseStand(optionen.lese ?? leseZeile);
+  if (!bisher.ok) {
+    throw new Error("Die bisherige Mail-Konfiguration lässt sich nicht lesen; es wurde nichts gespeichert.", {
+      cause: bisher.fehler,
+    });
+  }
+  const vorher = bisher.stand;
 
   const daten = {
     host: werte.host,
@@ -272,12 +371,8 @@ export async function speichereMailKonfiguration(
   vergissMailKonfiguration();
 
   // Dasselbe, was ein frisches Laden jetzt ergäbe — ohne zweiten Lesezugriff.
-  const nachher = loeseMailKonfigurationAuf({
-    gespeichert: werte,
-    gespeicherteDmsAdresse: dmsEmail,
-    env: mailUmgebung(process.env),
-    standardAbsenderName: EINRICHTUNG.name,
-    stoerung: null,
-  });
+  const nachher = loeseAuf(werte, dmsEmail, null);
+  // Scheitert gleich danach ein Lesen, soll nicht der alte Zugang zurückkommen.
+  letzterGelesenerStand = nachher;
   return { ok: true, vorher, nachher };
 }

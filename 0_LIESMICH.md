@@ -6,12 +6,12 @@
 
 ## Wo das Projekt steht
 
-> **Neu (15.12.2026): Inbetriebnahme auf dem Server.** Der Stack läuft in der Caddy-Variante, `gbs-app` steht
-> aber auf `unhealthy`: In der `.env` fehlen die SMTP-Werte, und ohne Mailversand bekommt niemand einen
-> Anmeldelink. Was zu tun ist, steht im Abschnitt „Neuester Stand“ von
-> [`gbs-campus/UEBERGABE.md`](gbs-campus/UEBERGABE.md). Die Anleitung dazu steht in [`DEPLOY.md`](DEPLOY.md),
-> Abschnitt „Störungen“. Bis zum Merge von Pull Request #1 liegt beides nur auf dem Branch
-> `claude/peaceful-hawking-uolumq`.
+> **Neu (19.12.2026): Das Portal ist in Betrieb** (laut Projektverantwortlichem). Den Mailversand richtet der
+> Admin unter Einstellungen → E-Mail-Versand ein; die `.env` ist dafür nur noch Rückfall
+> ([`11_SPEC-Mailversand-Einstellungen.md`](11_SPEC-Mailversand-Einstellungen.md), seit dem 17.12.2026 auf
+> `main`). Was zuletzt geschah und was offen ist, steht im Abschnitt „Neuester Stand“ von
+> [`gbs-campus/UEBERGABE.md`](gbs-campus/UEBERGABE.md). Störungen behandelt [`DEPLOY.md`](DEPLOY.md), Abschnitt
+> „Störungen“.
 
 **Gebaut sind die Releases 0.1 bis 0.4** — Anmeldung, Formular-Builder, Akte, Semester und Excel-Export
 (0.1), Stundenplan, Anwesenheit, Semesterüberleitung, Worker und Löschkonzept (0.2), Honorar-Abrechnung und
@@ -58,7 +58,8 @@ Aktualisierung einer bestehenden).
 | [`gbs-campus/UEBERGABE.md`](gbs-campus/UEBERGABE.md) | **Der Einstieg in eine neue Arbeitssitzung.** Was zuerst zu tun ist, neue Regeln, Fallen dieser Umgebung, offene Entscheidungen. | Zu Beginn jeder Sitzung, zuerst der Abschnitt „Neuester Stand“. |
 | [`9_Bestandsaufnahme-2026-09-26.md`](9_Bestandsaufnahme-2026-09-26.md) | **Die Bestandsaufnahme vom 26.09.** Stand laut Repo nach zwei Monaten Pause, offene Punkte, Abweichungen zwischen Plan, Code und Doku. | Um den Stand vor Code-Review 4 zu verstehen. |
 | [`10_Code-Review-4.md`](10_Code-Review-4.md) | **Das vierte Code-Review vom 27.09.** 19 MAJOR-Befunde samt Gegenprüfung, MINOR/INFO-Liste, Prioritäten — und am Ende der Abschnitt „Stand der Behebung“ mit Status je Befund und Verifikationsstand. | Bevor du an Betrieb, Anonymisierung, Semesterüberleitung, Honorar, Zeugnissen oder Formular-Builder etwas änderst. |
-| [`11_SPEC-Mailversand-Einstellungen.md`](11_SPEC-Mailversand-Einstellungen.md) | **Die Planung vom 17.12.** SMTP in der Oberfläche statt in der `.env`, erster Admin ohne Mail, Sicherheit, Phasen, Entscheidungen E-25 bis E-30. Freigegeben am 17.12., E-30 mit P3 entschieden (kein Microsoft, schlichtes SMTP); P1 bis P4 umgesetzt, P5 geprüft (Durchstich 880/880, beide Review-Befunde behoben), offene Punkte am 17.12. entschieden; es fehlt nur der Deploy auf dem Server. | Bevor am Mailversand oder an den Einstellungen etwas gebaut wird. |
+| [`11_SPEC-Mailversand-Einstellungen.md`](11_SPEC-Mailversand-Einstellungen.md) | **Die Planung vom 17.12.** SMTP in der Oberfläche statt in der `.env`, erster Admin ohne Mail, Sicherheit, Phasen, Entscheidungen E-25 bis E-30. Freigegeben am 17.12., E-30 mit P3 entschieden (kein Microsoft, schlichtes SMTP); P1 bis P4 umgesetzt, P5 geprüft (Durchstich 880/880, beide Review-Befunde behoben), offene Punkte am 17.12. entschieden, gemerged und ausgerollt. Dazu Nachtrag P6 vom 19.12. (Abschnitt 10): Ein einzelner Lesefehler der Datenbank legt den Versand nicht mehr lahm. | Bevor am Mailversand oder an den Einstellungen etwas gebaut wird. |
+| [`12_Datenmodell.html`](12_Datenmodell.html) | **Das Datenmodell nach Modulen** (Stand `main` vom 17.12.): alle Tabellen der Datenbank mit Spalten und Verbindungen, als Diagramme je Modul. | Bevor du eine Migration schreibst oder suchst, wo ein Datum liegt. |
 | `Interview-Peter-2026-07-25.rtf` | Die Quelle: das Gespräch mit dem Schulleiter. **Achtung, der Dateiname führt in die Irre** — die Datei ist byte-identisch mit der ursprünglichen `Anforderungen.rtf` (MD5 `dd7aa28e…3fb644`). Es ist kein zweites Gespräch. Lesbare Textfassung: `Archiv/Interview-Transkript.txt`. Liegt nur lokal (per `.gitignore` nicht im Repo). | Wenn du wissen willst, was der Schulleiter wirklich gesagt hat — **immer im Volltext nachsehen, nie nur in der Zusammenfassung**. Genau diese Abkürzung hat schon einmal dazu geführt, dass ein gewünschtes Feature gestrichen wurde. |
 
 Daneben liegen das dritte Review ([`4_Code-Review-3.html`](4_Code-Review-3.html), 29.07.) und die
@@ -104,8 +105,9 @@ der Plan zum UI-Umbau ([`8_UI-Neustrukturierung-Plan.html`](8_UI-Neustrukturieru
 
 ## Was als Nächstes ansteht
 
-1. **Inbetriebnahme abschließen** — SMTP in die `.env` auf dem Server eintragen, das erste Admin-Konto anlegen
-   und einen Anmeldelink testen. Die Schritte stehen im Abschnitt „Neuester Stand“ von
+1. **Inbetriebnahme bestätigen** — `gbs-app` steht auf `healthy`, eine Testmail unter Einstellungen →
+   E-Mail-Versand kommt an, und ein Konto ohne Admin-Rolle meldet sich per Anmeldelink an. Danach testet die
+   Schulleitung fachlich. Einzelheiten im Abschnitt „Neuester Stand“ von
    [`gbs-campus/UEBERGABE.md`](gbs-campus/UEBERGABE.md).
 2. **Neuen Stand ausrollen** — `main` enthält Code-Review 4, Anrede „Sie“ und den Schutz vor
    Massenanmeldungen; dazu kommen die Empfehlungen für den Semesterbetrieb (E-24, mit einer neuen Migration für
@@ -124,7 +126,7 @@ der Plan zum UI-Umbau ([`8_UI-Neustrukturierung-Plan.html`](8_UI-Neustrukturieru
 
 | Punkt | Bei wem | Warum es drängt |
 |---|---|---|
-| **SMTP-Zugang** für `no-reply@gbs-minden.de` (Server, Port, Benutzer, Passwort) | wer die Mail von `gbs-minden.de` verwaltet (IT-Dienstleister) | Show-Stopper: Ohne ihn geht kein Anmeldelink hinaus, und `gbs-app` bleibt `unhealthy`. Seit P4 von `11_SPEC-Mailversand-Einstellungen.md` kommt der Admin auch ohne Mail hinein (Skript, `DEPLOY.md` Abschnitt 6) und trägt den Zugang unter Einstellungen → E-Mail-Versand ein. Auf dem Server gilt das erst nach dem Merge von Pull Request #1 und einem Neubau; bis dahin gehört er in die `.env`. |
+| **SMTP-Zugang** für `no-reply@gbs-minden.de` (Server, Port, Benutzer, Passwort) | wer die Mail von `gbs-minden.de` verwaltet (IT-Dienstleister) | Show-Stopper: Ohne ihn geht kein Anmeldelink hinaus, und `gbs-app` bleibt `unhealthy`. Seit P4 von `11_SPEC-Mailversand-Einstellungen.md` kommt der Admin auch ohne Mail hinein (Skript, `DEPLOY.md` Abschnitt 6) und trägt den Zugang unter Einstellungen → E-Mail-Versand ein. Das gilt auf dem Server seit dem Merge von Pull Request #1 (17.12.2026) und dem anschließenden Deploy. |
 | **SPF/DKIM/DMARC** für die Absenderdomain `gbs-minden.de` (Absender `no-reply@gbs-minden.de` steht fest) | der IT-Dienstleister | Show-Stopper. Der Magic-Link ist für alle ohne Passwort der einzige Zugang; ohne zugestellte Mail kommt niemand ins Portal. Die Angaben gelten für die *Absender*domain, nicht für `gbs.fes-credo.de`. |
 | **Offene Entscheidungen aus Code-Review 4** (u. a. Rollenvergabe durch den Administrator, Honorar-Selbstabrechnung, Widerruf der Art.-9-Einwilligung, Löschfrist für abgelehnte Bewerber, Aufbewahrung von Zeugnissen) | der Schulleiter, der Projektverantwortliche | Liste mit Optionen und Empfehlung in `gbs-campus/UEBERGABE.md`. Keine davon blockiert den Merge. |
 | **Branch-Schutz in GitHub** — Job „Typpruefung und Pruefskripte“ als Pflicht-Check für `main` | der Projektverantwortliche | Die CI läuft, gatet den Merge aber erst mit dieser Einstellung. |
