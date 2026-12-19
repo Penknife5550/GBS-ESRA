@@ -4,7 +4,9 @@
 Freigabe von P3 entschieden: Die Konten liegen nicht bei Microsoft, der Versand läuft über SMTP mit Benutzer und
 Passwort, ohne Anbieter-Vorlagen. Umsetzung in Phasen nach Abschnitt 8, jede einzeln freizugeben. Stand:
 P1 bis P4 umgesetzt, P5 geprüft (Durchstich 880 von 880, beide Review-Befunde behoben). Die offenen Punkte sind
-am 17.12.2026 entschieden (8.1, „Entscheidungen vom 17.12.2026“); es steht nur noch der Deploy auf dem Server aus.
+am 17.12.2026 entschieden (8.1, „Entscheidungen vom 17.12.2026“). Der Deploy ist laut Projektverantwortlichem
+erfolgt. **Neu am 19.12.2026:** Nachtrag P6 zu Befund 1 aus der Prüfung vor dem Deploy (Abschnitt 10), noch nicht
+freigegeben.
 
 ---
 
@@ -116,6 +118,7 @@ Umgesetzt mit zwei Abweichungen (Abschnitt 8.1): `aktualisiertVonId` ohne Relati
   - Lässt sich die Zeile nicht lesen oder das Passwort nicht entschlüsseln (z. B. weil sich `ENCRYPTION_KEY`
     geändert hat), geht eine Warnung ins Log und der Rückfall greift. Nach dem Grundsatz der Einstellungen legt
     das nichts lahm.
+  - Für den reinen Lesefehler gilt das nicht ohne Weiteres: siehe Nachtrag P6 (Abschnitt 10).
 - **Ohne Neustart:**
   - Jeder Prozess merkt sich die Konfiguration höchstens 30 Sekunden lang, Schlüssel ist `aktualisiertAm`.
   - Ändert sie sich, schließt der Mailer den alten Verbindungspool und baut einen neuen.
@@ -314,6 +317,7 @@ sudo docker exec -it gbs-app node admin-anlegen.js
 | **P3** | Oberfläche: Karte und eigene Seite |
 | **P4** | Skript für den ersten Admin, Doku |
 | **P5** | Gesamtprüfung mit Build, Durchstich mit Mailpit und Code-Review, danach Deploy nach deiner Freigabe |
+| **P6** | Nachtrag: Ein Lesefehler legt den Versand nicht lahm (Befund 1, Abschnitt 10) |
 
 ### 8.1 Stand der Umsetzung
 
@@ -685,6 +689,11 @@ behoben. Auf den Server geht es erst nach eigener Freigabe.
   - **Merge:** Claude merged Pull Request #1 per Merge-Commit, sobald alle Prüfungen grün sind; so bleiben die
     Phasen als einzelne Commits erhalten. Den Server-Teil macht der Projektverantwortliche.
 - **Weiter offen:** nur der Deploy auf dem Server (Schritte oben).
+- **Nachtrag 19.12.2026:**
+  - Der Deploy ist laut Projektverantwortlichem erfolgt. Die Schritte auf dem Server (`healthy`, Testmail,
+    Anmeldelink für ein Konto ohne Admin-Rolle) hat Claude nicht selbst geprüft.
+  - Aus der Prüfung vor dem Deploy sind zwei Befunde offen: Befund 1 (Nachtrag P6, Abschnitt 10) und Befund 2
+    (veraltete SMTP-Hinweise in der Doku, E-34).
 
 ## 9. Risiken und offene Punkte
 
@@ -699,5 +708,136 @@ behoben. Auf den Server geht es erst nach eigener Freigabe.
   in 8.1.
 - **Traefik-Variante (Befund aus P4):** Ohne SMTP ist die App hinter Traefik nicht erreichbar. Entschieden: so
   lassen, SMTP dort zuerst in die `.env`, siehe 8.1.
+- **Lesefehler (Befund 1):** Ein einzelner gescheiterter Lesezugriff legt heute den Versand bis zu
+  30 Sekunden lahm. Siehe Nachtrag P6, Abschnitt 10.
 - **Zielsperre (P5):** Sie sperrt nur den Server des Portals selbst, nicht private Netze, und sie prüft beim
   Prüfen und Speichern, nicht bei jedem Versand. Siehe 8.1.
+
+## 10. Nachtrag P6: Ein Lesefehler legt den Versand nicht lahm (Befund 1)
+
+**Status: Entwurf vom 19.12.2026, noch nicht freigegeben.** Kein Code vor der Freigabe. Die Entscheidungen
+E-32 bis E-34 stehen in 10.2.
+
+### 10.1 Befund
+
+Gefunden bei der Prüfung vor dem Deploy, geprüft am Code von `main` (7d1c43a).
+
+- **Was passiert:**
+  - `ladeFrisch` (`src/lib/mail-konfiguration-io.ts`) fängt einen Fehler beim Lesen der Zeile ab und setzt nur
+    `stoerung`.
+  - Danach greift der Rückfall auf die `.env`, genau wie bei einer ungültigen Zeile oder einem Passwort, das
+    sich nicht entschlüsseln lässt.
+  - `ladeMailKonfiguration` hält dieses Ergebnis wie jedes andere 30 Sekunden im Zwischenspeicher.
+- **Warum das auf dem Server zählt:** Bei der Inbetriebnahme stand in der `.env` kein SMTP. Der Zugang liegt
+  unter Einstellungen → E-Mail-Versand (Annahme A-0 in 10.6). Der Rückfall heißt dann: kein SMTP-Zugang.
+- **Folge im Betrieb:** Ein einzelner gescheiterter Lesezugriff legt den Versand dieses Prozesses bis zu
+  30 Sekunden lahm, auch wenn die Datenbank längst wieder antwortet. Auslöser kann ein Verbindungsabbruch, die
+  Zeitgrenze des Verbindungspools oder ein Neustart der Datenbank sein.
+  - **Anmeldelinks:** `versende` legt die Protokollzeile an, findet keinen Zugang und schließt sie als FEHLER
+    („SMTP ist nicht konfiguriert …“). Einen zweiten Versuch gibt es nicht. Die Person bekommt keinen Link und
+    muss ihn neu anfordern.
+  - **Worker:** Erinnerungen aus diesem Zeitfenster stehen als FEHLER im Versandprotokoll.
+  - **Healthcheck:** Er meldet in diesem Zeitfenster „SMTP nicht konfiguriert“ (503).
+- **Folge beim Speichern** (`speichereMailKonfiguration`): `vorher` kommt aus `ladeFrisch`. Scheitert dort das
+  Lesen, gilt der `.env`-Stand als „vorher“, auf dem Server also: kein Zugang. Dann:
+  - steht im Audit (`MAIL_KONFIGURATION_GEAENDERT`) ein falscher Vorher-Stand, und die Beschreibung der Änderung
+    stimmt nicht;
+  - geht die Warnung nach E-27 über den Weg `NEU_ERSTMALS`, also über den **neuen** Zugang. Ihr Text behauptet
+    dabei: „Bisher war kein Zugang eingerichtet.“ Genau das soll E-27 verhindern: Wer die Mails umleitet, bekäme
+    die Warnung über seinen eigenen Server.
+- **Bleibt, wie es ist:** eine ungültige Zeile und ein Passwort, das sich nicht entschlüsseln lässt. Das sind
+  dauerhafte Zustände. Dort ist der Rückfall nach 5.2 gewollt, und die Seite zeigt ihn als Störung.
+- **Gehört nicht zum Befund:** Ist die Datenbank ganz weg, geht ohnehin keine Mail hinaus, denn `versende`
+  muss zuerst die Protokollzeile schreiben. Der Schaden entsteht in dem Zeitfenster danach.
+
+### 10.2 Entscheidungen
+
+| Nr. | Frage | Optionen | Empfehlung |
+|---|---|---|---|
+| **E-32** | Was gilt, wenn sich die gespeicherte Zeile nicht lesen lässt? | **A:** Der zuletzt gelesene Stand gilt weiter, neuer Versuch nach 5 Sekunden. Gibt es noch keinen, gilt die `.env`. **B:** Nur kürzer halten (5 Sekunden), sonst `.env` wie heute. **C:** so lassen. | **A.** B verkürzt das Zeitfenster, verliert darin aber weiter jede Mail. Mit A geht nur dann etwas verloren, wenn der Prozess noch nie gelesen hat. |
+| **E-33** | Was passiert beim Speichern, wenn sich der bisherige Stand nicht lesen lässt? | **A:** Nichts speichern; allgemeiner Fehler (500) über den vorhandenen Weg. **B:** wie A, aber mit eigener Ergebnisart, 503 und eigenem Text. **C:** so lassen. | **A.** Der allgemeine Text stimmt schon: „Der E-Mail-Versand konnte nicht gespeichert werden. Bitte versuchen Sie es später noch einmal.“ B ändert drei Dateien mehr für einen seltenen Fall. C bricht E-27. |
+| **E-34** | Was kommt in denselben Pull Request? | **A:** P6 und `12_Datenmodell.html` (liegt schon auf dem Arbeitszweig). **B:** zusätzlich Befund 2 als eigener Commit: die veralteten SMTP-Hinweise in `0_LIESMICH.md` und `gbs-campus/UEBERGABE.md` sowie ein Eintrag für `12_Datenmodell.html` im LIESMICH. | **B.** Das ist nur Doku. Danach stimmen die Hinweise auf `main` wieder mit dem Stand auf dem Server überein. |
+
+### 10.3 Entwurf (bei E-32 = A, E-33 = A)
+
+- **Laden:** `ladeFrisch` unterscheidet drei Fälle.
+
+| Fall | Heute | Neu |
+|---|---|---|
+| Keine Zeile | `.env` (E-25) | unverändert |
+| Zeile ungültig, Passwort nicht entschlüsselbar | `.env`, Störung, 30 Sekunden gehalten | unverändert |
+| Lesefehler (der Datenbankzugriff wirft) | `.env`, Störung, 30 Sekunden gehalten | Der zuletzt gelesene Stand gilt weiter; gibt es keinen, die `.env`. Gehalten wird nur `ZWISCHENSPEICHER_FEHLER_MS` = 5 Sekunden. |
+
+- **Der zuletzt gelesene Stand** ist das Ergebnis des letzten Ladens ohne Lesefehler, auch wenn darin eine
+  ungültige Zeile als Störung steht. Er gilt unverändert weiter.
+- **Nach dem Speichern** wird `nachher` zum zuletzt gelesenen Stand. Sonst brächte ein Lesefehler direkt nach
+  dem Speichern den alten Zugang zurück.
+- **Log:** wie bisher eine Warnung je neuer Störung, keine Flut während eines Ausfalls. Die Warnung nennt, was
+  gilt: „der zuletzt gelesene Stand“, „der SMTP-Zugang aus der .env“ oder „kein SMTP-Zugang“.
+- **Speichern:** `speichereMailKonfiguration` liest `vorher` streng.
+  - Scheitert das Lesen, bricht es ab, bevor etwas gespeichert ist: kein `upsert`, kein Audit
+    `MAIL_KONFIGURATION_GEAENDERT`, keine Warnung.
+  - Die Ausnahme endet in `mitFehlerbehandlung`: 500 mit dem allgemeinen Text. Die bisherige Konfiguration gilt
+    weiter.
+  - Bei leerem Passwortfeld ist das schon heute so: Ein Lesefehler in `zugangAusEingabe` endet auf demselben Weg.
+  - Eine ungültige Zeile oder ein nicht entschlüsselbares Passwort brechen das Speichern nicht ab. `vorher` ist
+    dann der `.env`-Stand mit Störung. Das stimmt, denn genau dieser Stand gilt in dem Moment, und die Warnung
+    geht über ihn.
+- **Dateien:**
+  - `src/lib/mail-konfiguration-io.ts`: Laden, Speichern und Grundsatz 1 im Kopfkommentar.
+  - `scripts/pruefe-mailversand-db.ts`, bei Bedarf `scripts/pruefe-mailversand.ts`.
+  - Diese SPEC (5.2 und 8.1).
+  - Mailer, API und Oberfläche bleiben unverändert.
+
+### 10.4 Abnahme: fertig ist es, wenn …
+
+1. ein Lesefehler nach einem erfolgreichen Laden den Zugang nicht ändert: `ladeMailKonfiguration` liefert
+   weiter den gespeicherten Zugang, und `smtpKonfiguriert()` bleibt wahr;
+2. der Prozess nach einem Lesefehler nach spätestens 5 Sekunden neu liest und einen Fehlschlag nicht
+   30 Sekunden hält;
+3. ohne zuletzt gelesenen Stand die `.env` gilt wie heute, ebenfalls nur 5 Sekunden lang;
+4. eine ungültige Zeile und ein nicht entschlüsselbares Passwort sich wie bisher verhalten (die vorhandenen
+   Prüfungen bleiben grün);
+5. Speichern bei unlesbarem Vorher-Stand nichts speichert, kein Änderungs-Audit schreibt, keine Warnung
+   verschickt und mit dem allgemeinen Fehler antwortet;
+6. dieselbe Störung nur einmal ins Log geht.
+
+### 10.5 Prüfungen
+
+- **`pruefe-mailversand-db.ts`:** neue Prüfungen zu den Punkten 1 bis 6 der Abnahme.
+  - Den Lesefehler simuliert ein Prüf-Parameter, der nur für die Prüfskripte da ist (wie `jetzt` und
+    `pruefe`). In die Datenbank wird dafür nicht eingegriffen.
+  - Den genauen Weg lege ich im Bau fest.
+- **Gegenproben:** Mit dem alten Verhalten müssen die neuen Prüfungen rot werden, also wenn
+  - ein Fehlschlag 30 Sekunden gehalten wird,
+  - die `.env` statt des zuletzt gelesenen Stands gilt oder
+  - trotz Lesefehler gespeichert wird.
+- **Gesamt:** `npm run pruefen`, `tsc`, `npm run pruefen:db` gegen eine Test-Datenbank wie in P5 und der
+  Produktions-Build.
+- **Danach:** Code-Review des Diffs und ein Pull Request. Merge und Deploy jeweils nach deiner Freigabe, den
+  Server-Teil macht der Projektverantwortliche.
+
+### 10.6 Annahmen (bitte mit freigeben oder korrigieren)
+
+- **A-0:** Auf dem Server steht SMTP nur unter Einstellungen, nicht zusätzlich in der `.env`. Steht er auch
+  dort, geht der Versand bei einem Lesefehler über den Zugang aus der `.env` weiter. Das ist kein Ausfall,
+  aber ein anderer Absender als eingestellt. Mit P6 gilt in beiden Fällen der zuletzt gelesene Stand.
+- **A-1:** Als Lesefehler gilt jede Ausnahme beim Lesen der Zeile, ohne nach Fehlercode zu unterscheiden. Dazu
+  gehört auch eine fehlende Tabelle, etwa wenn der Worker vor der Migration startet.
+- **A-2:** Der zuletzt gelesene Stand gilt ohne Zeitgrenze, solange das Lesen scheitert.
+  - Ändern lässt er sich nur über dieselbe Datenbank. Sobald das Lesen wieder klappt, übernimmt der Prozess
+    eine Änderung nach spätestens 5 Sekunden.
+  - Eine Zeitgrenze würde bei einem längeren Ausfall den Versand abschalten, ohne etwas zu schützen.
+- **A-3:** 5 Sekunden als Abstand für den neuen Versuch. Das ist kurz genug, dass nach einem Aussetzer kaum eine
+  Mail verloren geht. Und es ist lang genug, dass bei einem Ausfall jeder Prozess die Datenbank höchstens alle
+  5 Sekunden nach der Zeile fragt.
+- **A-4:** Kein neuer Durchstich mit Mailpit, weil Mailer, API und Oberfläche unverändert bleiben. Willst du ihn
+  trotzdem, kostet das den Prüfstand aus P5 noch einmal.
+
+### 10.7 Nicht im Umfang (Beifang, nur gemeldet)
+
+- **Startmeldung:** Scheitert das Lesen beim Start, sagt `instrumentation.ts` „SMTP ist nicht konfiguriert —
+  weder unter Einstellungen … noch in der .env“. Den wahren Grund nennt die Zeile davor („… lässt sich nicht
+  lesen“). Das ist irreführend, aber harmlos.
+- **Kein zweiter Versuch für Mails, die als FEHLER enden.** Das ist älter als diese SPEC.
+- **Befund 2** (veraltete SMTP-Hinweise in der Doku): siehe E-34.
