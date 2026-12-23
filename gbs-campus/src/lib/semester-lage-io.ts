@@ -11,6 +11,7 @@ import { prisma } from "@/lib/db";
 import { abendStand, einheitVorbei } from "@/lib/heute";
 import type { SemesterLage } from "@/lib/klarer-weg";
 import { alsHeutigerTag, rueckmeldeStand, semesterHatBegonnen } from "@/lib/semester";
+import { ordneSemester } from "@/lib/semesterplan";
 import { PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
 import { zaehleOffeneFaecher } from "@/lib/zeugnis-sammellauf";
 import { ladeSammelVorschau, ladeZeugnisUebersicht } from "@/lib/zeugnis-io";
@@ -22,7 +23,7 @@ export async function ladeSemesterLage(semesterId: string, jetzt: Date): Promise
   });
   if (!semester) return null;
 
-  const [termine, teilnahmen, eingeladene] = await Promise.all([
+  const [termine, teilnahmen, eingeladene, alleSemester] = await Promise.all([
     prisma.unterrichtstermin.findMany({
       where: { semesterId },
       select: { id: true, beginn: true, ende: true, dozentId: true, kurseinheitId: true },
@@ -35,7 +36,10 @@ export async function ladeSemesterLage(semesterId: string, jetzt: Date): Promise
       where: { semesterId, eingeladenAm: { not: null } },
       select: { eingeladenAm: true, bestaetigtAm: true, abgemeldetAm: true },
     }),
+    prisma.semester.findMany({ select: { id: true, bezeichnung: true, start: true, ende: true, istAktuell: true } }),
   ]);
+  const { laufend, naechstes } = ordneSemester(alleSemester, jetzt);
+  const begonnen = semesterHatBegonnen(semester.start, jetzt);
 
   const vorbei = termine.filter((t) => einheitVorbei(t.beginn, t.ende, jetzt));
   const erfasst =
@@ -65,7 +69,7 @@ export async function ladeSemesterLage(semesterId: string, jetzt: Date): Promise
     bezeichnung: semester.bezeichnung,
     start: semester.start,
     istAktuell: semester.istAktuell,
-    begonnen: semesterHatBegonnen(semester.start, jetzt),
+    begonnen,
     vorbei: semester.ende.getTime() < alsHeutigerTag(jetzt).getTime(),
     abende,
     ohneDozent: termine.filter((t) => t.beginn > jetzt && t.dozentId === null).length,
@@ -76,5 +80,15 @@ export async function ladeSemesterLage(semesterId: string, jetzt: Date): Promise
     schueler: schueler.length,
     schuelerOhneNoten: schueler.filter((t) => zaehleOffeneFaecher(faecher, t.leistungen.map((l) => l.kurseinheitId)) > 0).length,
     zeugnisseOffen,
+    folge:
+      semester.istAktuell && naechstes
+        ? {
+            id: naechstes.id,
+            bezeichnung: naechstes.bezeichnung,
+            start: naechstes.start,
+            begonnen: semesterHatBegonnen(naechstes.start, jetzt),
+          }
+        : null,
+    loestAb: naechstes?.id === semester.id && begonnen ? (laufend?.bezeichnung ?? "") : null,
   };
 }

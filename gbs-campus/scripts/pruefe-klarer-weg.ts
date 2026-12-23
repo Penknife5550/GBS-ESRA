@@ -25,6 +25,7 @@ import {
   notenJetzt,
   saetzeJetzt,
   schrittKurzform,
+  semesterWechsel,
   semesterWeg,
   teilnehmerJetzt,
   ueberleitungWeg,
@@ -180,6 +181,8 @@ console.log("\n3. Semester: Stundenplan → Teilnehmer → Unterricht → Noten 
     schueler: 9,
     schuelerOhneNoten: 9,
     zeugnisseOffen: 12,
+    folge: null,
+    loestAb: null,
   };
   const semester = (name: string, x: Partial<SemesterLage>, noten = true) => weg(`Semester ${name}`, semesterWeg({ ...basis, ...x }, { noten }));
   const zu = { ...basis.abende, gehalten: 16 };
@@ -197,6 +200,29 @@ console.log("\n3. Semester: Stundenplan → Teilnehmer → Unterricht → Noten 
   pruefe("ohne NOTEN_VERWALTEN: „Schulleitung“ und kein Knopf", fremd?.bei === "Schulleitung" && fremd.ziel === undefined);
   pruefe("danach die Zeugnisse", semester("Zeugnisse", { abende: zu, schuelerOhneNoten: 0 }).jetztDran?.satz === "12 Zeugnisse ausstellen");
   pruefe("zuletzt abgeschlossen", semester("fertig", { abende: zu, schuelerOhneNoten: 0, zeugnisseOffen: 0 }).ende?.wort === "Semester abgeschlossen");
+  const fruehling = { id: "s2", bezeichnung: "Frühlingssemester 2027", start: tag("2027-01-26"), begonnen: false };
+  const fertig = { abende: zu, schuelerOhneNoten: 0, zeugnisseOffen: 0 };
+  pruefe("abgeschlossen: sagt, was danach kommt", /Frühlingssemester 2027 am .*26\.01\.2027/.test(semester("fertig mit Folge", { ...fertig, folge: fruehling }).ende?.satz ?? ""));
+  pruefe("abgeschlossen ohne nächstes Semester: sagt auch das", /noch nicht angelegt/.test(semester("fertig ohne Folge", fertig).ende?.satz ?? ""));
+  pruefe("ein früheres Semester kündigt nichts an", semester("früheres fertig", { ...fertig, istAktuell: false }).ende?.satz === undefined);
+  const abloesen = semester("begonnen, nicht laufend", { istAktuell: false, loestAb: "Herbstsemester 2026", ohneDozent: 2 });
+  pruefe("begonnen, aber nicht als laufend gesetzt: zuerst umstellen, dringend", abloesen.jetztDran?.satz === "Als laufendes Semester setzen" && abloesen.jetztDran.dringlichkeit === "critical" && /Herbstsemester 2026/.test(abloesen.jetztDran.unterzeile ?? ""));
+  pruefe("läuft zurzeit gar keines, steht das da", /gilt aber noch keines/.test(semester("keines läuft", { istAktuell: false, loestAb: "" }).jetztDran?.unterzeile ?? ""));
+  const wechsel = kasten("Semesterwechsel", semesterWechsel({ bisher: "Herbstsemester 2026", neu: { ...fruehling, begonnen: true } }));
+  pruefe("der Wechsel führt zum neuen Semester", wechsel.ziel?.href === "/verwaltung/semester?id=s2" && /26\.01\.2027/.test(wechsel.unterzeile ?? ""));
+  pruefe(
+    "„Heute“ nennt den Wechsel als erste Aufgabe — das Portal stellt nicht von selbst um",
+    /const aufgaben: Aufgabe\[\] = \[\];[\s\S]{0,260}folgeBegonnen[\s\S]{0,260}semesterWechsel\(/.test(lies("src/app/verwaltung/page.tsx")),
+  );
+  pruefe(
+    "vor dem ersten Abend steht bei den Noten kein „9 von 9“",
+    semester("ohne Fächer", { abende: { gehalten: 0, gesamt: 10, letzterAbend: tag("2027-05-04"), wochentag: null }, schuelerOhneNoten: 0 }).schritte[3].zusatz === undefined,
+  );
+  const heute = lies("src/app/verwaltung/page.tsx");
+  pruefe(
+    "der eigene nächste Schritt des Semesters ist auf „Heute“ eine Aufgabe und steht nicht doppelt da",
+    /schluessel: "semester-schritt"/.test(heute) && /semesterSchritt \? \{ \.\.\.weg, jetztDran: null \}/.test(heute),
+  );
   const kuenftig = { begonnen: false, istAktuell: false, abende: { gehalten: 0, gesamt: 10, letzterAbend: tag("2027-05-04"), wochentag: "dienstags" } };
   pruefe("vor dem Beginn ohne Teilnehmer: einladen", semester("einladen", { ...kuenftig, teilnehmer: 0 }).jetztDran?.ziel?.href === "/verwaltung/semesterueberleitung");
   pruefe("eingeladen: die Antworten liegen bei den Teilnehmern", semester("wartet", { ...kuenftig, eingeladen: 12, ohneAntwort: 5 }).jetztDran?.bei === "Teilnehmer");
@@ -466,7 +492,7 @@ console.log("\n12. Quelltext: ein Aufbau für alle Seiten");
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 121;
+const ERWARTET = 130;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

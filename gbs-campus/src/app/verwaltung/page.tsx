@@ -37,7 +37,8 @@ import { knopf } from "@/components/ui/knopf";
 import { Abschnitt, Gruppe, Symbol, Zeile, type SymbolTon } from "@/components/ui/liste";
 import { JetztDranKasten, Prozessleiste } from "@/components/ui/prozessleiste";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
-import { semesterWeg } from "@/lib/klarer-weg";
+import { semesterWechsel, semesterWeg } from "@/lib/klarer-weg";
+import { alsHeutigerTag, semesterHatBegonnen } from "@/lib/semester";
 import { ladeSemesterLage } from "@/lib/semester-lage-io";
 
 export const metadata = { title: "Heute" };
@@ -158,9 +159,10 @@ export default async function HeuteSeite() {
         : Promise.resolve(0),
       darf.semester && aktuelles
         ? prisma.semester.findFirst({
-            where: { start: { gt: aktuelles.start } },
+            where: { start: { gt: aktuelles.start }, ende: { gte: alsHeutigerTag(jetzt) } },
             orderBy: { start: "asc" },
             select: {
+              id: true,
               bezeichnung: true,
               start: true,
               teilnahmen: { where: { eingeladenAm: { not: null } }, select: { bestaetigtAm: true } },
@@ -221,6 +223,20 @@ export default async function HeuteSeite() {
 
   // --- Zu erledigen ---------------------------------------------------------
   const aufgaben: Aufgabe[] = [];
+
+  // Ganz vorn: Solange das alte Semester als laufendes gilt, zeigt auch diese Seite dessen Leute und Abende.
+  const folgeBegonnen = folge !== null && semesterHatBegonnen(folge.start, jetzt);
+  if (aktuelles && folge && folgeBegonnen) {
+    const wechsel = semesterWechsel({ bisher: aktuelles.bezeichnung, neu: { ...folge, begonnen: true } });
+    aufgaben.push({
+      schluessel: "semesterwechsel",
+      icon: "semester",
+      ton: "rot",
+      titel: wechsel.satz,
+      text: wechsel.unterzeile ?? "",
+      knopf: wechsel.ziel ?? { text: "Semester", href: "/verwaltung/semester" },
+    });
+  }
 
   if (offeneAnmeldungen.length > 0) {
     const namen = offeneAnmeldungen.map((a) => (a.person ? `${a.person.vorname} ${a.person.nachname}` : "Ohne Akte"));
@@ -354,6 +370,24 @@ export default async function HeuteSeite() {
     darf.semester && aktuelles ? ladeSemesterLage(aktuelles.id, jetzt) : Promise.resolve(null),
   ]);
 
+  // Der nächste Schritt des Semesters ist eine Aufgabe wie jede andere, wenn er
+  // bei einem selbst liegt. Er steht dann oben und nicht noch einmal am Ablauf.
+  const weg = lage ? semesterWeg(lage, { noten: darf.noten }) : null;
+  const semesterSchritt = weg?.jetztDran?.bei === "Sie" && weg.jetztDran.ziel ? weg.jetztDran : null;
+  if (semesterSchritt?.ziel && lage) {
+    const dringend = semesterSchritt.dringlichkeit === "critical";
+    const aufgabe: Aufgabe = {
+      schluessel: "semester-schritt",
+      icon: "semester",
+      ton: dringend ? "rot" : "blau",
+      titel: semesterSchritt.satz,
+      text: [lage.bezeichnung, semesterSchritt.unterzeile].filter(Boolean).join(" · "),
+      knopf: semesterSchritt.ziel,
+    };
+    if (dringend) aufgaben.splice(folgeBegonnen ? 1 : 0, 0, aufgabe);
+    else aufgaben.push(aufgabe);
+  }
+
   // Die erste Aufgabe ist „Jetzt dran“, alle weiteren stehen darunter — so ist
   // auf einen Blick klar, womit es losgeht.
   const [erste, ...weitere] = eigenesZuerst(aufgaben);
@@ -370,6 +404,8 @@ export default async function HeuteSeite() {
             </LeererZustand>
           ) : (
             <JetztDranKasten
+              // Liegt es bei jemand anderem, ist der Weg dorthin nur ein Angebot.
+              leise={erste.bei !== undefined}
               dran={{
                 satz: erste.titel,
                 bei: erste.bei ?? "Sie",
@@ -405,10 +441,10 @@ export default async function HeuteSeite() {
             </>
           )}
 
-          {lage && (
+          {lage && weg && (
             <>
               <Abschnitt titel={lage.bezeichnung} aktion={<Link href="/verwaltung/semester">Semester</Link>} />
-              <Prozessleiste leise label={`Ablauf ${lage.bezeichnung}`} stand={semesterWeg(lage, { noten: darf.noten })} />
+              <Prozessleiste leise label={`Ablauf ${lage.bezeichnung}`} stand={semesterSchritt ? { ...weg, jetztDran: null } : weg} />
             </>
           )}
 
@@ -494,11 +530,13 @@ export default async function HeuteSeite() {
               <Abschnitt titel="Als Nächstes" />
               <Gruppe>
                 {folge ? (
-                  <Zeile href="/verwaltung/semesterueberleitung">
+                  <Zeile href={folgeBegonnen ? `/verwaltung/semester?id=${folge.id}` : "/verwaltung/semesterueberleitung"}>
                     <p className="text-sm font-semibold text-ink">{folge.bezeichnung}</p>
                     <p className="text-sm text-ink-2">
-                      Beginnt am {kalendertag(folge.start, true)}.{" "}
-                      {gestartet
+                      {folgeBegonnen ? "Hat begonnen am" : "Beginnt am"} {kalendertag(folge.start, true)}.{" "}
+                      {folgeBegonnen
+                        ? "Noch nicht als laufendes Semester gesetzt."
+                        : gestartet
                         ? `Eingeladen sind ${folge.teilnahmen.length}, zugesagt haben ${folge.teilnahmen.filter((t) => t.bestaetigtAm).length}.`
                         : `Die Einladung ins neue Semester am besten bis zum ${kalendertag(einladungEmpfohlenBis(folge.start, ersteErinnerung), false)} starten.`}
                     </p>

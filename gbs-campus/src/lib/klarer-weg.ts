@@ -336,7 +336,32 @@ export type SemesterLage = {
   schuelerOhneNoten: number;
   /** Personen, die noch kein Zeugnis bzw. keine Bescheinigung haben. */
   zeugnisseOffen: number;
+  /** Nur am laufenden Semester: das nächste, das noch nicht vorbei ist. */
+  folge: SemesterNachfolger | null;
+  /**
+   * Dieses Semester hat begonnen, gilt aber noch nicht als laufendes: Name des
+   * bisherigen, `""`, wenn zurzeit keines läuft, sonst `null`.
+   */
+  loestAb: string | null;
 };
+
+export type SemesterNachfolger = { id: string; bezeichnung: string; start: Date; begonnen: boolean };
+
+/**
+ * Das laufende Semester wechselt nicht von selbst — jemand muss es umstellen.
+ * Bis dahin zeigt die Teilnehmerliste die Leute des alten Semesters.
+ */
+export function semesterWechsel(e: { bisher: string; neu: SemesterNachfolger }): JetztDran {
+  return {
+    satz: `${e.neu.bezeichnung} als laufendes Semester setzen`,
+    bei: "Sie",
+    unterzeile:
+      `Es hat am ${kalendertag(e.neu.start, true)} begonnen. Teilnehmerliste und „Heute“ zeigen aber noch das ${e.bisher}. ` +
+      "Was dort noch offen ist, bleibt über die Semesterwahl erreichbar.",
+    dringlichkeit: "critical",
+    ziel: { text: "Semester umstellen", href: `/verwaltung/semester?id=${e.neu.id}` },
+  };
+}
 
 export function semesterWeg(s: SemesterLage, darf: { noten: boolean }): ProzessStand {
   const unterrichtFertig = s.abende.gesamt > 0 && s.abende.gehalten >= s.abende.gesamt;
@@ -356,7 +381,8 @@ export function semesterWeg(s: SemesterLage, darf: { noten: boolean }): ProzessS
     {
       schluessel: "noten",
       titel: "Noten",
-      zusatz: s.schueler > 0 && s.schuelerOhneNoten < s.schueler ? `${s.schueler - s.schuelerOhneNoten} von ${s.schueler}` : undefined,
+      // Vor dem ersten Abend fehlt keine Note, weil es noch keine Fächer gibt — das ist kein Fortschritt.
+      zusatz: s.abende.gehalten > 0 && s.schueler > 0 && s.schuelerOhneNoten < s.schueler ? `${s.schueler - s.schuelerOhneNoten} von ${s.schueler}` : undefined,
     },
     { schluessel: "zeugnisse", titel: "Zeugnisse" },
   ];
@@ -368,6 +394,18 @@ export function semesterWeg(s: SemesterLage, darf: { noten: boolean }): ProzessS
       jetztDran: null,
       ende: { art: "abgeschlossen", wort: "Vorbei", satz: "Für dieses Semester ist kein Stundenplan erfasst." },
     };
+  }
+  if (s.loestAb !== null) {
+    return stand(s.abende.gesamt === 0 ? 0 : s.teilnehmer === 0 ? 1 : 2, {
+      satz: "Als laufendes Semester setzen",
+      bei: "Sie",
+      unterzeile:
+        `Es hat am ${kalendertag(s.start, true)} begonnen, ` +
+        (s.loestAb ? `als laufend gilt aber noch das ${s.loestAb}.` : "als laufend gilt aber noch keines.") +
+        " Danach richten sich Teilnehmerliste, „Heute“ und die Zuordnung neuer Anmeldungen.",
+      dringlichkeit: "critical",
+      ziel: { text: "Semester umstellen", href: `/verwaltung/semester?id=${s.id}` },
+    });
   }
   if (s.abende.gesamt === 0) {
     return stand(0, {
@@ -441,10 +479,22 @@ export function semesterWeg(s: SemesterLage, darf: { noten: boolean }): ProzessS
     return stand(4, {
       satz: `${anzahl(s.zeugnisseOffen, "Zeugnis", "Zeugnisse")} ausstellen`,
       bei: zustaendig(darf.noten, "Schulleitung"),
+      unterzeile: "Der Unterricht ist vorbei, die Noten sind vollständig.",
       ziel: darf.noten ? { text: "Zu den Zeugnissen", href: `/verwaltung/zeugnisse${q}` } : undefined,
     });
   }
-  return { schritte: reihe(schritte, 5), jetztDran: null, ende: { art: "abgeschlossen", wort: "Semester abgeschlossen" } };
+  return {
+    schritte: reihe(schritte, 5),
+    jetztDran: null,
+    ende: { art: "abgeschlossen", wort: "Semester abgeschlossen", satz: s.istAktuell ? danach(s.folge) : undefined },
+  };
+}
+
+/** Was nach dem laufenden Semester kommt — damit der Weg nicht mit einem Haken endet. */
+function danach(folge: SemesterNachfolger | null): string {
+  if (!folge) return "Ein nächstes Semester ist noch nicht angelegt.";
+  if (folge.begonnen) return `${folge.bezeichnung} hat begonnen und muss noch als laufendes Semester gesetzt werden.`;
+  return `Weiter geht es mit dem ${folge.bezeichnung} am ${kalendertag(folge.start, true)}. An dem Tag stellen Sie es unter „Semester“ als laufendes ein.`;
 }
 
 // ---------------------------------------------------------------------------

@@ -12,12 +12,12 @@ import { einladungsZeitleiste, kalenderTagMonat, kurzZeitraum, ordneSemester } f
 import { Hinweis, LeererZustand } from "@/components/ui/hinweis";
 import { knopf } from "@/components/ui/knopf";
 import { Abschnitt, Gruppe } from "@/components/ui/liste";
-import { Prozessleiste } from "@/components/ui/prozessleiste";
+import { JetztDranKasten, Prozessleiste } from "@/components/ui/prozessleiste";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
-import { semesterWeg } from "@/lib/klarer-weg";
+import { semesterWechsel, semesterWeg } from "@/lib/klarer-weg";
 import { ladeSemesterLage } from "@/lib/semester-lage-io";
 import { StatusPunkt, type StatusTon } from "@/components/ui/status-punkt";
-import { NeuesSemester, SemesterAktionen } from "./semester-aktionen";
+import { AlsLaufendKnopf, NeuesSemester, SemesterAktionen } from "./semester-aktionen";
 import { SemesterUmschalter } from "./semester-umschalter";
 import { Zeitleiste } from "./zeitleiste";
 
@@ -117,7 +117,7 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
   };
   const kopfZustand: { ton: StatusTon; text: string } = gewaehlt.istAktuell
     ? { ton: "gruen", text: abende.length > 0 ? `läuft · Abend ${gehalten} von ${abende.length}` : "läuft" }
-    : gewaehlt.id === naechstes?.id
+    : gewaehlt.id === naechstes?.id && !semesterHatBegonnen(gewaehlt.start, jetzt)
       ? { ton: "blau", text: `als Nächstes · beginnt am ${kalenderTagMonat(gewaehlt.start)}` }
       : semesterHatBegonnen(gewaehlt.start, jetzt)
         ? { ton: "grau", text: fruehere.some((s) => s.id === gewaehlt.id) ? "vorbei" : "begonnen" }
@@ -181,6 +181,14 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
               className="mt-4"
               label={`Ablauf ${gewaehlt.bezeichnung}`}
               stand={weg}
+              aktion={
+                lage?.loestAb != null ? (
+                  <AlsLaufendKnopf
+                    semester={{ id: gewaehlt.id, bezeichnung: gewaehlt.bezeichnung }}
+                    bisherLaufend={laufend?.bezeichnung ?? null}
+                  />
+                ) : undefined
+              }
             />
           )}
 
@@ -241,7 +249,7 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
           </div>
 
           {gewaehlt.istAktuell && (
-            <InsNaechsteSemester laufendId={gewaehlt.id} naechstes={naechstes} jetzt={jetzt} leise={Boolean(weg?.jetztDran?.ziel)} />
+            <InsNaechsteSemester laufend={gewaehlt} naechstes={naechstes} jetzt={jetzt} leise={Boolean(weg?.jetztDran?.ziel)} />
           )}
         </section>
       </div>
@@ -305,12 +313,12 @@ function SemesterListe({
  * Rückfrage mit der Zahl).
  */
 async function InsNaechsteSemester({
-  laufendId,
+  laufend,
   naechstes,
   jetzt,
   leise,
 }: {
-  laufendId: string;
+  laufend: { id: string; bezeichnung: string };
   naechstes: { id: string; bezeichnung: string; start: Date } | null;
   jetzt: Date;
   /** Die Prozessleiste oben hat schon den dunklen Knopf der Seite. */
@@ -328,7 +336,7 @@ async function InsNaechsteSemester({
     return (
       <>
         <Abschnitt titel="Ins nächste Semester" />
-        <Hinweis>{`${naechstes.bezeichnung} hat bereits begonnen — eingeladen wird nur in ein Semester, das noch bevorsteht.`}</Hinweis>
+        <JetztDranKasten leise={leise} dran={semesterWechsel({ bisher: laufend.bezeichnung, neu: { ...naechstes, begonnen: true } })} />
       </>
     );
   }
@@ -340,7 +348,7 @@ async function InsNaechsteSemester({
     // Eingeladen wird der Jahrgang des laufenden Semesters (aktiv, nicht
     // abgemeldet) — ohne die, die im Ziel schon eine Teilnahme haben.
     prisma.teilnahme.findMany({
-      where: { semesterId: laufendId, ...TEILNAHME_ZAEHLT, person: PERSON_ZAEHLT_AKTIV },
+      where: { semesterId: laufend.id, ...TEILNAHME_ZAEHLT, person: PERSON_ZAEHLT_AKTIV },
       select: { personId: true },
     }),
     prisma.teilnahme.findMany({

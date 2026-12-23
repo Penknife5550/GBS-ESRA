@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
 import { Blatt, BlattKnopf } from "@/components/ui/blatt";
 import { knopf } from "@/components/ui/knopf";
+import { kurzmeldung } from "@/components/ui/kurzmeldung";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
 import { Menue } from "@/components/ui/menue";
 import { SemesterFormular, type SemesterEingabefelder } from "./semester-formular";
@@ -25,34 +26,20 @@ export type SemesterAuswahl = {
   felder: SemesterEingabefelder;
 };
 
-/**
- * „Bearbeiten“ und das Menü „…“ am gewählten Semester. „Als laufendes Semester
- * setzen“ ist selten und folgenreich (Teilnehmerliste und neue Anmeldungen
- * hängen daran) — deshalb im Menü und mit Rückfrage.
- */
-export function SemesterAktionen({
-  semester,
-  bisherLaufend,
-}: {
-  semester: SemesterAuswahl;
-  /** Bezeichnung des Semesters, das gerade läuft — für die Rückfrage. */
-  bisherLaufend: string | null;
-}) {
+/** „Als laufendes Semester setzen“ mit Rückfrage — für das Menü „…“ und den Kasten „Jetzt dran“. */
+function useAlsLaufendSetzen(semester: { id: string; bezeichnung: string }, bisherLaufend: string | null) {
   const router = useRouter();
-  const [bearbeiten, setBearbeiten] = useState(false);
-  // Jedes Öffnen beginnt beim gespeicherten Stand (neuer Schlüssel = frisches Formular).
-  const [oeffnungen, setOeffnungen] = useState(0);
   const [laeuft, setLaeuft] = useState(false);
   const [meldung, setMeldung] = useState<Meldung | null>(null);
 
-  async function alsLaufendSetzen() {
+  async function setzen() {
     // Der Wechsel entwertet still das bisherige Semester: Die Teilnehmerliste
     // zeigt danach andere Personen und neue Anmeldungen landen woanders. Das
     // darf kein Fehlklick auslösen.
     if (
       !window.confirm(
-        `„${semester.bezeichnung}" als laufendes Semester setzen?\n\n` +
-          (bisherLaufend ? `„${bisherLaufend}" verliert dabei die Markierung.\n\n` : "") +
+        `„${semester.bezeichnung}“ als laufendes Semester setzen?\n\n` +
+          (bisherLaufend ? `„${bisherLaufend}“ verliert dabei die Markierung.\n\n` : "") +
           "Ab dann zeigt die Teilnehmerliste die Personen dieses Semesters, und neue Anmeldungen " +
           "werden ihm zugeordnet.",
       )
@@ -65,9 +52,51 @@ export function SemesterAktionen({
     const antwort = await sendeAnfrage(`/api/semester/${semester.id}/aktuell`, { methode: "POST" });
     setLaeuft(false);
     if (!antwort.ok) return setMeldung({ art: "fehler", text: antwort.meldung });
-    setMeldung({ art: "ok", text: `„${semester.bezeichnung}" ist jetzt das laufende Semester.` });
+    // Der Auslöser verschwindet mit dem neuen Stand — die Bestätigung hängt deshalb am Rahmen.
+    kurzmeldung.ok(`„${semester.bezeichnung}“ ist jetzt das laufende Semester.`);
     router.refresh();
   }
+
+  return { setzen, laeuft, meldung };
+}
+
+/** Der dunkle Knopf im Kasten „Jetzt dran“, sobald das Semester begonnen hat. */
+export function AlsLaufendKnopf({
+  semester,
+  bisherLaufend,
+}: {
+  semester: { id: string; bezeichnung: string };
+  bisherLaufend: string | null;
+}) {
+  const { setzen, laeuft, meldung } = useAlsLaufendSetzen(semester, bisherLaufend);
+  return (
+    <>
+      <button type="button" onClick={setzen} disabled={laeuft} className={knopf("primaer")}>
+        {laeuft ? "Wird umgestellt …" : "Semester umstellen …"}
+      </button>
+      <MeldungsBox meldung={meldung} className="max-w-sm" />
+    </>
+  );
+}
+
+/**
+ * „Bearbeiten“ und das Menü „…“ am gewählten Semester. „Als laufendes Semester
+ * setzen“ ist selten und folgenreich (Teilnehmerliste und neue Anmeldungen
+ * hängen daran) — deshalb im Menü und mit Rückfrage. Hat das Semester begonnen,
+ * steht derselbe Schritt zusätzlich im Kasten „Jetzt dran“.
+ */
+export function SemesterAktionen({
+  semester,
+  bisherLaufend,
+}: {
+  semester: SemesterAuswahl;
+  /** Bezeichnung des Semesters, das gerade läuft — für die Rückfrage. */
+  bisherLaufend: string | null;
+}) {
+  const { setzen, laeuft, meldung } = useAlsLaufendSetzen(semester, bisherLaufend);
+  const [bearbeiten, setBearbeiten] = useState(false);
+  // Jedes Öffnen beginnt beim gespeicherten Stand (neuer Schlüssel = frisches Formular).
+  const [oeffnungen, setOeffnungen] = useState(0);
 
   return (
     <div className="flex flex-col items-end gap-2">
@@ -90,7 +119,7 @@ export function SemesterAktionen({
               {
                 text: laeuft ? "Wird gesetzt …" : "Als laufendes Semester setzen",
                 icon: "wechseln",
-                aktion: alsLaufendSetzen,
+                aktion: setzen,
                 deaktiviert: laeuft,
               },
             ]}
