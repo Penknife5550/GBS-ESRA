@@ -45,6 +45,8 @@ const SKRIPTE = [
   "pruefe-betrieb.ts",
   "pruefe-anmelde-schutz.ts",
   "pruefe-mailversand.ts",
+  "pruefe-navigation.ts",
+  "pruefe-heute.ts",
 ];
 
 /** Brauchen eine Datenbank — laufen über `npm run pruefen:db`, nicht hier. */

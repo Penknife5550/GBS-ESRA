@@ -1118,7 +1118,7 @@ async function main() {
     "Seite nur mit SYSTEM_MAILVERSAND; Karte auf „Einstellungen“ nur für Inhaber dieses Rechts",
     /const benutzer = await ladeMitRecht\(RECHT\.SYSTEM_MAILVERSAND\);\n\s*if \(!benutzer\) redirect\(/.test(seite) &&
       /hatRecht\(benutzer, RECHT\.SYSTEM_MAILVERSAND\) \? mailversandUebersicht\(\) : null/.test(einstellungen) &&
-      /\{mailversand && \(/.test(einstellungen),
+      /\{mailversand && \(?\s*(?:<[a-z]+[^>]*>\s*)*<MailStatusKarte/.test(einstellungen),
   );
   const browserImporte = [formular, karte, anzeige].flatMap((q) => [...q.matchAll(/^import (?!type )[^;]*? from "([^"]+)";/gm)].map((m) => m[1]));
   pruefe(
