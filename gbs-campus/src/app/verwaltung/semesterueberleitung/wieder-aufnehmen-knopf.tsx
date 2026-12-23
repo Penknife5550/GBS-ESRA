@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
 import { knopf } from "@/components/ui/knopf";
+import { kurzmeldung } from "@/components/ui/kurzmeldung";
 
 /**
  * Nimmt eine abgemeldete Teilnahme wieder auf. Die Person steht danach wieder
@@ -46,6 +47,7 @@ export function WiederAufnehmenKnopf({
       setFehler(antwort.meldung);
       return;
     }
+    kurzmeldung.ok(`${name} ist im ${semester} wieder dabei.`);
     router.refresh();
   }
 

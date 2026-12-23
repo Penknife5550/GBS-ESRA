@@ -148,8 +148,9 @@ for (const bereich of ["verwaltung", "dozent", "meine-daten"]) {
 }
 const rahmen = lies("src/components/rahmen/app-rahmen.tsx");
 pruefe(
-  "der Rahmen zeigt offene Anmeldungen als Zahl und nur mit Anmelderecht",
-  /hat\(RECHT\.ANMELDUNG_LESEN\)\s*\?\s*prisma\.anmeldung\.count\(\{ where: \{ status: "EINGEREICHT" \} \}\)/.test(rahmen) &&
+  "der Rahmen zeigt offene Anmeldungen als Zahl — nur mit Anmelderecht und mit demselben Filter wie die Liste",
+  /hat\(RECHT\.ANMELDUNG_LESEN\)\s*\?\s*prisma\.anmeldung\.count\(\{ where: \{ status: "EINGEREICHT", \.\.\.ANMELDUNG_SICHTBAR \} \}\)/.test(rahmen) &&
+    /count\(\{ where: \{ status: "EINGEREICHT", \.\.\.ANMELDUNG_SICHTBAR \} \}\)/.test(lies("src/app/verwaltung/anmeldungen/anmeldungs-liste.tsx")) &&
     /schluessel === "anmeldungen" \? \{ \.\.\.punkt, zahl: offeneAnmeldungen \}/.test(rahmen),
 );
 pruefe("ohne Anmeldung zeichnet der Rahmen nichts dazu", /if \(!benutzer\) return <>\{children\}<\/>;/.test(rahmen));

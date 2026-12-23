@@ -28,11 +28,10 @@ import {
 } from "@/lib/heute";
 import { offeneErfassung } from "@/lib/stundenplan";
 import { terminVergangen } from "@/lib/selbstbestaetigung";
-import { PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
+import { ANMELDUNG_SICHTBAR, PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
 import type { IconName } from "@/components/icons";
 import { KalenderBlock } from "@/components/ui/anzeige";
 import { LeererZustand } from "@/components/ui/hinweis";
-import { ANMELDUNG_SICHTBAR } from "./anmeldungen/anmeldungs-liste";
 import { knopf } from "@/components/ui/knopf";
 import { Abschnitt, Gruppe, Symbol, Zeile, type SymbolTon } from "@/components/ui/liste";
 import { JetztDranKasten, Prozessleiste } from "@/components/ui/prozessleiste";

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
 import { Blatt } from "@/components/ui/blatt";
 import { knopf } from "@/components/ui/knopf";
+import { kurzmeldung } from "@/components/ui/kurzmeldung";
 
 /**
  * Markiert eine freigegebene Abrechnung als ausgezahlt (mit Datum). Der Knopf
@@ -34,6 +35,7 @@ export function AuszahlenForm({ abrechnungId, heute }: { abrechnungId: string; h
       return;
     }
     setOffen(false);
+    kurzmeldung.ok("Als ausgezahlt festgehalten.");
     router.refresh();
   }
 

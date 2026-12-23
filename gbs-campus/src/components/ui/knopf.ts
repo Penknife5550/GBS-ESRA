@@ -9,7 +9,7 @@
  * gleich aussehen, ohne dass jede Form eine eigene Hülle braucht.
  */
 
-export type KnopfArt = "primaer" | "sekundaer" | "leise" | "gefahr";
+export type KnopfArt = "primaer" | "sekundaer" | "leise" | "gefahr" | "gefahrLeise";
 export type KnopfGroesse = "klein" | "normal" | "gross";
 
 const BASIS =
@@ -21,6 +21,8 @@ const ARTEN: Record<KnopfArt, string> = {
   sekundaer: "bg-card text-ink ring-1 ring-inset ring-ink-3/60 hover:bg-surface hover:ring-ink-2",
   leise: "text-ink hover:bg-neutral-soft",
   gefahr: "bg-critical text-critical-foreground hover:bg-critical-hover",
+  // Folgenreich, aber nicht das, wofür man hier ist — etwa „löschen“ neben „Speichern“.
+  gefahrLeise: "bg-card text-critical ring-1 ring-inset ring-critical/40 hover:bg-critical-soft",
 };
 
 const GROESSEN: Record<KnopfGroesse, string> = {

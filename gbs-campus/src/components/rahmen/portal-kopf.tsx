@@ -105,11 +105,11 @@ export function PortalKopf({
       </a>
       <header className="bg-card print:hidden">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 xl:gap-5">
-          <Link href={startPfad} aria-label="GBS Campus, zur Startseite" className="min-w-0 shrink rounded-lg lg:shrink-0">
+          <Link href={startPfad} aria-label="GBS Campus, zur Startseite" className="min-w-0 shrink rounded-lg">
             {marke}
           </Link>
 
-          <nav aria-label="Hauptnavigation" className={`hidden items-center gap-0.5 ${handyMenue ? "lg:flex" : "sm:flex"}`}>
+          <nav aria-label="Hauptnavigation" className={`hidden items-center gap-0.5 ${handyMenue ? "min-[1180px]:flex" : "sm:flex"}`}>
             {punkte.map((punkt) => (
               <Link
                 key={punkt.schluessel}
@@ -149,7 +149,7 @@ export function PortalKopf({
                 <Icon name="suche" className="h-5 w-5" />
               </button>
             )}
-            <div className={handyMenue ? "hidden lg:block" : ""}>
+            <div className={handyMenue ? "hidden min-[1180px]:block" : ""}>
               <ProfilMenue
                 name={name}
                 initialen={initialen}
@@ -166,7 +166,7 @@ export function PortalKopf({
                 aria-expanded={menueOffen}
                 aria-controls={menueId}
                 aria-label={menueOffen ? "Menü schließen" : offen ? `Menü öffnen, ${offen} offen` : "Menü öffnen"}
-                className="relative grid h-11 w-11 place-items-center rounded-lg text-ink hover:bg-neutral-soft lg:hidden"
+                className="relative grid h-11 w-11 place-items-center rounded-lg text-ink hover:bg-neutral-soft min-[1180px]:hidden"
               >
                 <Icon name={menueOffen ? "schliessen" : "menue"} className="h-6 w-6" />
                 {offen > 0 && !menueOffen && (
@@ -182,7 +182,7 @@ export function PortalKopf({
             id={menueId}
             aria-label="Hauptnavigation (Handy)"
             hidden={!menueOffen}
-            className="border-t border-hairline px-3 pb-3 pt-2 lg:hidden"
+            className="border-t border-hairline px-3 pb-3 pt-2 min-[1180px]:hidden"
           >
             <ul className="space-y-0.5">{punkte.map(listenPunkt)}</ul>
             {weitere.length > 0 && (

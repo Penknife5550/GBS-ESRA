@@ -199,6 +199,14 @@ export function StundenplanClient({
     </button>
   );
 
+  /** Setzt nur, wer noch keinen Eintrag hat; gespeichert wird erst mit „Anwesenheit speichern“. */
+  function uebrigeAnwesend() {
+    setEntwuerfe((vorher) => ({
+      ...Object.fromEntries(teilnehmer.map((p) => [p.teilnahmeId, "ANWESEND"])),
+      ...Object.fromEntries(Object.entries(vorher).filter(([, status]) => status)),
+    }));
+  }
+
   const erfasstImEntwurf = teilnehmer.filter((p) => entwuerfe[p.teilnahmeId]).length;
 
   return (
@@ -325,11 +333,19 @@ export function StundenplanClient({
             <p className="text-sm text-ink-2">Keine aktiven Teilnehmer in diesem Semester.</p>
           ) : (
             <>
-              <p className="mb-3 text-sm text-ink-2">
-                {[erfassen.zeit, erfassen.thema, `${teilnehmer.length} Teilnehmer · ${erfasstImEntwurf} erfasst`]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <p className="text-sm text-ink-2">
+                  {[erfassen.zeit, erfassen.thema, `${teilnehmer.length} Teilnehmer · ${erfasstImEntwurf} erfasst`]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                {/* Der Normalfall in einem Griff: die meisten waren da, danach nur die Fehlenden ändern. */}
+                {erfasstImEntwurf < teilnehmer.length && (
+                  <button type="button" onClick={uebrigeAnwesend} disabled={speichert} className={knopf("sekundaer", "klein")}>
+                    {erfasstImEntwurf === 0 ? "Alle auf „anwesend“" : "Übrige auf „anwesend“"}
+                  </button>
+                )}
+              </div>
               <ul className="divide-y divide-hairline overflow-hidden rounded-xl ring-1 ring-hairline">
                 {teilnehmer.map((p) => {
                   const feldId = `${feldPraefix}-${p.teilnahmeId}`;
@@ -393,12 +409,17 @@ function EinheitZeile({ e, onOeffnen, onErfassen }: { e: Einheit; onOeffnen: () 
           {e.thema && <span className="text-ink-2">{` · ${e.thema}`}</span>}
         </button>
       </div>
-      <div className="col-span-3 col-start-1 row-start-3 text-sm text-ink-2 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:text-sm">
-        {e.dozentName ?? "ohne Dozent"}
-        {e.abrechnung && <span className="block text-xs">abgerechnet</span>}
-      </div>
-      <div className="col-start-2 row-start-1 justify-self-end lg:col-start-4 lg:justify-self-start">
-        <StatusPunkt ton={e.stand.ton}>{e.stand.text}</StatusPunkt>
+      {/* Am Handy eine Zeile: links der Dozent, rechts der Stand. Am Rechner zwei Spalten. */}
+      <div className="col-span-3 col-start-1 row-start-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 lg:contents">
+        <div className="text-sm text-ink-2 lg:col-start-3 lg:row-start-1">
+          {e.dozentName ?? "ohne Dozent"}
+          {e.abrechnung && <span className="block text-xs">abgerechnet</span>}
+        </div>
+        <div className="lg:col-start-4 lg:row-start-1 lg:justify-self-start">
+          <StatusPunkt ton={e.stand.ton} className="whitespace-nowrap">
+            {e.stand.text}
+          </StatusPunkt>
+        </div>
       </div>
       <div className="col-start-3 row-start-1 flex justify-end lg:col-start-5">
         {e.stand.offen ? (
@@ -497,7 +518,7 @@ function EinheitBlatt({
           {/* Schließen geht über das X, Escape oder daneben — so passen Löschen und
               Speichern am Handy in eine Reihe. */}
           {!e.abrechnung && (
-            <button type="button" onClick={loeschen} disabled={laeuft} className={`mr-auto ${knopf("gefahr")}`}>
+            <button type="button" onClick={loeschen} disabled={laeuft} className={`mr-auto ${knopf("gefahrLeise")}`}>
               Einheit löschen
             </button>
           )}
@@ -511,7 +532,9 @@ function EinheitBlatt({
         <div className="flex flex-wrap items-center gap-3 rounded-xl bg-neutral-soft px-4 py-3">
           <div className="min-w-0 flex-1">
             <p className="text-sm text-ink-2">Anwesenheit</p>
-            <StatusPunkt ton={e.stand.ton}>{e.stand.text}</StatusPunkt>
+            <StatusPunkt ton={e.stand.ton} className="whitespace-nowrap">
+              {e.stand.text}
+            </StatusPunkt>
           </div>
           <button type="button" onClick={onErfassen} className={knopf("sekundaer", "klein")}>
             Anwesenheit erfassen

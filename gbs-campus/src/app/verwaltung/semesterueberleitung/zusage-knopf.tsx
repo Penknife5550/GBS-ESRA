@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
 import { knopf } from "@/components/ui/knopf";
+import { kurzmeldung } from "@/components/ui/kurzmeldung";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
 
 /**
@@ -39,6 +40,7 @@ export function ZusageKnopf({ teilnahmeId, name, semester }: { teilnahmeId: stri
       setMeldung({ art: "fehler", text: antwort.meldung });
       return;
     }
+    kurzmeldung.ok(`Zusage für ${name} ist eingetragen.`);
     router.refresh();
   }
 

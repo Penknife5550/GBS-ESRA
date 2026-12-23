@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
 import { knopf } from "@/components/ui/knopf";
+import { kurzmeldung } from "@/components/ui/kurzmeldung";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
 
 /**
@@ -55,6 +56,7 @@ export function EinzelnUebernehmenKnopf({
       setMeldung({ art: "fehler", text: antwort.meldung });
       return;
     }
+    kurzmeldung.ok(`${name} ist jetzt im ${semester} dabei.`);
     router.refresh();
   }
 

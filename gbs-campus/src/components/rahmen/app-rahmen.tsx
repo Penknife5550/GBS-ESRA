@@ -27,6 +27,8 @@ import {
   rollenBezeichnung,
   sichtbarePunkte,
 } from "@/lib/navigation";
+import { ANMELDUNG_SICHTBAR } from "@/lib/teilnahme-filter";
+import { KurzmeldungsAnzeige } from "@/components/ui/kurzmeldung";
 import { Marke } from "./marke";
 import { PortalKopf } from "./portal-kopf";
 import { Reiterleiste } from "./reiterleiste";
@@ -39,11 +41,11 @@ export async function AppRahmen({ children }: { children: ReactNode }) {
   const bereich = bereichFuer(hat);
   const [semester, offeneAnmeldungen] = await Promise.all([
     prisma.semester.findFirst({ where: { istAktuell: true }, select: { bezeichnung: true } }),
-    hat(RECHT.ANMELDUNG_LESEN) ? prisma.anmeldung.count({ where: { status: "EINGEREICHT" } }) : Promise.resolve(0),
+    hat(RECHT.ANMELDUNG_LESEN) ? prisma.anmeldung.count({ where: { status: "EINGEREICHT", ...ANMELDUNG_SICHTBAR } }) : Promise.resolve(0),
   ]);
 
   const gemeinsam = {
-    marke: <Marke unterzeile={semester?.bezeichnung ?? "Gemeindebibelschule"} />,
+    marke: <Marke unterzeile={semester?.bezeichnung ?? "Gemeindebibelschule"} schmalOhne={bereich === "verwaltung"} />,
     name: `${benutzer.vorname} ${benutzer.nachname}`,
     initialen: initialen(benutzer.vorname, benutzer.nachname),
     rolle: rollenBezeichnung(benutzer.rollen),
@@ -65,6 +67,7 @@ export async function AppRahmen({ children }: { children: ReactNode }) {
         <div id="inhalt" tabIndex={-1} className="pb-10 outline-none">
           {children}
         </div>
+        <KurzmeldungsAnzeige />
       </>
     );
   }
@@ -77,6 +80,7 @@ export async function AppRahmen({ children }: { children: ReactNode }) {
         {children}
       </div>
       <Reiterleiste punkte={punkte} />
+      <KurzmeldungsAnzeige />
     </>
   );
 }

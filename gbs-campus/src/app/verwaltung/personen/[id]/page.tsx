@@ -4,7 +4,7 @@ import { AnmeldungStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { ladeMitRecht, hatRecht } from "@/lib/berechtigung";
 import { RECHT, ROLLE, STATUS } from "@/lib/constants";
-import { abmeldegrundText, alsHeutigerTag, alsTagText, deutscherTag, teilnahmeformName } from "@/lib/semester";
+import { abmeldegrundText, alsHeutigerTag, alsTagText, deutscherTag, semesterHatBegonnen, teilnahmeformName } from "@/lib/semester";
 import { SYSTEM_GRUENDE, SYSTEM_GRUND, waehlbareZiele } from "@/lib/status";
 import { datum, heuteBerlin } from "@/lib/datum";
 import { art9EinwilligungenWirksam } from "@/lib/anmeldung-antworten";
@@ -238,12 +238,16 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
               bezeichnung: aktuellesSemester.bezeichnung,
               start: aktuellesSemester.start,
               dabei: zaehlendeTeilnahme !== null,
+              abgemeldet: Boolean(aktuelleTeilnahme?.abgemeldetAm),
               lehrjahr: aktuellesSemester.lehrjahr,
             }
           : null,
         gefaehrdung: stand?.gefaehrdet ? gefaehrdungText(stand) : null,
         notenOffen: letzterAbendVorbei && personNoten ? personNoten.kurseinheiten.filter((k) => !k.wert).length : 0,
+        // Sortiert ist nach Beginn, der späteste zuerst — `at(-1)` ist also der nächste.
+        spaeter: person.teilnahmen.filter((t) => !t.abgemeldetAm && !semesterHatBegonnen(t.semester.start, jetzt)).at(-1)?.semester ?? null,
         darf: { anmeldung: darfAnmeldungen, status: darfStatus, noten: darfNoten },
+        jetzt,
       })
     : null;
 

@@ -16,7 +16,8 @@
  */
 
 import { datum, tagLang } from "@/lib/datum";
-import { abendText, anzahl, kalendertag, namensListe, tagMonat, wartetSeit, type AbendStand } from "@/lib/heute";
+import { abendText, anzahl, kalendertag, kalendertageZwischen, namensListe, tagMonat, wartetSeit, type AbendStand } from "@/lib/heute";
+import { semesterHatBegonnen } from "@/lib/semester";
 
 export type SchrittStatus = "erledigt" | "aktiv" | "kommend" | "uebersprungen";
 
@@ -82,6 +83,11 @@ export function anmeldungsWeg(e: {
   mitAkte: boolean;
   /** Personenstatus der Akte, etwa „ANGENOMMEN“ oder „AKTIV“. */
   personStatus: string | null;
+  /**
+   * Vor der Entscheidung das Semester der Anmeldung, danach das, in dem die Person
+   * wirklich steht (ihre zählende Teilnahme) — die Aufnahme trägt sie ersatzweise
+   * ins laufende ein, und das steht nicht an der Anmeldung.
+   */
   semester: { bezeichnung: string; start: Date } | null;
   darfEntscheiden: boolean;
   jetzt: Date;
@@ -94,7 +100,9 @@ export function anmeldungsWeg(e: {
   ];
 
   if (e.status === "EINGEREICHT") {
-    const tage = e.eingereichtAm ? (e.jetzt.getTime() - e.eingereichtAm.getTime()) / 86_400_000 : 0;
+    // Kalendertage wie in „wartet seit 7 Tagen“ — sonst stünde da „7 Tage“ und noch kein „Offen“.
+    const tage = e.eingereichtAm ? kalendertageZwischen(e.eingereichtAm, e.jetzt) : 0;
+    const wartet = e.eingereichtAm ? wartetSeit(e.eingereichtAm, e.jetzt) : null;
     return {
       schritte: reihe(schritte, 1),
       jetztDran: e.mitAkte
@@ -102,7 +110,7 @@ export function anmeldungsWeg(e: {
             satz: "Anmeldung lesen und über die Aufnahme entscheiden",
             bei: zustaendig(e.darfEntscheiden, "Schulleitung"),
             unterzeile: "Mit der Aufnahme geht die Bestätigung sofort per E-Mail raus.",
-            frist: e.eingereichtAm ? wartetSeit(e.eingereichtAm, e.jetzt) : undefined,
+            frist: wartet ? wartet[0].toUpperCase() + wartet.slice(1) : undefined,
             dringlichkeit: tage >= 7 ? "wait" : undefined,
           }
         : {
@@ -130,9 +138,11 @@ export function anmeldungsWeg(e: {
       schritte: reihe(schritte, 3),
       jetztDran: e.semester
         ? {
-            satz: `Nichts zu tun — der Unterricht beginnt am ${kalendertag(e.semester.start, true)}`,
-            bei: "Automatisch",
-            unterzeile: `Mit dem Beginn des Semesters (${e.semester.bezeichnung}) wird aus „Angenommen“ von selbst „Aktiv“.`,
+            satz: semesterHatBegonnen(e.semester.start, e.jetzt)
+              ? "Nichts zu tun — der Unterricht läuft bereits"
+              : `Nichts zu tun — der Unterricht beginnt am ${kalendertag(e.semester.start, true)}`,
+            bei: "Niemand",
+            unterzeile: `Im ${e.semester.bezeichnung} eingetragen.`,
           }
         : {
             satz: "Einem Semester zuordnen",
@@ -159,13 +169,19 @@ export function ausbildungsWeg(e: {
   statusName: string;
   istTerminal: boolean;
   offeneAnmeldungId: string | null;
-  /** Das laufende Semester und ob die Person darin mitzählt. */
-  laufend: { bezeichnung: string; start: Date; dabei: boolean; lehrjahr: number | null } | null;
+  /**
+   * Das laufende Semester und ob die Person darin mitzählt; `abgemeldet`, wenn sie
+   * dort eine abgemeldete Teilnahme hat (abgesagt oder keine Rückmeldung).
+   */
+  laufend: { bezeichnung: string; start: Date; dabei: boolean; abgemeldet: boolean; lehrjahr: number | null } | null;
+  /** Die nächste zählende Teilnahme in einem Semester, das noch nicht begonnen hat. */
+  spaeter: { bezeichnung: string; start: Date } | null;
   /** „Darf nur noch einmal fehlen …“, wenn die Anwesenheit knapp ist. */
   gefaehrdung: string | null;
   /** Fächer ohne Note, sobald der letzte Abend vorbei ist; sonst 0. */
   notenOffen: number;
   darf: { anmeldung: boolean; status: boolean; noten: boolean };
+  jetzt: Date;
 }): ProzessStand {
   const lehrjahr = e.laufend?.dabei && e.laufend.lehrjahr ? `Lehrjahr ${e.laufend.lehrjahr}` : undefined;
   const schritte = [
@@ -191,7 +207,7 @@ export function ausbildungsWeg(e: {
       jetztDran: {
         satz: "Über die Anmeldung entscheiden",
         bei: zustaendig(e.darf.status, "Schulleitung"),
-        unterzeile: "Bis dahin gibt es keinen Zugang und keinen Platz im Semester.",
+        unterzeile: "Bis dahin steht die Person in keinem Semester.",
         ziel: e.darf.anmeldung ? { text: "Anmeldung öffnen", href: `/verwaltung/anmeldungen/${e.offeneAnmeldungId}` } : undefined,
       },
     };
@@ -199,7 +215,15 @@ export function ausbildungsWeg(e: {
   if (e.statusCode === "INTERESSENT") {
     return {
       schritte: reihe(schritte, 0),
-      jetztDran: { satz: "Wartet auf die Anmeldung über das Formular", bei: "Interessent" },
+      // Interessent wird man nur durch eine Anmeldung. Ist keine offen, wurde sie
+      // abgelehnt — das sagt nur, wer Anmeldungen lesen darf.
+      jetztDran: e.darf.anmeldung
+        ? {
+            satz: "Keine offene Anmeldung — hier ist nichts zu tun",
+            bei: "Niemand",
+            unterzeile: "Die letzte Anmeldung wurde nicht angenommen.",
+          }
+        : { satz: "Über die Anmeldung entscheidet die Schulleitung", bei: "Schulleitung" },
     };
   }
   if (e.statusCode === "BEURLAUBT") {
@@ -209,6 +233,26 @@ export function ausbildungsWeg(e: {
         satz: "Beurlaubt — bei der Rückkehr den Status wieder auf „Aktiv“ setzen",
         bei: zustaendig(e.darf.status, "Schulleitung"),
         unterzeile: "Im Menü „…“ oben rechts unter „Status ändern …“.",
+      },
+    };
+  }
+  if (!e.laufend?.dabei && e.spaeter) {
+    return {
+      schritte: reihe(schritte, 2),
+      jetztDran: {
+        satz: `Nichts zu tun — der Unterricht beginnt am ${kalendertag(e.spaeter.start, true)}`,
+        bei: "Niemand",
+        unterzeile: `Im ${e.spaeter.bezeichnung} eingetragen.`,
+      },
+    };
+  }
+  if (e.laufend?.abgemeldet) {
+    return {
+      schritte: reihe(schritte, 2),
+      jetztDran: {
+        satz: `Für das ${e.laufend.bezeichnung} abgemeldet`,
+        bei: "Niemand",
+        unterzeile: "Macht die Person doch mit, wird sie auf der Seite „Semesterüberleitung“ wieder aufgenommen.",
       },
     };
   }
@@ -224,12 +268,13 @@ export function ausbildungsWeg(e: {
       },
     };
   }
-  if (e.statusCode === "ANGENOMMEN") {
+  if (e.laufend && !semesterHatBegonnen(e.laufend.start, e.jetzt)) {
     return {
-      schritte: reihe(schritte, 2).map((s) => (s.schluessel === "ausbildung" && !s.zusatz ? { ...s, zusatz: "beginnt bald" } : s)),
+      schritte: reihe(schritte, 2),
       jetztDran: {
-        satz: "Nichts zu tun — mit dem Semesterbeginn wird die Person von selbst aktiv",
-        bei: "Automatisch",
+        satz: `Nichts zu tun — der Unterricht beginnt am ${kalendertag(e.laufend.start, true)}`,
+        bei: "Niemand",
+        unterzeile: `Im ${e.laufend.bezeichnung} eingetragen.`,
       },
     };
   }
@@ -335,7 +380,7 @@ export function semesterWeg(s: SemesterLage, darf: { noten: boolean }): ProzessS
     return stand(s.begonnen ? 2 : 0, {
       satz: `${anzahl(s.ohneDozent, "Einheit hat", "Einheiten haben")} noch keinen Dozenten`,
       bei: "Sie",
-      unterzeile: "Ohne Dozent kann niemand die Anwesenheit erfassen.",
+      unterzeile: "Erst mit einem Dozenten steht der Abend bei ihm unter „Mein Unterricht“.",
       dringlichkeit: "wait",
       ziel: { text: "Dozenten eintragen", href: `/verwaltung/stundenplan${q}` },
     });

@@ -14,7 +14,7 @@ import { prisma } from "@/lib/db";
 import { ROLLE } from "@/lib/constants";
 import type { ExportZeile } from "@/lib/semester";
 import { PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
-import { zuletztAbgemeldet } from "@/lib/ueberleitung-regel";
+import { fuerSpaeterEingetragen, zuletztAbgemeldet } from "@/lib/ueberleitung-regel";
 
 export type TeilnehmerZeile = ExportZeile & { personId: string };
 
@@ -169,6 +169,11 @@ function alsKandidat(
  *    Absage nur ein Semester lang. Die Seite nennt sie getrennt, zum einzelnen
  *    Übernehmen.
  *
+ * In keiner der beiden steht, wer schon für ein SPÄTERES Semester eingetragen ist
+ * (`fuerSpaeterEingetragen`): Wer im Dezember für das Frühjahr aufgenommen wird,
+ * fehlt im laufenden Herbstsemester nicht — die Sammelübernahme trüge ihn sonst
+ * dort ein, mit allen Abenden als „nicht erfasst“.
+ *
  * `db` ist der Prisma-Client oder die Transaktion der Übernahme — Zählung und
  * Knopf teilen so dieselbe Abfrage.
  */
@@ -181,7 +186,12 @@ export async function teileNochNichtZugeordnete(
     select: KANDIDAT_FELDER,
     orderBy: [{ nachname: "asc" }, { vorname: "asc" }],
   });
-  const kandidaten = personen.map((person) => alsKandidat(person, semester.start));
+  const kandidaten = personen
+    .filter((person) => {
+      const teilnahmen = person.teilnahmen.map((t) => ({ semesterStart: t.semester.start, abgemeldetAm: t.abgemeldetAm }));
+      return !fuerSpaeterEingetragen(teilnahmen, semester.start);
+    })
+    .map((person) => alsKandidat(person, semester.start));
   return {
     uebernehmbar: kandidaten.filter((k) => k.zuletztAbgemeldet === null),
     zuletztAbgemeldet: kandidaten.filter((k) => k.zuletztAbgemeldet !== null),

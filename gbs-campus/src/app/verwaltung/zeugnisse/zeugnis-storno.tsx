@@ -90,7 +90,7 @@ export function ZeugnisStorno({
             setMeldung(null);
           }}
           aria-label={beschriftung}
-          className={knopf("gefahr")}
+          className={knopf("gefahrLeise")}
         >
           Stornieren
         </button>

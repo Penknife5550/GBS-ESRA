@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { hatRecht, ladeMitRecht } from "@/lib/berechtigung";
 import { protokolliere } from "@/lib/audit";
 import { RECHT } from "@/lib/constants";
+import { TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
 import { alsTagesdatum, datum, uhrzeit } from "@/lib/datum";
 import { art9EinwilligungenWirksam, art9Freigabe, baueAntwortAnsicht, type AnsichtZeile } from "@/lib/anmeldung-antworten";
 import {
@@ -17,7 +18,6 @@ import {
   sichtbareAntworten,
   teilnahmeLang,
 } from "@/lib/anmeldung-lesen";
-import { wartetSeit } from "@/lib/heute";
 import { Icon } from "@/components/icons";
 import { AnmeldungStatusBadge } from "@/components/ui/badges";
 import { Hinweis } from "@/components/ui/hinweis";
@@ -90,8 +90,14 @@ export default async function AnmeldungAntwortenSeite({
           teilnahmeform: true,
           statusCode: true,
           ibanVerschluesselt: true,
+          teilnahmen: {
+            where: TEILNAHME_ZAEHLT,
+            orderBy: { semester: { start: "asc" } },
+            select: { semesterId: true, semester: { select: { bezeichnung: true, start: true } } },
+          },
         },
       },
+      semesterId: true,
       semester: { select: { bezeichnung: true, start: true } },
       formularVersion: {
         select: {
@@ -158,6 +164,12 @@ export default async function AnmeldungAntwortenSeite({
   );
 
   const person = anmeldung.person;
+  // Nach der Aufnahme zählt, wo die Person wirklich steht: Ohne Semester an der
+  // Anmeldung trägt die Aufnahme sie ins laufende ein.
+  const semester =
+    anmeldung.status === "ANGENOMMEN" && person
+      ? ((person.teilnahmen.find((t) => t.semesterId === anmeldung.semesterId) ?? person.teilnahmen[0])?.semester ?? null)
+      : anmeldung.semester;
   const name = person ? `${person.vorname} ${person.nachname}` : null;
   const felder = anmeldung.formularVersion.abschnitte.flatMap((a) => a.felder);
 
@@ -167,7 +179,7 @@ export default async function AnmeldungAntwortenSeite({
   const geburt = alsTagesdatum(werte.get("geburtsdatum")?.wert) ?? person?.geburtsdatum ?? null;
   const eckdaten = [
     { label: "Teilnahme", wert: teilnahmeLang(anmeldung.teilnahmeform ?? person?.teilnahmeform) },
-    { label: "Semester", wert: anmeldung.semester?.bezeichnung ?? "nicht zugeordnet" },
+    { label: "Semester", wert: semester?.bezeichnung ?? "nicht zugeordnet" },
     { label: "Alter", wert: geburt ? `${alterInJahren(geburt, jetzt)} Jahre` : "" },
     { label: "Wohnort", wert: werte.get("ort")?.wert ?? person?.ort ?? "" },
   ].filter((e) => e.wert);
@@ -188,7 +200,7 @@ export default async function AnmeldungAntwortenSeite({
   const offen = anmeldung.status === "EINGEREICHT";
   const stand = offen
     ? eingang
-      ? `Eingegangen am ${datum(eingang)} um ${uhrzeit(eingang)} · ${wartetSeit(eingang, jetzt)}`
+      ? `Eingegangen am ${datum(eingang)} um ${uhrzeit(eingang)}`
       : "Wartet auf Entscheidung"
     : [eingang ? `Eingegangen am ${datum(eingang)}` : null, anmeldung.entschiedenAm ? `entschieden am ${datum(anmeldung.entschiedenAm)}` : null]
         .filter(Boolean)
@@ -236,6 +248,20 @@ export default async function AnmeldungAntwortenSeite({
     );
   }
 
+  // Entschieden und noch etwas offen: weiter mit der ältesten (die Liste beginnt mit
+  // der neuesten) — außer der Weg verlangt selbst noch etwas, etwa ein Semester.
+  const naechste = !offen && darfEntscheiden && listenAnsicht === "offen" ? zeilen.at(-1) : undefined;
+  const weg = anmeldungsWeg({
+    status: anmeldung.status,
+    eingereichtAm: eingang,
+    entschiedenAm: anmeldung.entschiedenAm,
+    mitAkte: person !== null,
+    personStatus: person?.statusCode ?? null,
+    semester,
+    darfEntscheiden,
+    jetzt,
+  });
+
   const zurueck = `/verwaltung/anmeldungen${listenAnsicht === "entschieden" ? "?ansicht=entschieden" : ""}`;
 
   return (
@@ -262,19 +288,14 @@ export default async function AnmeldungAntwortenSeite({
       <Inhalt>
         <Prozessleiste
           label="Weg der Anmeldung"
-          stand={anmeldungsWeg({
-            status: anmeldung.status,
-            eingereichtAm: eingang,
-            entschiedenAm: anmeldung.entschiedenAm,
-            mitAkte: person !== null,
-            personStatus: person?.statusCode ?? null,
-            semester: anmeldung.semester,
-            darfEntscheiden,
-            jetzt,
-          })}
+          stand={weg}
           aktion={
             offen && darfEntscheiden && person ? (
               <Entscheidung anmeldungId={anmeldung.id} name={`${person.vorname} ${person.nachname}`} />
+            ) : naechste && !weg.jetztDran?.ziel ? (
+              <Link href={naechste.href} prefetch={false} className={knopf("primaer")}>
+                Nächste Anmeldung lesen
+              </Link>
             ) : undefined
           }
         />
@@ -371,7 +392,7 @@ export default async function AnmeldungAntwortenSeite({
           </article>
 
           {/* Die übrigen Anmeldungen zum Weiterblättern; am Handy führt der Pfad zurück zur Liste. */}
-          {zeilen.length > 1 && (
+          {zeilen.some((z) => z.id !== anmeldung.id) && (
             <aside className="hidden lg:block" aria-label="Weitere Anmeldungen">
               <Abschnitt titel={listenAnsicht === "offen" ? `Offen (${anzahlOffen})` : "Entschieden"} />
               <AnmeldungsListe zeilen={zeilen} gewaehlt={anmeldung.id} />

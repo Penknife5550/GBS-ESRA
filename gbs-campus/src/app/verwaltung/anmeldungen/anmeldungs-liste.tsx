@@ -12,9 +12,8 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { STATUS } from "@/lib/constants";
+import { ANMELDUNG_SICHTBAR } from "@/lib/teilnahme-filter";
 import { eingangKurz, tagMonat } from "@/lib/heute";
 import { teilnahmeformName } from "@/lib/semester";
 import { Icon } from "@/components/icons";
@@ -28,14 +27,9 @@ export function anmeldungsAnsicht(wert: string | undefined): AnmeldungsAnsicht {
 }
 
 /**
- * Entwürfe sind unfertige Eingaben fremder Menschen, und Anmeldungen
- * anonymisierter Personen sind geschlossen (Code-Review 4, M7) — beide gehören
- * nicht in die Arbeitsliste.
+ * Entwürfe sind unfertige Eingaben fremder Menschen und gehören nicht in die
+ * Arbeitsliste — Anmeldungen anonymisierter Personen auch nicht (`ANMELDUNG_SICHTBAR`).
  */
-export const ANMELDUNG_SICHTBAR: Prisma.AnmeldungWhereInput = {
-  OR: [{ personId: null }, { person: { statusCode: { not: STATUS.ANONYMISIERT } } }],
-};
-
 export async function ladeAnmeldungsListe(ansicht: AnmeldungsAnsicht) {
   const [anzahlOffen, anmeldungen] = await Promise.all([
     prisma.anmeldung.count({ where: { status: "EINGEREICHT", ...ANMELDUNG_SICHTBAR } }),

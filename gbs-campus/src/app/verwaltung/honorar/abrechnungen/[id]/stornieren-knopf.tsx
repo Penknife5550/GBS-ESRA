@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
+import { kurzmeldung } from "@/components/ui/kurzmeldung";
 
 /**
  * Storniert eine OFFENE Abrechnung (M11): Die Abrechnung wird gelöscht, ihre
@@ -47,6 +48,7 @@ export function StornierenKnopf({
       setFehler(antwort.meldung);
       return;
     }
+    kurzmeldung.ok("Die Abrechnung ist storniert. Ihre Abende sind wieder offen.");
     router.push(`/verwaltung/honorar/abrechnungen?semester=${semesterId}`);
   }
 

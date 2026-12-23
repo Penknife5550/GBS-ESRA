@@ -49,6 +49,7 @@ import {
   einladungNichtZugestellt,
   einladungZugestellt,
   hatNutzungsspuren,
+  fuerSpaeterEingetragen,
   zuletztAbgemeldet,
   type VersandSpur,
 } from "../src/lib/ueberleitung-regel";
@@ -872,6 +873,27 @@ console.log("\n13. Semesterüberleitung — Rückmeldung durch Teilnahme, Nachve
   );
 }
 {
+  // Schon für ein späteres Semester eingetragen: fehlt im laufenden nicht.
+  const herbst = alsTagesdatum("2026-09-15")!;
+  const t = (start: string, abgemeldet = false) => ({
+    semesterStart: alsTagesdatum(start)!,
+    abgemeldetAm: abgemeldet ? alsTagesdatum("2026-12-20") : null,
+  });
+  pruefe("im Dezember fürs Frühjahr aufgenommen: gehört nicht ins laufende Herbstsemester", fuerSpaeterEingetragen([t("2027-01-26")], herbst));
+  pruefe(
+    "ohne Teilnahme, mit früherer oder mit abgemeldeter späterer Teilnahme gilt das nicht",
+    !fuerSpaeterEingetragen([], herbst) &&
+      !fuerSpaeterEingetragen([t("2026-01-20")], herbst) &&
+      !fuerSpaeterEingetragen([t("2027-01-26", true)], herbst),
+  );
+  pruefe(
+    "Zählung und Sammelübernahme lassen für später Eingetragene aus",
+    /!fuerSpaeterEingetragen\(teilnahmen, semester\.start\)/.test(
+      rumpf(lies("src/lib/teilnehmerliste.ts"), "export async function teileNochNichtZugeordnete"),
+    ),
+  );
+}
+{
   // Die Verdrahtung: Jede dieser Stellen könnte wegfallen, ohne dass eine reine
   // Funktion rot würde — deshalb Quelltextprüfungen.
   const ueb = lies("src/lib/ueberleitung.ts");
@@ -985,7 +1007,7 @@ console.log("\n13. Semesterüberleitung — Rückmeldung durch Teilnahme, Nachve
 // Soll-Anzahl: Nur so fällt auf, wenn eine Prüfung beim Umbauen herausfällt.
 // Ein nicht gelaufener Test schlägt nicht fehl — er fehlt einfach, und die
 // Schlusszeile meldet trotzdem „0 fehlgeschlagen". Beim Ergänzen mit anheben.
-const ERWARTET = 184;
+const ERWARTET = 187;
 // `geprueft` steht beim Auswerten der Bedingung noch auf dem Stand VOR dieser
 // Zeile — `pruefe` zählt erst im Rumpf hoch. Deshalb hier um eins vorgegriffen,
 // damit sich die Prüfung selbst mitzählt.

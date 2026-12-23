@@ -9,7 +9,7 @@ import { anwesenheitsStand } from "@/lib/heute";
 import { giltAlsBestanden } from "@/lib/leistung";
 import { terminVergangen } from "@/lib/selbstbestaetigung";
 import { teilnahmeformName } from "@/lib/semester";
-import { TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
+import { ANMELDUNG_SICHTBAR, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
 import { Icon } from "@/components/icons";
 import { LeererZustand } from "@/components/ui/hinweis";
 import { knopf } from "@/components/ui/knopf";
@@ -18,7 +18,6 @@ import { LadeHinweis } from "@/components/ui/lade-hinweis";
 import { Menue } from "@/components/ui/menue";
 import { Inhalt } from "@/components/ui/seitenkopf";
 import TeilnehmerSeite from "../teilnehmer/page";
-import { ANMELDUNG_SICHTBAR } from "../anmeldungen/anmeldungs-liste";
 import { PersonenKopf, personenAnsicht } from "./personen-kopf";
 import { PersonenTabelle, type PersonenZeile } from "./personen-tabelle";
 

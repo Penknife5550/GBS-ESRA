@@ -1,19 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
 import { Icon } from "@/components/icons";
 import { Blatt } from "@/components/ui/blatt";
 import { knopf } from "@/components/ui/knopf";
+import { kurzmeldung } from "@/components/ui/kurzmeldung";
 
 /**
- * „Aufnehmen“ und „Ablehnen …“ im Kasten „Jetzt dran“ der Anmeldung: Aufnehmen fragt wie bisher nach (die Bestätigung geht sofort per
- * Mail raus), der Grund einer Ablehnung steht im Blatt.
+ * „Aufnehmen“ und „Ablehnen …“ im Kasten „Jetzt dran“ der Anmeldung: Aufnehmen fragt
+ * nach (die Bestätigung geht sofort per Mail raus), der Grund einer Ablehnung steht
+ * im Blatt.
  *
- * Nach der Entscheidung bleibt eine Meldung stehen, bis der Bediener die
- * Ansicht selbst aktualisiert. Vorher lud die Seite ohne Hinweise sofort neu:
- * Der Abschnitt verschwand ohne Erfolgsmeldung, und der Fokus lag im Nichts.
+ * Danach lädt die Seite von selbst neu und zeigt den nächsten Schritt. Das Ergebnis
+ * steht als Kurzmeldung am Rahmen — mit einem Hinweis (Mail nicht zugestellt,
+ * Ermäßigung vermerkt, kein Semester) so lange, bis es jemand schließt.
  */
 export function Entscheidung({ anmeldungId, name }: { anmeldungId: string; name: string }) {
   const router = useRouter();
@@ -21,32 +23,6 @@ export function Entscheidung({ anmeldungId, name }: { anmeldungId: string; name:
   const [grund, setGrund] = useState("");
   const [laeuft, setLaeuft] = useState<"ANNEHMEN" | "ABLEHNEN" | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
-  // Die Meldung nach der Entscheidung — sie muss stehen bleiben. Vorher stand
-  // ein Teil davon in `alert()`, ein Fenster, das mit einem Klick verschwindet
-  // und danach nirgends mehr nachlesbar ist.
-  const [ergebnis, setErgebnis] = useState<{ text: string; warnung: boolean } | null>(null);
-  const [aktualisiert, starteAktualisierung] = useTransition();
-  const ergebnisRef = useRef<HTMLParagraphElement>(null);
-
-  // Die Knöpfe, auf denen der Fokus lag, sind jetzt weg — er geht auf die Meldung.
-  useEffect(() => {
-    if (ergebnis) ergebnisRef.current?.focus();
-  }, [ergebnis]);
-
-  /**
-   * Mit dem Aktualisieren verschwinden die Knöpfe (die Seite zeigt sie nur bei
-   * EINGEREICHT) — samt dem, auf dem der Fokus liegt. Er fiele auf die Seite
-   * zurück, und Vorlesesoftware sagte nichts. Deshalb vorher auf die
-   * Überschrift der Anmeldung: Sie bleibt beim Aktualisieren stehen.
-   */
-  function aktualisieren() {
-    const ueberschrift = document.querySelector<HTMLElement>("main h1") ?? document.querySelector<HTMLElement>("h1");
-    if (ueberschrift) {
-      ueberschrift.tabIndex = -1;
-      ueberschrift.focus();
-    }
-    starteAktualisierung(() => router.refresh());
-  }
 
   async function entscheiden(entscheidung: "ANNEHMEN" | "ABLEHNEN") {
     if (entscheidung === "ANNEHMEN" && !confirm(`${name} aufnehmen? Die Aufnahmebestätigung geht sofort per E-Mail raus.`)) {
@@ -105,37 +81,21 @@ export function Entscheidung({ anmeldungId, name }: { anmeldungId: string; name:
       );
     }
 
-    // Die Knöpfe sind jetzt weg: Ein zweiter Klick, der eine zweite Mail
-    // auslöst, ist nicht möglich. Die Meldung bleibt bis zum Aktualisieren.
-    setLaeuft(null);
-    setAblehnen(false);
-    setErgebnis({
-      text:
-        hinweise.length > 0
-          ? hinweise.join(" ")
-          : angenommen
-            ? `${name} ist aufgenommen.`
-            : `Die Ablehnung für ${name} ist festgehalten.`,
-      warnung: hinweise.length > 0,
-    });
-  }
+    if (hinweise.length > 0) kurzmeldung.warnung(hinweise.join(" "));
+    else kurzmeldung.ok(angenommen ? `${name} ist aufgenommen.` : `Die Ablehnung für ${name} ist festgehalten.`);
 
-  if (ergebnis) {
-    return (
-      <div className="flex w-full flex-col items-stretch gap-2 sm:items-end">
-        <p
-          ref={ergebnisRef}
-          role="status"
-          tabIndex={-1}
-          className={`min-w-0 rounded-lg px-3 py-2 text-sm outline-none ${ergebnis.warnung ? "bg-wait-soft" : "bg-ok-soft"}`}
-        >
-          {ergebnis.text}
-        </p>
-        <button type="button" onClick={aktualisieren} disabled={aktualisiert} className={knopf("sekundaer")}>
-          {aktualisiert ? "Wird aktualisiert …" : "Ansicht aktualisieren"}
-        </button>
-      </div>
-    );
+    // Mit dem Neuladen verschwinden die Knöpfe (die Seite zeigt sie nur bei
+    // EINGEREICHT) — samt dem, auf dem der Fokus liegt. Er ginge verloren, deshalb
+    // vorher auf die Überschrift der Anmeldung. `laeuft` bleibt stehen: Bis dahin
+    // sind beide Knöpfe gesperrt, eine zweite Mail kann niemand auslösen.
+    setAblehnen(false);
+    const ueberschrift = document.querySelector<HTMLElement>("main h1");
+    if (ueberschrift) {
+      ueberschrift.tabIndex = -1;
+      // Erst nach dem Schließen des Blatts: Es gibt den Fokus an seinen Knopf zurück.
+      setTimeout(() => ueberschrift.focus(), 0);
+    }
+    router.refresh();
   }
 
   return (

@@ -161,7 +161,7 @@ export function PasswortAbschnitt({
             type="button"
             onClick={entfernen}
             disabled={laeuft}
-            className={`${knopf("gefahr")} w-full sm:w-auto`}
+            className={`${knopf("gefahrLeise")} w-full sm:w-auto`}
           >
             Passwort entfernen
           </button>

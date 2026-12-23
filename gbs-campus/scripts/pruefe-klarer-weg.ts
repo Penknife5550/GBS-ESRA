@@ -94,7 +94,12 @@ console.log("\n1. Anmeldung: Eingang → Entscheidung → Zusage → Beginn");
     nein,
   );
   const ja = weg("Anmeldung angenommen", anmeldungsWeg({ ...basis, status: "ANGENOMMEN", personStatus: "ANGENOMMEN" }));
-  pruefe("angenommen mit Semester: nichts zu tun, mit Datum", ja.jetztDran?.bei === "Automatisch" && /26\.01\.2027/.test(ja.jetztDran.satz), ja.jetztDran);
+  pruefe("angenommen mit Semester: nichts zu tun, mit Datum", ja.jetztDran?.bei === "Niemand" && /26\.01\.2027/.test(ja.jetztDran.satz), ja.jetztDran);
+  const mittendrin = weg(
+    "angenommen ins laufende Semester",
+    anmeldungsWeg({ ...basis, status: "ANGENOMMEN", personStatus: "ANGENOMMEN", semester: { bezeichnung: "Herbstsemester 2026", start: tag("2026-09-15") } }),
+  );
+  pruefe("ins laufende Semester aufgenommen: der Unterricht „läuft bereits“ statt „beginnt am 15.09.“", /läuft bereits/.test(mittendrin.jetztDran?.satz ?? ""));
   const ohneSemester = weg("angenommen ohne Semester", anmeldungsWeg({ ...basis, status: "ANGENOMMEN", personStatus: "ANGENOMMEN", semester: null }));
   pruefe("angenommen ohne Semester: zuordnen, mit Weg zur Teilnehmerliste", ohneSemester.jetztDran?.ziel?.href === "/verwaltung/teilnehmer");
   const aktiv = weg("Anmeldung fertig", anmeldungsWeg({ ...basis, status: "ANGENOMMEN", personStatus: "AKTIV" }));
@@ -108,10 +113,12 @@ console.log("\n2. Ausbildung einer Person");
     statusName: "Aktiv",
     istTerminal: false,
     offeneAnmeldungId: null,
-    laufend: { bezeichnung: "Herbstsemester 2026", start: tag("2026-09-15"), dabei: true, lehrjahr: 1 },
+    laufend: { bezeichnung: "Herbstsemester 2026", start: tag("2026-09-15"), dabei: true, abgemeldet: false, lehrjahr: 1 },
+    spaeter: null,
     gefaehrdung: null,
     notenOffen: 0,
     darf: { anmeldung: true, status: true, noten: true },
+    jetzt: JETZT,
   };
   const ruhe = weg("Person ruhig", ausbildungsWeg(basis));
   pruefe("aktiv und unauffällig: liegt beim Teilnehmer", ruhe.jetztDran?.bei === "Teilnehmer" && reihe(ruhe) === "erledigt,erledigt,aktiv,kommend");
@@ -128,7 +135,24 @@ console.log("\n2. Ausbildung einer Person");
   const raus = weg("Ausgeschlossen", ausbildungsWeg({ ...basis, statusCode: "AUSGESCHLOSSEN", statusName: "Ausgeschlossen", istTerminal: true }));
   pruefe("anderes Ende: Ausbildung und Abschluss entfallen", raus.ende?.wort === "Ausgeschlossen" && reihe(raus) === "erledigt,erledigt,uebersprungen,uebersprungen");
   weg("Beurlaubt", ausbildungsWeg({ ...basis, statusCode: "BEURLAUBT" }));
-  weg("Interessent", ausbildungsWeg({ ...basis, statusCode: "INTERESSENT", laufend: null }));
+  const nein = weg("Interessent", ausbildungsWeg({ ...basis, statusCode: "INTERESSENT", laufend: null }));
+  pruefe("Interessent ohne offene Anmeldung: nicht angenommen, nichts zu tun", nein.jetztDran?.bei === "Niemand" && /nicht angenommen/.test(nein.jetztDran.unterzeile ?? ""));
+  const neinOhneRecht = weg(
+    "Interessent ohne Leserecht",
+    ausbildungsWeg({ ...basis, statusCode: "INTERESSENT", laufend: null, darf: { anmeldung: false, status: false, noten: false } }),
+  );
+  pruefe("ohne ANMELDUNG_LESEN steht das Ergebnis nicht da", !/nicht angenommen/.test(JSON.stringify(neinOhneRecht)) && neinOhneRecht.jetztDran?.bei === "Schulleitung");
+  const spaeter = weg(
+    "fürs nächste Semester aufgenommen",
+    ausbildungsWeg({ ...basis, statusCode: "ANGENOMMEN", laufend: { ...basis.laufend, dabei: false }, spaeter: SEMESTER }),
+  );
+  pruefe("fürs nächste Semester aufgenommen: nichts zu tun — nicht „ins laufende übernehmen“", /26\.01\.2027/.test(spaeter.jetztDran?.satz ?? "") && spaeter.jetztDran?.ziel === undefined, spaeter.jetztDran);
+  const abgemeldet = weg("abgemeldet", ausbildungsWeg({ ...basis, laufend: { ...basis.laufend, dabei: false, abgemeldet: true } }));
+  pruefe("abgemeldet: zurück geht es über die Überleitung, nicht über die Teilnehmerliste", /Semesterüberleitung/.test(abgemeldet.jetztDran?.unterzeile ?? "") && abgemeldet.jetztDran?.ziel === undefined);
+  const vorBeginn = weg("vor dem Beginn", ausbildungsWeg({ ...basis, laufend: { ...basis.laufend, start: tag("2027-01-26") } }));
+  pruefe("vor dem Beginn des laufenden Semesters: Datum statt „nimmt teil“", /beginnt am/.test(vorBeginn.jetztDran?.satz ?? ""));
+  const niemals = lies("src/lib/klarer-weg.ts");
+  pruefe("kein Kasten verspricht, dass jemand „von selbst aktiv“ wird — das tut das Portal nicht", !/von selbst (aktiv|„Aktiv“)/i.test(niemals));
   weg("Note fehlt", ausbildungsWeg({ ...basis, notenOffen: 1 }));
 }
 
@@ -415,10 +439,23 @@ console.log("\n12. Quelltext: ein Aufbau für alle Seiten");
   pruefe("das blasse Grau (ink-3) trägt keinen Text", blass.length === 0, blass);
   const marke = mit(/\b(?:text|border)-credo-(?:rot|gelb|gruen|blau)\b/);
   pruefe("die Markenfarben stehen nur in der CREDO-Linie, nicht als Text oder Rahmen", marke.length === 0, marke);
+  const rahmen = lies("src/components/rahmen/app-rahmen.tsx");
+  pruefe("die Kurzmeldung hängt in beiden Fassungen des Rahmens", rahmen.split("<KurzmeldungsAnzeige />").length === 3);
+  // Diese Knöpfe verschwinden mit ihrem Erfolg — ohne Kurzmeldung sähe niemand, dass es geklappt hat.
+  const verschwinden = [
+    "anmeldungen/entscheidung.tsx",
+    "teilnehmer/uebernehmen-knopf.tsx",
+    "teilnehmer/einzeln-uebernehmen-knopf.tsx",
+    "semesterueberleitung/zusage-knopf.tsx",
+    "semesterueberleitung/wieder-aufnehmen-knopf.tsx",
+    "honorar/abrechnungen/[id]/auszahlen-form.tsx",
+    "honorar/abrechnungen/[id]/stornieren-knopf.tsx",
+  ].filter((pfad) => !/kurzmeldung\.ok/.test(lies(`src/app/verwaltung/${pfad}`)));
+  pruefe("wer mit seinem Knopf verschwindet, meldet den Erfolg als Kurzmeldung", verschwinden.length === 0, verschwinden);
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 109;
+const ERWARTET = 118;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

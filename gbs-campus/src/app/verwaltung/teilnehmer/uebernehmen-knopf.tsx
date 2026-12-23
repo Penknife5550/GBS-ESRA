@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
 import { JetztDranKasten } from "@/components/ui/prozessleiste";
 import { knopf } from "@/components/ui/knopf";
+import { kurzmeldung } from "@/components/ui/kurzmeldung";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
 
 type Ergebnis = { uebernommen: number; ohneTeilnahmeform: number; zuletztAbgemeldet: number };
@@ -34,26 +35,27 @@ export function UebernehmenKnopf({ semesterId, anzahl }: { semesterId: string; a
     }
 
     const { uebernommen, ohneTeilnahmeform, zuletztAbgemeldet } = antwort.daten;
-    setMeldung({
-      art: "ok",
-      text:
-        // „0 Personen wurden übernommen" liest sich wie ein Fehlschlag, ist aber
-        // der Normalfall beim zweiten Klick — oder wenn jemand zeitgleich
-        // dasselbe getan hat.
-        (uebernommen === 0
-          ? ohneTeilnahmeform === 0 && zuletztAbgemeldet === 0
-            ? "Es war niemand (mehr) zu übernehmen — die Liste ist vollständig."
-            : "Es war niemand (mehr) zu übernehmen."
-          : `${uebernommen} ${uebernommen === 1 ? "Person wurde" : "Personen wurden"} übernommen.`) +
-        (ohneTeilnahmeform > 0
-          ? ` ${ohneTeilnahmeform} ${ohneTeilnahmeform === 1 ? "Person hat" : "Personen haben"} keine Teilnahmeform hinterlegt und ${
-              ohneTeilnahmeform === 1 ? "wurde" : "wurden"
-            } ausgelassen — bitte in der Akte nachtragen.`
-          : "") +
-        (zuletztAbgemeldet > 0
-          ? ` ${zuletztAbgemeldet} zuletzt ${zuletztAbgemeldet === 1 ? "abgemeldete Person wurde" : "abgemeldete Personen wurden"} bewusst ausgelassen — Sie können sie unten einzeln übernehmen.`
-          : ""),
-    });
+    // Als Kurzmeldung: Ist niemand mehr offen, verschwindet dieser Kasten mit dem
+    // Neuladen — und mit ihm stünde auch da, wer ausgelassen wurde.
+    const melde = ohneTeilnahmeform > 0 || zuletztAbgemeldet > 0 ? kurzmeldung.warnung : kurzmeldung.ok;
+    melde(
+      // „0 Personen wurden übernommen" liest sich wie ein Fehlschlag, ist aber
+      // der Normalfall beim zweiten Klick — oder wenn jemand zeitgleich
+      // dasselbe getan hat.
+      (uebernommen === 0
+        ? ohneTeilnahmeform === 0 && zuletztAbgemeldet === 0
+          ? "Es war niemand (mehr) zu übernehmen — die Liste ist vollständig."
+          : "Es war niemand (mehr) zu übernehmen."
+        : `${uebernommen} ${uebernommen === 1 ? "Person wurde" : "Personen wurden"} übernommen.`) +
+      (ohneTeilnahmeform > 0
+        ? ` ${ohneTeilnahmeform} ${ohneTeilnahmeform === 1 ? "Person hat" : "Personen haben"} keine Teilnahmeform hinterlegt und ${
+            ohneTeilnahmeform === 1 ? "wurde" : "wurden"
+          } ausgelassen — bitte in der Akte nachtragen.`
+        : "") +
+      (zuletztAbgemeldet > 0
+        ? ` ${zuletztAbgemeldet} zuletzt ${zuletztAbgemeldet === 1 ? "abgemeldete Person wurde" : "abgemeldete Personen wurden"} bewusst ausgelassen — Sie können sie unten einzeln übernehmen.`
+        : ""),
+    );
     router.refresh();
   }
 
