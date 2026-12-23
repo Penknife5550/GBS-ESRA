@@ -2,9 +2,14 @@
  * GBS Campus — Zeugnis/Bescheinigung: PDF-Bausteine (reine Inhaltslogik)
  *
  * DB-frei: baut aus einem eingefrorenen Snapshot die PDF-Blöcke über den
- * abhängigkeitsfreien `pdf.ts` (Helvetica, kein Logo, nur Grau fürs
- * Kleingedruckte). Ein „schönes" Zeugnis (Logo/Farbe/Montserrat) wäre eine
- * eigene Architekturentscheidung mit neuer PDF-Bibliothek — bewusst nicht hier.
+ * abhängigkeitsfreien `pdf.ts`: Briefkopf, Name in der Mitte, Leistungen als
+ * Tabelle, Unterschrift unten (Wunsch der Schulleitung, Testrückmeldung vom
+ * 23.12.2026, T4). Schrift Helvetica, nur Grautöne. Logo und Hausschrift
+ * brauchen eine Bilddatei bzw. eine einzubettende Schrift — beides kann
+ * `pdf.ts` nicht.
+ *
+ * Gestaltet wird beim Drucken, nicht beim Ausstellen: Ein Nachdruck älterer
+ * Zeugnisse kommt im heutigen Layout, mit unverändertem Inhalt.
  *
  * Für den Seriendruck werden mehrere Snapshots mit einem Seitenumbruch
  * aneinandergehängt, damit jede Person auf einem eigenen Blatt beginnt.
@@ -31,12 +36,47 @@ function einleitung(snapshot: ZeugnisSnapshot): string {
   }
 }
 
-/** Die rechte Spalte einer Fach-Zeile: Ergebnis, dazu — falls vorhanden — Punkte und Note. */
-function leistungWert(l: ZeugnisSnapshot["leistungen"][number]): string {
-  const teile = [l.ergebnisText];
-  if (l.punkte !== null) teile.push(`${l.punkte} Punkte`);
-  if (l.note) teile.push(`Note ${l.note}`);
-  return teile.join(" · ");
+/**
+ * „Mustermann, Max" → „Max Mustermann". Der Snapshot trägt den Namen in der
+ * Sortierform (danach ordnet der Seriendruck); auf dem Blatt steht er so, wie
+ * man ihn schreibt. Alles andere bleibt, wie es ist — auch der Platzhalter
+ * eines anonymisierten Zeugnisses.
+ */
+export function nameAufDokument(name: string): string {
+  const teile = name.split(", ");
+  return teile.length === 2 ? `${teile[1]} ${teile[0]}` : name;
+}
+
+/**
+ * Die Fächer als Tabelle: Fach, Ergebnis und — nur wenn jemand welche hat —
+ * Punkte und Note. Eine leere Spalte sähe auf einer Bescheinigung wie eine
+ * vergessene Note aus. Der Kurs steht klein unter dem Fach; nennt er das Fach
+ * schon selbst („Kirchengeschichte: Antike und Mittelalter"), steht er allein.
+ */
+function leistungsTabelle(snapshot: ZeugnisSnapshot): PdfBlock {
+  const mitPunkten = snapshot.leistungen.some((l) => l.punkte !== null);
+  const mitNote = snapshot.leistungen.some((l) => l.note);
+  const spalten = 1 + Number(mitPunkten) + Number(mitNote);
+  const anteil = spalten === 3 ? 0.15 : 0.2;
+  return {
+    art: "tabelle",
+    kopf: [
+      snapshot.typ === "BESCHEINIGUNG" ? "Besuchte Fächer" : "Fach",
+      "Ergebnis",
+      ...(mitPunkten ? ["Punkte"] : []),
+      ...(mitNote ? ["Note"] : []),
+    ],
+    breiten: [1 - spalten * anteil, ...Array<number>(spalten).fill(anteil)],
+    zeilen: snapshot.leistungen.map((l) => ({
+      zellen: [
+        l.titel.includes(l.fach) ? l.titel : l.fach,
+        l.ergebnisText,
+        ...(mitPunkten ? [l.punkte === null ? "–" : String(l.punkte)] : []),
+        ...(mitNote ? [l.note || "–"] : []),
+      ],
+      zusatz: l.titel.includes(l.fach) ? undefined : l.titel || undefined,
+    })),
+  };
 }
 
 /**
@@ -91,53 +131,54 @@ export function baueZeugnisBloecke(
     });
   }
 
-  b.push({ art: "titel", text: snapshot.titel });
-  b.push({
-    art: "klein",
-    text: `${EINRICHTUNG.name} · ${EINRICHTUNG.traeger} · Beleg-Nr. ${snapshot.belegNr}${
-      snapshot.version > 1 ? ` · Ausfertigung ${snapshot.version}` : ""
-    }`,
-  });
+  if (ungueltig) b.push({ art: "abstand", hoehe: 20 });
+  b.push({ art: "mitte", text: EINRICHTUNG.name, groesse: 13, fett: true });
+  b.push({ art: "mitte", text: EINRICHTUNG.traeger, groesse: 9.5, grau: true });
+  b.push({ art: "linie" });
+
+  b.push({ art: "abstand", hoehe: 34 });
+  b.push({ art: "mitte", text: snapshot.titel, groesse: 26, fett: true });
+  b.push({ art: "abstand", hoehe: 22 });
+  b.push({ art: "mitte", text: nameAufDokument(snapshot.person.name), groesse: 17, fett: true });
+  if (snapshot.person.geburtsdatum) {
+    b.push({ art: "mitte", text: `geboren am ${snapshot.person.geburtsdatum}`, groesse: 10.5 });
+  }
+  b.push({ art: "abstand", hoehe: 18 });
+  b.push({ art: "mitte", text: einleitung(snapshot), groesse: 10.5 });
+
+  b.push({ art: "abstand", hoehe: 18 });
+  b.push({ art: "mitte", text: snapshot.abschnitt, groesse: 12, fett: true });
+  b.push({ art: "abstand", hoehe: 6 });
+  if (snapshot.leistungen.length === 0) {
+    b.push({ art: "mitte", text: "Für diesen Abschnitt sind keine Fächer erfasst.", groesse: 10.5 });
+  } else {
+    b.push(leistungsTabelle(snapshot));
+  }
 
   // Ersetzt-Vermerk: diese Ausfertigung ersetzt einen früheren Beleg — der alte,
   // bereits gedruckte, ist damit entwertet.
   if (snapshot.ersetztBelegNr) {
+    b.push({ art: "abstand", hoehe: 10 });
     b.push({
-      art: "absatz",
+      art: "klein",
       text: `Diese Ausfertigung ersetzt den Beleg ${snapshot.ersetztBelegNr}. Frühere Ausdrucke sind damit ungültig.`,
     });
   }
 
-  b.push({ art: "absatz", text: einleitung(snapshot) });
-
-  b.push({ art: "h2", text: "Teilnehmer" });
-  b.push({ art: "kv", label: "Name", wert: snapshot.person.name });
-  if (snapshot.person.geburtsdatum) b.push({ art: "kv", label: "Geburtsdatum", wert: snapshot.person.geburtsdatum });
-  b.push({ art: "kv", label: "Ausbildungsabschnitt", wert: snapshot.abschnitt });
-
-  b.push({ art: "h2", text: snapshot.typ === "BESCHEINIGUNG" ? "Besuchte Fächer" : "Leistungen" });
-  if (snapshot.leistungen.length === 0) {
-    b.push({ art: "absatz", text: "Für diesen Abschnitt sind keine Fächer erfasst." });
-  }
-  for (const l of snapshot.leistungen) {
-    b.push({ art: "kv", label: l.titel ? `${l.fach} · ${l.titel}` : l.fach, wert: leistungWert(l) });
-  }
-
-  b.push({ art: "leer" });
   b.push({
-    art: "absatz",
-    text: `${snapshot.ort}, den ${snapshot.ausgestelltAm}${
-      snapshot.ausgestelltVon ? ` — ausgestellt durch ${snapshot.ausgestelltVon}` : ""
-    }`,
+    art: "unterschrift",
+    felder: [
+      { text: `${snapshot.ort}, den ${snapshot.ausgestelltAm}`, beschriftung: "Ort, Datum" },
+      { text: "", beschriftung: "Schulleitung" },
+    ],
   });
-  b.push({ art: "leer" });
-  b.push({ art: "absatz", text: "________________________________________" });
-  b.push({ art: "klein", text: "Schulleitung" });
-
-  b.push({ art: "leer" });
   b.push({
-    art: "klein",
-    text: "Maschinell erzeugt aus dem festgeschriebenen Ausstellungsstand. Rückfragen an die Schulverwaltung unter Angabe der Beleg-Nummer.",
+    art: "fuss",
+    text:
+      `Beleg-Nr. ${snapshot.belegNr}` +
+      (snapshot.version > 1 ? ` · Ausfertigung ${snapshot.version}` : "") +
+      (snapshot.ausgestelltVon ? ` · ausgestellt durch ${nameAufDokument(snapshot.ausgestelltVon)}` : "") +
+      ". Maschinell erzeugt aus dem festgeschriebenen Ausstellungsstand. Rückfragen an die Schulverwaltung unter Angabe der Beleg-Nummer.",
   });
 
   return b;
