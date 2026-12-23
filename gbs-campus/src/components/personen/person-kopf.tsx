@@ -30,7 +30,7 @@ export function PersonKopf({
   rechts?: ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-hairline bg-card p-5">
+    <div className="rounded-xl bg-card ring-1 ring-hairline p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 gap-4">
           <span
@@ -54,7 +54,7 @@ export function PersonKopf({
         <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-hairline pt-4 sm:grid-cols-4">
           {facts.map((f) => (
             <div key={f.bezeichnung} className="min-w-0">
-              <dt className="text-xs font-semibold uppercase tracking-[0.04em] text-ink-2">{f.bezeichnung}</dt>
+              <dt className="text-2xs font-semibold uppercase tracking-label text-ink-2">{f.bezeichnung}</dt>
               <dd className="mt-0.5 break-words text-sm font-medium">{f.wert}</dd>
             </div>
           ))}

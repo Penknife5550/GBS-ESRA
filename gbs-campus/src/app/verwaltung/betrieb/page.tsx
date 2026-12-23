@@ -212,7 +212,7 @@ export default async function BetriebSeite() {
             )}
           </LageZeile>
           <LageZeile titel="Zuletzt erfolgreich versendet">
-            <span className="text-[13px] tabular-nums text-ink-2">
+            <span className="text-sm tabular-nums text-ink-2">
               {letzte?.gesendetAm ? datumZeit(letzte.gesendetAm) : "noch keine"}
             </span>
           </LageZeile>
@@ -407,7 +407,7 @@ function LageZeile({ titel, text, children }: { titel: string; text?: ReactNode;
   return (
     <Zeile rechts={children}>
       <p className="text-sm font-semibold text-ink">{titel}</p>
-      {text && <p className="text-[13px] text-ink-2">{text}</p>}
+      {text && <p className="text-sm text-ink-2">{text}</p>}
     </Zeile>
   );
 }
@@ -426,11 +426,11 @@ function VersandZeile({
 }) {
   return (
     <div className="flex flex-col gap-0.5 px-4 py-2.5 sm:flex-row sm:gap-4">
-      <span className="shrink-0 text-[13px] tabular-nums text-ink-2 sm:w-36 sm:pt-px">{datumZeit(am)}</span>
+      <span className="shrink-0 text-sm tabular-nums text-ink-2 sm:w-36 sm:pt-px">{datumZeit(am)}</span>
       <div className="min-w-0 flex-1">
         <p className="break-words text-sm font-medium text-ink">{empfaenger}</p>
-        <p className="break-words text-[13px] text-ink-2">{betreff}</p>
-        {fehler && <p className="break-words text-[13px] text-ink-2">Fehler: {fehler}</p>}
+        <p className="break-words text-sm text-ink-2">{betreff}</p>
+        {fehler && <p className="break-words text-sm text-ink-2">Fehler: {fehler}</p>}
       </div>
     </div>
   );

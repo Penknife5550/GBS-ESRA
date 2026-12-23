@@ -774,7 +774,7 @@ export function betriebJetzt(l: BetriebsLage): JetztDran {
   if (l.workerAusgefallen) {
     punkte.push({
       satz: "Den Hintergrunddienst auf dem Server prüfen — er meldet sich nicht",
-      bei: "Administrator",
+      bei: "Sie",
       unterzeile: "Ohne ihn gehen keine Erinnerungen raus, und alte Entwürfe werden nicht gelöscht.",
       dringlichkeit: "critical",
     });
@@ -834,36 +834,346 @@ export function betriebJetzt(l: BetriebsLage): JetztDran {
 
 export function teilnehmerJetzt(e: {
   statusCode: string;
-  /** Offene Frage „Waren Sie am … dabei?“ — wird auf derselben Seite beantwortet. */
-  offeneAbende: number;
+  /** Der jüngste Abend ohne Eintrag: „Waren Sie am Dienstag da?“ — beantwortet wird er im Kasten. */
+  frage: { satz: string; zeile: string; weitere: number } | null;
   /** Angaben, die noch fehlen, etwa „Telefon“ oder „Bankverbindung“. */
   fehlend: readonly string[];
-  naechsterAbend: { beginn: Date; titel: string } | null;
+  naechsterAbend: { beginn: Date; zeile: string } | null;
 }): JetztDran {
-  if (e.offeneAbende > 0) {
+  if (e.frage) {
     return {
-      satz: e.offeneAbende === 1 ? "Bestätigen Sie den letzten Abend" : `Bestätigen Sie ${e.offeneAbende} vergangene Einheiten`,
+      satz: e.frage.satz,
       bei: "Sie",
-      unterzeile: "Waren Sie da? Ein Tipp genügt, dann ist Ihre Anwesenheit festgehalten.",
+      unterzeile: e.frage.zeile,
+      frist: e.frage.weitere > 0 ? `Danach noch ${anzahl(e.frage.weitere, "weitere Einheit", "weitere Einheiten")} ohne Eintrag` : undefined,
     };
   }
   if (e.fehlend.length > 0) {
     return {
-      satz: `Ergänzen Sie Ihre Angaben: ${e.fehlend.join(", ")}`,
+      satz: `Es ${e.fehlend.length === 1 ? "fehlt" : "fehlen"} noch: ${namensListe(e.fehlend)}`,
       bei: "Sie",
-      ziel: { text: "Meine Daten öffnen", href: "/meine-daten/ich" },
+      unterzeile: "Bitte tragen Sie das unter „Meine Daten“ nach.",
+      ziel: { text: "Jetzt ergänzen", href: "/meine-daten/ich" },
     };
   }
   if (e.naechsterAbend) {
     return {
       satz: `Nächster Abend: ${tagLang(e.naechsterAbend.beginn)}`,
-      bei: "Sie",
-      unterzeile: e.naechsterAbend.titel,
+      bei: "Niemand",
+      unterzeile: e.naechsterAbend.zeile,
     };
   }
   return {
-    satz: e.statusCode === "ANGENOMMEN" ? "Sie sind aufgenommen — die Termine erscheinen hier" : "Zurzeit ist nichts zu tun",
+    satz: e.statusCode === "ANGENOMMEN" ? "Sie sind aufgenommen — Ihre Abende erscheinen hier" : "Zurzeit ist nichts zu tun",
     bei: "Niemand",
     unterzeile: "Sobald es weitergeht, steht es hier.",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Dozent: Anwesenheit nach dem Abend, Noten nach dem letzten Abend
+// ---------------------------------------------------------------------------
+
+export function dozentJetzt(e: {
+  /** Der jüngste gehaltene Abend ohne vollständige Anwesenheit. */
+  offen: { tag: string; zeile: string; stand: string; ziel: string } | null;
+  /** Fächer, in denen noch Noten fehlen. */
+  notenOffen: readonly string[];
+  naechsterAbend: { beginn: Date; zeile: string } | null;
+  /** Gab es schon einen eigenen Abend? Dann ist die Anwesenheit vollständig. */
+  hatGehaltene: boolean;
+}): JetztDran {
+  if (e.offen) {
+    return {
+      satz: `Anwesenheit vom ${e.offen.tag} erfassen`,
+      bei: "Sie",
+      unterzeile: [e.offen.zeile, e.offen.stand].filter(Boolean).join(" · "),
+      dringlichkeit: "wait",
+      ziel: { text: "Jetzt erfassen", href: e.offen.ziel },
+    };
+  }
+  // Noten erst, wenn der Unterricht vorbei ist — vorher gibt es nichts zu bewerten.
+  if (e.notenOffen.length > 0 && !e.naechsterAbend) {
+    return {
+      satz: `Noten eintragen: ${namensListe(e.notenOffen)}`,
+      bei: "Sie",
+      unterzeile: "Ihre Abende sind gehalten. Mit den Noten kann die Schulleitung die Zeugnisse ausstellen.",
+      dringlichkeit: "wait",
+      ziel: { text: "Zu den Noten", href: "/dozent/noten" },
+    };
+  }
+  if (e.naechsterAbend) {
+    return {
+      satz: `Nächster Abend: ${tagLang(e.naechsterAbend.beginn)}`,
+      bei: "Niemand",
+      unterzeile: [e.naechsterAbend.zeile, e.hatGehaltene ? "Die Anwesenheit ist bis hierher vollständig" : null].filter(Boolean).join(" · "),
+    };
+  }
+  return {
+    satz: "Zurzeit ist nichts zu tun",
+    bei: "Niemand",
+    unterzeile: e.hatGehaltene
+      ? "Alle Abende sind gehalten und erfasst."
+      : "Sobald Ihnen Abende zugeordnet sind, stehen sie hier.",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// „Meine Daten“ und „Abende“
+// ---------------------------------------------------------------------------
+
+/** Kontaktdaten und Bankverbindung, die noch fehlen — in der Reihenfolge der Seite. */
+export function fehlendeAngaben(p: {
+  telefon: string | null;
+  strasse: string | null;
+  ort: string | null;
+  hatBankverbindung: boolean;
+  /** Teilnehmer (Lastschrift) und Dozenten (Honorar); andere Konten brauchen keine. */
+  brauchtBankverbindung: boolean;
+}): ("Telefon" | "Adresse" | "Bankverbindung")[] {
+  const fehlend: ("Telefon" | "Adresse" | "Bankverbindung")[] = [];
+  if (!p.telefon?.trim()) fehlend.push("Telefon");
+  if (!p.strasse?.trim() || !p.ort?.trim()) fehlend.push("Adresse");
+  if (p.brauchtBankverbindung && !p.hatBankverbindung) fehlend.push("Bankverbindung");
+  return fehlend;
+}
+
+export function eigeneDatenJetzt(e: {
+  darfBearbeiten: boolean;
+  fehlend: readonly string[];
+  /** Beantragte neue Adresse, deren Bestätigungslink noch offen ist. */
+  neueEmail: string | null;
+}): JetztDran {
+  if (!e.darfBearbeiten) {
+    return {
+      satz: "Hier ist nichts zu tun",
+      bei: "Niemand",
+      unterzeile: "Ihr Konto darf die eigenen Daten zurzeit nur ansehen.",
+    };
+  }
+  if (e.neueEmail) {
+    return {
+      satz: "Bestätigen Sie Ihre neue E-Mail-Adresse",
+      bei: "Sie",
+      unterzeile: `Der Link liegt im Postfach von ${e.neueEmail}. Bis dahin gilt die bisherige Adresse.`,
+      dringlichkeit: "wait",
+    };
+  }
+  if (e.fehlend.length > 0) {
+    return {
+      satz: `Es ${e.fehlend.length === 1 ? "fehlt" : "fehlen"} noch: ${namensListe(e.fehlend)}`,
+      bei: "Sie",
+      unterzeile: "Ein Klick auf die Zeile öffnet das Formular dazu.",
+      dringlichkeit: "wait",
+    };
+  }
+  return {
+    satz: "Ihre Angaben sind vollständig",
+    bei: "Niemand",
+    unterzeile: "Hat sich etwas geändert? Ein Klick auf die Zeile öffnet das Formular dazu.",
+  };
+}
+
+export function abendeJetzt(e: { offen: number; ziel: string | null }): JetztDran {
+  if (e.offen > 0) {
+    return {
+      satz: `${anzahl(e.offen, "Einheit", "Einheiten")} ohne Eintrag`,
+      bei: "Sie",
+      unterzeile: "Tippen Sie bei jeder an, ob Sie da waren oder nachgearbeitet haben.",
+      dringlichkeit: "wait",
+      ziel: e.ziel ? { text: "Zur ersten offenen", href: e.ziel } : undefined,
+    };
+  }
+  return {
+    satz: "Alles eingetragen",
+    bei: "Niemand",
+    unterzeile: "Nach dem nächsten Abend können Sie Ihre Anwesenheit hier bestätigen.",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Semesterüberleitung: Folgesemester → Einladung → Rückmeldung → Beginn
+// ---------------------------------------------------------------------------
+
+export function ueberleitungWeg(e: {
+  semesterId: string;
+  /** Bezeichnung des laufenden Semesters, aus dem eingeladen wird. */
+  laufend: string;
+  beginn: string;
+  /** Letzter Tag für eine Antwort, „26.01.2027“. */
+  frist: string;
+  einzuladen: number;
+  dabei: number;
+  ohneAntwort: number;
+  abgemeldet: number;
+  nichtZugestellt: number;
+  versandLaeuft: boolean;
+}): ProzessStand {
+  const eingeladen = e.dabei + e.ohneAntwort + e.abgemeldet;
+  const schritte = [
+    { schluessel: "semester", titel: "Folgesemester", zusatz: "angelegt" },
+    {
+      schluessel: "einladung",
+      titel: "Einladung",
+      zusatz: eingeladen > 0 ? `${eingeladen} eingeladen` : e.einzuladen > 0 ? `${e.einzuladen} einzuladen` : undefined,
+    },
+    { schluessel: "rueckmeldung", titel: "Rückmeldung", zusatz: eingeladen > 0 ? `${e.dabei} von ${eingeladen} dabei` : undefined },
+    { schluessel: "beginn", titel: "Beginn", zusatz: e.beginn },
+  ];
+
+  if (e.versandLaeuft) {
+    return {
+      schritte: reihe(schritte, 1),
+      jetztDran: {
+        satz: "Die Einladungen werden gerade verschickt",
+        bei: "Niemand",
+        unterzeile: "Laden Sie die Seite in einer Minute neu — dann steht hier, ob alle angekommen sind.",
+      },
+    };
+  }
+  if (e.nichtZugestellt > 0) {
+    return {
+      schritte: reihe(schritte, 1),
+      jetztDran: {
+        satz: `${anzahl(e.nichtZugestellt, "Einladung ist", "Einladungen sind")} nicht angekommen`,
+        bei: "Sie",
+        unterzeile: "Prüfen Sie die E-Mail-Adresse in der Akte und senden Sie dann erneut.",
+        dringlichkeit: "critical",
+        ziel: { text: "Zu den Betroffenen", href: `#stand-${e.semesterId}` },
+      },
+    };
+  }
+  if (e.einzuladen > 0) {
+    return {
+      schritte: reihe(schritte, 1),
+      jetztDran: {
+        satz:
+          eingeladen > 0
+            ? `Laden Sie noch ${anzahl(e.einzuladen, "Teilnehmer", "Teilnehmer")} ein`
+            : e.einzuladen === 1
+              ? "Laden Sie den Teilnehmer ein"
+              : `Laden Sie die ${e.einzuladen} Teilnehmer ein`,
+        bei: "Sie",
+        unterzeile: `Alle ${e.einzuladen} aus dem ${e.laufend} bekommen eine Mail mit „Ich bin dabei“ oder „Ich bin raus“. Vor dem Versand kommt eine Rückfrage.`,
+      },
+    };
+  }
+  if (e.ohneAntwort > 0) {
+    return {
+      schritte: reihe(schritte, 2),
+      jetztDran: {
+        satz: `${anzahl(e.ohneAntwort, "Antwort steht", "Antworten stehen")} noch aus`,
+        bei: "Teilnehmer",
+        unterzeile: "Erinnert wird von selbst. Eine Zusage am Telefon tragen Sie unten ein.",
+        frist: `Antwort möglich bis einschließlich ${e.frist}`,
+      },
+    };
+  }
+  if (eingeladen > 0) {
+    return {
+      schritte: reihe(schritte, 3),
+      jetztDran: {
+        satz: "Alle haben geantwortet",
+        bei: "Niemand",
+        unterzeile: `${e.dabei} ${e.dabei === 1 ? "ist" : "sind"} dabei. Weiter geht es mit dem Semesterbeginn am ${e.beginn}.`,
+      },
+    };
+  }
+  return {
+    schritte: reihe(schritte, 1),
+    jetztDran: {
+      satz: "Zurzeit ist niemand einzuladen",
+      bei: "Niemand",
+      unterzeile: `Aus dem ${e.laufend} hat jeder schon eine Teilnahme, oder es ist dort niemand aktiv.`,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Unterricht (Stundenplan der Verwaltung)
+// ---------------------------------------------------------------------------
+
+export function unterrichtJetzt(e: {
+  semesterId: string;
+  einheiten: number;
+  /** Gehaltene Einheiten ohne vollständige Anwesenheit; die älteste zuerst. */
+  offen: readonly string[];
+  /** Kommende Einheiten, bei denen Fach oder Dozent fehlt. */
+  ohneZuordnung: number;
+  naechsterAbend: string | null;
+}): JetztDran {
+  if (e.einheiten === 0) {
+    return {
+      satz: "Legen Sie die Unterrichtsabende an",
+      bei: "Sie",
+      unterzeile: "Angelegt werden die zehn Dienstagabende ab Semesterbeginn. Fach und Dozent tragen Sie danach ein.",
+    };
+  }
+  if (e.offen.length > 0) {
+    return {
+      satz: `Anwesenheit fehlt: ${e.offen[0]}`,
+      bei: "Sie",
+      unterzeile: [
+        e.offen.length > 1 ? `Danach noch ${anzahl(e.offen.length - 1, "weitere Einheit", "weitere Einheiten")}.` : null,
+        "Auch der Dozent kann sie unter „Mein Unterricht“ erfassen.",
+      ]
+        .filter(Boolean)
+        .join(" "),
+      dringlichkeit: "wait",
+    };
+  }
+  if (e.ohneZuordnung > 0) {
+    return {
+      satz: `Bei ${anzahl(e.ohneZuordnung, "kommenden Einheit", "kommenden Einheiten")} fehlt Fach oder Dozent`,
+      bei: "Sie",
+      unterzeile: "Erst mit einem Dozenten steht der Abend auch bei ihm unter „Mein Unterricht“.",
+    };
+  }
+  if (e.naechsterAbend) {
+    return {
+      satz: `Nächster Abend: ${e.naechsterAbend}`,
+      bei: "Niemand",
+      unterzeile: "Alle gehaltenen Abende sind erfasst, die kommenden sind vollständig geplant.",
+    };
+  }
+  return {
+    satz: "Alle Abende sind gehalten und erfasst",
+    bei: "Sie",
+    unterzeile: "Als Nächstes kommen die Noten.",
+    ziel: { text: "Zu den Noten", href: `/verwaltung/noten?semester=${e.semesterId}` },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Honorarsätze
+// ---------------------------------------------------------------------------
+
+export function saetzeJetzt(e: {
+  geltend: string | null;
+  geplant: string | null;
+  /** Belege, die noch nicht im DMS angekommen sind. */
+  belegeOffen: number;
+  dmsEingerichtet: boolean;
+}): JetztDran {
+  if (!e.geltend) {
+    return {
+      satz: "Genehmigen Sie einen Honorarsatz",
+      bei: "Sie",
+      unterzeile: e.geplant ? `Bis zum geplanten Satz (${e.geplant}) lässt sich kein Abend abrechnen.` : "Ohne Satz lässt sich kein Abend abrechnen.",
+      dringlichkeit: "wait",
+    };
+  }
+  if (e.belegeOffen > 0 && e.dmsEingerichtet) {
+    return {
+      satz: `${anzahl(e.belegeOffen, "Beleg ist", "Belege sind")} noch nicht im DMS`,
+      bei: "Sie",
+      unterzeile: "Senden Sie ihn unten beim jeweiligen Satz erneut.",
+      dringlichkeit: "wait",
+    };
+  }
+  return {
+    satz: `Es gilt ${e.geltend}`,
+    bei: "Niemand",
+    unterzeile: e.geplant ? `Danach gilt ${e.geplant}.` : "Ein neuer Satz ist erst nötig, wenn sich das Honorar ändert.",
   };
 }

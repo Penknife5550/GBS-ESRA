@@ -307,8 +307,8 @@ export default async function AnmeldungAntwortenSeite({
               <div className="mt-6 space-y-5">
                 {abschnitte.map((abschnitt) => (
                   <section key={abschnitt.titel}>
-                    <h2 className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-2">{abschnitt.titel}</h2>
-                    <div className="mt-1 space-y-1.5 text-[15px] leading-relaxed text-ink">
+                    <h2 className="text-2xs font-semibold uppercase tracking-label text-ink-2">{abschnitt.titel}</h2>
+                    <div className="mt-1 space-y-1.5 text-base leading-relaxed text-ink">
                       {abschnitt.eintraege.map((eintrag, i) => (
                         <p key={i} className="whitespace-pre-wrap break-words">
                           {eintrag.vorsatz && <span className="text-ink-2">{eintrag.vorsatz}: </span>}
@@ -387,7 +387,7 @@ export default async function AnmeldungAntwortenSeite({
 function Formalie({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-h-11 flex-col gap-0.5 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-4">
-      <div className="shrink-0 text-[13px] text-ink-2 sm:w-32">{label}</div>
+      <div className="shrink-0 text-sm text-ink-2 sm:w-32">{label}</div>
       <div className="min-w-0 text-sm text-ink">{children}</div>
     </div>
   );
@@ -431,14 +431,14 @@ function AntwortBlock({
   return (
     <section className="mt-5">
       <h3 className="text-sm font-semibold text-ink">{titel}</h3>
-      {beschreibung && <p className="mt-0.5 text-[13px] text-ink-2">{beschreibung}</p>}
+      {beschreibung && <p className="mt-0.5 text-sm text-ink-2">{beschreibung}</p>}
       {allesVerborgen ? (
-        <p className="mt-2 rounded-xl border border-dashed border-hairline px-4 py-3 text-sm text-ink-2">{verborgenSatz}</p>
+        <p className="mt-2 rounded-xl bg-card ring-1 ring-hairline px-4 py-3 text-sm text-ink-2">{verborgenSatz}</p>
       ) : (
-        <dl className="mt-2 divide-y divide-hairline rounded-xl border border-hairline bg-card">
+        <dl className="mt-2 divide-y divide-hairline rounded-xl bg-card ring-1 ring-hairline">
           {zeilen.map((zeile) => (
             <div key={zeile.code} className="px-4 py-2.5">
-              <dt className="text-[13px] text-ink-2">{zeile.label}</dt>
+              <dt className="text-sm text-ink-2">{zeile.label}</dt>
               <dd className="mt-0.5 whitespace-pre-wrap break-words text-sm text-ink">{wertAnzeige(zeile)}</dd>
             </div>
           ))}

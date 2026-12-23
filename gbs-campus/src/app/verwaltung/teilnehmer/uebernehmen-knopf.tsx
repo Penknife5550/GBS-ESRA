@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
-import { Hinweis } from "@/components/ui/hinweis";
+import { JetztDranKasten } from "@/components/ui/prozessleiste";
 import { knopf } from "@/components/ui/knopf";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
 
@@ -59,18 +59,19 @@ export function UebernehmenKnopf({ semesterId, anzahl }: { semesterId: string; a
 
   return (
     <div className="mb-5">
-      <Hinweis
-        icon="personen"
-        titel={`${anzahl} ${anzahl === 1 ? "aufgenommene Person fehlt" : "aufgenommene Personen fehlen"} noch.`}
+      <JetztDranKasten
+        dran={{
+          satz: `${anzahl} ${anzahl === 1 ? "aufgenommene Person fehlt" : "aufgenommene Personen fehlen"} noch in diesem Semester`,
+          bei: "Sie",
+          unterzeile: `${anzahl === 1 ? "Sie steht" : "Sie stehen"} erst nach dem Übernehmen in der Liste, im Unterricht und in den Noten.`,
+          dringlichkeit: "wait",
+        }}
         aktion={
-          <button type="button" onClick={uebernehmen} disabled={laeuft} className={knopf("sekundaer")}>
+          <button type="button" onClick={uebernehmen} disabled={laeuft} className={knopf("primaer")}>
             {laeuft ? "Wird übernommen …" : "Ins Semester übernehmen"}
           </button>
         }
-      >
-        {anzahl === 1 ? "Sie ist" : "Sie sind"} diesem Semester noch nicht zugeordnet und {anzahl === 1 ? "steht" : "stehen"} deshalb
-        nicht in der Liste.
-      </Hinweis>
+      />
       <MeldungsBox meldung={meldung} className="mt-2" />
     </div>
   );

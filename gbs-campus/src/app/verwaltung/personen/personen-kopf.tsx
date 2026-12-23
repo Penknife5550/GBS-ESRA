@@ -24,6 +24,12 @@ export function personenAnsicht(wert: string | undefined): PersonenAnsicht {
   return wert === "interessenten" || wert === "alle" ? wert : "semester";
 }
 
+const UNTERZEILE: Record<PersonenAnsicht, string> = {
+  semester: "Wer im laufenden Semester dabei ist. Ein Klick auf die Zeile öffnet die Akte.",
+  interessenten: "Wer sich angemeldet hat und auf eine Entscheidung wartet.",
+  alle: "Alle Personen, auch Ehemalige und Mitarbeiter. Ein Klick auf die Zeile öffnet die Akte.",
+};
+
 export async function PersonenKopf({
   ansicht,
   suche,
@@ -51,6 +57,7 @@ export async function PersonenKopf({
   return (
     <Seitenkopf
       titel="Personen"
+      untertitel={UNTERZEILE[ansicht]}
       aktionen={
         <>
           <form action="/verwaltung/personen" method="get" role="search" className="relative w-full lg:w-56">
@@ -66,7 +73,7 @@ export async function PersonenKopf({
               defaultValue={suche}
               placeholder="Name oder E-Mail"
               autoComplete="off"
-              className="h-11 w-full rounded-lg bg-neutral-soft pl-8 pr-3 text-sm text-ink placeholder:text-ink-2 focus:bg-card focus:outline-none focus:ring-2 focus:ring-action lg:h-9"
+              className="h-11 w-full rounded-lg border border-ink-2 bg-card pl-8 pr-3 text-base text-ink placeholder:text-ink-2 sm:text-sm lg:h-10"
             />
           </form>
           {excelHref && (

@@ -6,11 +6,13 @@ import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
 import { ANWESENHEIT_OPTIONEN } from "@/lib/stundenplan";
 import type { EinheitStand } from "@/lib/abendplan";
+import { unterrichtJetzt } from "@/lib/klarer-weg";
 import { Icon } from "@/components/icons";
 import { Blatt } from "@/components/ui/blatt";
 import { LeererZustand } from "@/components/ui/hinweis";
 import { knopf } from "@/components/ui/knopf";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
+import { JetztDranKasten } from "@/components/ui/prozessleiste";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
 import { StatusPunkt } from "@/components/ui/status-punkt";
 
@@ -32,6 +34,8 @@ export type Einheit = {
   /** Gesetzt, wenn die Einheit schon in einer Honorar-Abrechnung steht. */
   abrechnung: { id: string; status: string } | null;
   stand: EinheitStand;
+  /** Noch nicht gehalten. */
+  kommend: boolean;
 };
 
 export type AbendAnzeige = {
@@ -52,7 +56,7 @@ type Dozent = { id: string; name: string };
 // Die Verwaltung setzt alle vier Zustände; Werte und Klartexte aus stundenplan.ts.
 const STATUS_OPTIONEN = [{ wert: "", label: "— nicht erfasst —" }, ...ANWESENHEIT_OPTIONEN];
 
-const feldKlasse = "h-11 w-full rounded-lg border border-ink-2 bg-card px-4 text-sm disabled:bg-neutral-soft disabled:text-ink-2 lg:h-10";
+const feldKlasse = "h-11 w-full rounded-lg border border-ink-2 bg-card px-3.5 text-base sm:text-sm disabled:bg-neutral-soft disabled:text-ink-2 lg:h-10";
 
 /**
  * Hinweis an einer abgerechneten Einheit — dieselbe Grenze wie die Termin-Route
@@ -66,7 +70,7 @@ function abrechnungsHinweis(status: string): string {
 }
 
 /**
- * Der Stundenplan als Liste nach Abenden (Oberflächenplan 09/2026). Gelesen wird
+ * Der Stundenplan: oben „Jetzt dran“, darunter die Liste nach Abenden. Gelesen wird
  * er jede Woche, geändert selten: Die Liste zeigt den Stand, Bearbeiten und die
  * Anwesenheit öffnen sich im Blatt. Eine offene Erfassung trägt ihren Knopf
  * „Erfassen“ direkt in der Zeile.
@@ -179,6 +183,22 @@ export function StundenplanClient({
     router.refresh();
   }
 
+  const offene = einheiten.filter((e) => e.stand.offen);
+  const ohneZuordnung = einheiten.filter((e) => e.kommend && (!e.dozentId || !e.kurseinheitId));
+  const dran = unterrichtJetzt({
+    semesterId,
+    einheiten: einheiten.length,
+    offen: offene.map((e) => [e.kurz, e.fach].filter(Boolean).join(" ")),
+    ohneZuordnung: ohneZuordnung.length,
+    naechsterAbend: abende.find((a) => a.markierung)?.titel ?? null,
+  });
+  const anlegen = (art: "primaer" | "sekundaer") => (
+    <button type="button" onClick={abendeAnlegen} disabled={legtAn} className={knopf(art)}>
+      <Icon name="kalender-plus" className="h-4 w-4" />
+      {legtAn ? "Moment …" : "Abende anlegen"}
+    </button>
+  );
+
   const erfasstImEntwurf = teilnehmer.filter((p) => entwuerfe[p.teilnahmeId]).length;
 
   return (
@@ -186,28 +206,44 @@ export function StundenplanClient({
       <Seitenkopf
         titel="Unterricht"
         aktionen={
-          <button type="button" onClick={abendeAnlegen} disabled={legtAn} className={knopf("sekundaer")}>
-            <Icon name="kalender-plus" className="h-4 w-4" />
-            {legtAn ? "Moment …" : "Abende anlegen"}
-          </button>
+          <>
+            {semesterWahl}
+            {abende.length > 0 && anlegen("sekundaer")}
+          </>
         }
-      >
-        {semesterWahl}
-      </Seitenkopf>
+      />
 
-      <Inhalt className="lg:pt-3">
+      <Inhalt>
         <MeldungsBox meldung={meldung} className="mb-4" />
+
+        <JetztDranKasten
+          className="mb-5 rounded-xl bg-card ring-1 ring-hairline"
+          dran={dran}
+          aktion={
+            abende.length === 0 ? (
+              anlegen("primaer")
+            ) : offene.length > 0 ? (
+              <button type="button" onClick={() => oeffneErfassen(offene[0])} className={knopf("primaer")}>
+                Anwesenheit erfassen
+              </button>
+            ) : ohneZuordnung.length > 0 ? (
+              <button type="button" onClick={() => setBearbeiten(ohneZuordnung[0].id)} className={knopf("primaer")}>
+                Jetzt zuordnen
+              </button>
+            ) : undefined
+          }
+        />
 
         {abende.length === 0 ? (
           <LeererZustand icon="kalender" titel="Noch keine Abende angelegt">
-            „Abende anlegen“ oben rechts legt die zehn Dienstagabende ab Semesterbeginn an.
+            Danach stehen hier alle Abende mit Fach, Dozent und Anwesenheit.
           </LeererZustand>
         ) : (
-          <div>
+          <div className="overflow-hidden rounded-xl bg-card px-4 ring-1 ring-hairline sm:px-5 [&>section:last-child]:border-b-0">
             {abende.map((abend) => (
               <Fragment key={abend.tag}>
                 {abend.pause && (
-                  <p className="border-b border-hairline py-2.5 text-[13px] text-ink-2 lg:pl-[158px]">
+                  <p className="border-b border-hairline py-2.5 text-sm text-ink-2 lg:pl-[158px]">
                     {abend.pause}
                   </p>
                 )}
@@ -215,7 +251,7 @@ export function StundenplanClient({
                   aria-labelledby={`abend-${abend.tag}`}
                   className={`grid gap-x-2 gap-y-1 border-b border-hairline py-3 lg:grid-cols-[150px_minmax(0,1fr)] ${
                     abend.markierung
-                      ? "-mx-4 bg-info-soft px-4 shadow-[inset_3px_0_0_var(--color-credo-blau)] sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
+                      ? "-mx-4 bg-action-soft px-4 sm:-mx-5 sm:px-5"
                       : ""
                   }`}
                 >
@@ -228,7 +264,7 @@ export function StundenplanClient({
                         {abend.markierung === "heute" ? "Heute" : "Nächster Abend"}
                       </StatusPunkt>
                     ) : (
-                      <p className="text-[13px] text-ink-2">{`Abend ${abend.nummer}`}</p>
+                      <p className="text-sm text-ink-2">{`Abend ${abend.nummer}`}</p>
                     )}
                   </div>
                   <ul className="divide-y divide-dashed divide-hairline">
@@ -289,12 +325,12 @@ export function StundenplanClient({
             <p className="text-sm text-ink-2">Keine aktiven Teilnehmer in diesem Semester.</p>
           ) : (
             <>
-              <p className="mb-3 text-[13px] text-ink-2">
+              <p className="mb-3 text-sm text-ink-2">
                 {[erfassen.zeit, erfassen.thema, `${teilnehmer.length} Teilnehmer · ${erfasstImEntwurf} erfasst`]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
-              <ul className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline">
+              <ul className="divide-y divide-hairline overflow-hidden rounded-xl ring-1 ring-hairline">
                 {teilnehmer.map((p) => {
                   const feldId = `${feldPraefix}-${p.teilnahmeId}`;
                   return (
@@ -338,9 +374,9 @@ function EinheitZeile({ e, onOeffnen, onErfassen }: { e: Einheit; onOeffnen: () 
   return (
     <li
       id={`termin-${e.id}`}
-      className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-2.5 hover:bg-surface lg:min-h-12 lg:grid-cols-[96px_minmax(0,1fr)_150px_160px_74px] lg:py-2"
+      className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-2.5 lg:min-h-12 lg:grid-cols-[96px_minmax(0,1fr)_150px_160px_74px] lg:py-2"
     >
-      <span className="col-start-1 row-start-1 text-[13px] tabular-nums text-ink-2 lg:text-sm">{e.zeit}</span>
+      <span className="col-start-1 row-start-1 text-sm tabular-nums text-ink-2 lg:text-sm">{e.zeit}</span>
       <div className="col-span-3 col-start-1 row-start-2 min-w-0 lg:col-span-1 lg:col-start-2 lg:row-start-1">
         <button
           type="button"
@@ -357,7 +393,7 @@ function EinheitZeile({ e, onOeffnen, onErfassen }: { e: Einheit; onOeffnen: () 
           {e.thema && <span className="text-ink-2">{` · ${e.thema}`}</span>}
         </button>
       </div>
-      <div className="col-span-3 col-start-1 row-start-3 text-[13px] text-ink-2 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:text-sm">
+      <div className="col-span-3 col-start-1 row-start-3 text-sm text-ink-2 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:text-sm">
         {e.dozentName ?? "ohne Dozent"}
         {e.abrechnung && <span className="block text-xs">abgerechnet</span>}
       </div>
@@ -474,7 +510,7 @@ function EinheitBlatt({
       <form id={`${id}-form`} onSubmit={speichern} className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-3 rounded-xl bg-neutral-soft px-4 py-3">
           <div className="min-w-0 flex-1">
-            <p className="text-[13px] text-ink-2">Anwesenheit</p>
+            <p className="text-sm text-ink-2">Anwesenheit</p>
             <StatusPunkt ton={e.stand.ton}>{e.stand.text}</StatusPunkt>
           </div>
           <button type="button" onClick={onErfassen} className={knopf("sekundaer", "klein")}>
@@ -483,7 +519,7 @@ function EinheitBlatt({
         </div>
 
         <div>
-          <label htmlFor={`${id}-fach`} className="block text-sm font-medium">
+          <label htmlFor={`${id}-fach`} className="block text-sm font-semibold text-ink">
             Fach
           </label>
           <select id={`${id}-fach`} value={fach} onChange={(ereignis) => setFach(ereignis.target.value)} className={`mt-1.5 ${feldKlasse}`}>
@@ -497,7 +533,7 @@ function EinheitBlatt({
         </div>
 
         <div>
-          <label htmlFor={`${id}-dozent`} className="block text-sm font-medium">
+          <label htmlFor={`${id}-dozent`} className="block text-sm font-semibold text-ink">
             Dozent
           </label>
           <select
@@ -523,7 +559,7 @@ function EinheitBlatt({
                   {" "}
                   <Link
                     href={`/verwaltung/honorar/abrechnungen/${e.abrechnung.id}`}
-                    className="font-medium text-action underline underline-offset-2"
+                    className="font-medium text-ink underline underline-offset-2 hover:no-underline"
                   >
                     Zur Abrechnung
                   </Link>
@@ -534,7 +570,7 @@ function EinheitBlatt({
         </div>
 
         <div>
-          <label htmlFor={`${id}-thema`} className="block text-sm font-medium">
+          <label htmlFor={`${id}-thema`} className="block text-sm font-semibold text-ink">
             Thema
           </label>
           <input

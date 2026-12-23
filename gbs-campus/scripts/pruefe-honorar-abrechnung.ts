@@ -25,6 +25,7 @@ import {
   pruefeAbrechnungNachversand,
   statusFuer,
 } from "../src/lib/honorar-korrektur";
+import { honorarWeg } from "../src/lib/klarer-weg";
 import { erzeugePdf } from "../src/lib/pdf";
 
 let geprueft = 0;
@@ -292,16 +293,32 @@ pruefe(
   "die Detailseite zeigt den Freigabe-Ausgang nur geprüft (istDmsVersand) und nur, solange er zum Stand passt",
   /istDmsVersand\(sp\.freigabe\)/.test(detailSeite) && /\(freigabe === "GESENDET"\) === \(a\.dmsGesendetAm !== null\)/.test(detailSeite),
 );
+// Der Kasten „Jetzt dran“ einer offenen Abrechnung, deren Dozent keine IBAN hinterlegt hat.
+const ohneIban = honorarWeg({
+  status: "OFFEN",
+  erstelltAm: new Date("2026-12-01T12:00:00Z"),
+  freigegebenAm: null,
+  ausgezahltAm: null,
+  belegImDms: false,
+  hatBankverbindung: false,
+  darfFreigeben: true,
+  akteHref: "/verwaltung/personen/dozent-1",
+}).jetztDran;
 pruefe(
-  "ohne Bankverbindung ist „Freigeben“ gesperrt (mit sichtbarem Grund), der statische Hinweis ohne role=\"alert\"",
-  /disabled=\{laeuft \|\| Boolean\(gesperrtGrund\)\}/.test(freigebenKnopf) &&
-    /\{gesperrtGrund\}/.test(freigebenKnopf) &&
-    /gesperrtGrund=\{a\.hatBankverbindung \? null : /.test(detailSeite) &&
+  "ohne Bankverbindung gibt es kein „Freigeben“, sondern den sichtbaren Grund — ohne role=\"alert\"",
+  // Der Knopf hängt an der Bankverbindung, und er steht nur an dieser einen Stelle.
+  /a\.status === "OFFEN" && darfFreigeben && a\.hatBankverbindung \? \(\s*<FreigebenKnopf /.test(detailSeite) &&
+    detailSeite.split("<FreigebenKnopf").length === 2 &&
+    /hatBankverbindung: a\.hatBankverbindung,/.test(detailSeite) &&
+    /^Gesperrt: keine Bankverbindung hinterlegt\./.test(ohneIban?.unterzeile ?? "") &&
     !/role="alert"/.test(detailSeite),
 );
 pruefe(
   "der Hinweis ohne IBAN nennt „Meine Daten“ und verlinkt die Akte des Dozenten",
-  /unter „Meine Daten“ ein/.test(detailSeite) && /href=\{`\/verwaltung\/personen\/\$\{a\.dozentId\}`\}/.test(detailSeite),
+  /unter „Meine Daten“/.test(ohneIban?.unterzeile ?? "") &&
+    ohneIban?.bei === "Dozent" &&
+    ohneIban?.ziel?.href === "/verwaltung/personen/dozent-1" &&
+    /akteHref: darfAkteSehen \? `\/verwaltung\/personen\/\$\{a\.dozentId\}` : null/.test(detailSeite),
 );
 pruefe(
   "ohne DMS-Adresse zeigt die Detailseite statt „Beleg erneut senden“ und der Nachsende-Aufforderung den Grund",

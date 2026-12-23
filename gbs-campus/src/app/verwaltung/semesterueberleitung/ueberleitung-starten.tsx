@@ -8,6 +8,8 @@ import type { ZeitleistenPunkt } from "@/lib/semesterplan";
 import { Hinweis } from "@/components/ui/hinweis";
 import { knopf } from "@/components/ui/knopf";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
+import { Prozessleiste } from "@/components/ui/prozessleiste";
+import type { ProzessStand } from "@/lib/klarer-weg";
 import { Zeitleiste } from "../semester/zeitleiste";
 
 type Ziel = {
@@ -20,6 +22,7 @@ type Ziel = {
   einzuladen: number;
   /** Einladung, Erinnerungen und Beginn mit den echten Daten. */
   zeitleiste: ZeitleistenPunkt[];
+  weg: ProzessStand;
 };
 type Ergebnis = { eingeladen: number };
 
@@ -97,26 +100,17 @@ export function UeberleitungStarten({ ziele, laufend }: { ziele: Ziel[]; laufend
   }
 
   return (
-    <section aria-labelledby="ueberleitung-titel" className="rounded-xl border border-hairline bg-card px-5 py-4">
-      <h2 id="ueberleitung-titel" className="text-[15px] font-semibold text-ink">
-        {`Einladung ins ${ziel.bezeichnung}`}
-      </h2>
-      <p className="text-[13px] text-ink-2">
-        {ziel.einzuladen > 0
-          ? `Alle ${ziel.einzuladen} aus dem ${laufend} bekommen eine Mail mit „Ich bin dabei“ oder „Ich bin raus“.`
-          : `Aus dem ${laufend} ist niemand mehr einzuladen — alle haben dort schon eine Teilnahme.`}
-      </p>
-
+    <section aria-label={`Überleitung ins ${ziel.bezeichnung}`} className="flex flex-col gap-4">
       {ziele.length > 1 && (
-        <div className="mt-4 max-w-md">
-          <label htmlFor="zielsemester" className="block text-sm font-medium">
+        <div className="max-w-md">
+          <label htmlFor="zielsemester" className="block text-sm font-semibold text-ink">
             Folgesemester
           </label>
           <select
             id="zielsemester"
             value={ziel.id}
             onChange={(e) => setZielId(e.target.value)}
-            className="mt-1.5 h-11 w-full rounded-lg border border-ink-2 bg-card px-4 text-sm lg:h-10"
+            className="mt-1.5 h-11 w-full rounded-lg border border-ink-2 bg-card px-3.5 text-base sm:text-sm lg:h-10"
           >
             {ziele.map((z) => (
               <option key={z.id} value={z.id}>
@@ -127,34 +121,40 @@ export function UeberleitungStarten({ ziele, laufend }: { ziele: Ziel[]; laufend
         </div>
       )}
 
-      <div className="my-5">
-        <Zeitleiste punkte={ziel.zeitleiste} />
-      </div>
+      <Prozessleiste
+        stand={ziel.weg}
+        label={`Ablauf der Überleitung ins ${ziel.bezeichnung}`}
+        aktion={
+          ziel.einzuladen > 0 && !ziel.weg.jetztDran?.ziel ? (
+            <button
+              type="button"
+              onClick={starten}
+              aria-describedby={ziel?.keineErinnerungMehr ? "ueberleitung-keine-erinnerung" : undefined}
+              disabled={laeuft}
+              className={knopf("primaer")}
+            >
+              {laeuft ? "Wird gestartet …" : "Überleitung starten …"}
+            </button>
+          ) : undefined
+        }
+      />
+
+      <MeldungsBox meldung={meldung} />
 
       {ziel?.keineErinnerungMehr && (
-        <p id="ueberleitung-keine-erinnerung" className="mb-4 rounded-xl bg-wait-soft px-4 py-3 text-sm">
-          Für dieses Semester folgt keine Erinnerung mehr — alle Stichtage sind erreicht. Eine nicht zugestellte
-          Einladung wird deshalb nicht von selbst wiederholt: Bitte prüfen Sie nach dem Start unten unter „Stand der
-          Rückmeldungen“, ob alle Einladungen zugestellt wurden, und senden Sie sie dort bei Bedarf erneut.
-        </p>
+        <div id="ueberleitung-keine-erinnerung">
+          <Hinweis ton="wait">
+            Für dieses Semester folgt keine Erinnerung mehr — alle Stichtage sind erreicht. Eine nicht zugestellte
+            Einladung wird deshalb nicht von selbst wiederholt: Bitte prüfen Sie nach dem Start unten unter „Stand der
+            Rückmeldungen“, ob alle Einladungen zugestellt wurden, und senden Sie sie dort bei Bedarf erneut.
+          </Hinweis>
+        </div>
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-        <button
-          type="button"
-          onClick={starten}
-          aria-describedby={ziel?.keineErinnerungMehr ? "ueberleitung-keine-erinnerung" : undefined}
-          disabled={laeuft}
-          className={`shrink-0 ${knopf(ziel.einzuladen > 0 ? "primaer" : "sekundaer")}`}
-        >
-          {laeuft ? "Wird gestartet …" : "Überleitung starten …"}
-        </button>
-        <p className="text-[13px] text-ink-2">
-          Vor dem Versand kommt eine Rückfrage mit der Zahl der Empfänger. Ein zweiter Start lädt niemanden doppelt ein.
-        </p>
+      <div className="rounded-xl bg-card px-4 py-5 ring-1 ring-hairline sm:px-5">
+        <h2 className="mb-4 text-2xs font-semibold uppercase tracking-label text-ink-2">{`Termine · ${ziel.bezeichnung}`}</h2>
+        <Zeitleiste punkte={ziel.zeitleiste} />
       </div>
-
-      <MeldungsBox meldung={meldung} className="mt-4" />
     </section>
   );
 }

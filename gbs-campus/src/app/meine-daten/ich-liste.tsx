@@ -6,8 +6,11 @@ import { sendeAnfrage } from "@/lib/api-client";
 import { Icon } from "@/components/icons";
 import { Blatt } from "@/components/ui/blatt";
 import { Hinweis } from "@/components/ui/hinweis";
+import { knopf } from "@/components/ui/knopf";
 import { Abschnitt, Gruppe, WertZeile, Zeile } from "@/components/ui/liste";
 import { MeldungsBox } from "@/components/ui/meldung";
+import { JetztDranKasten } from "@/components/ui/prozessleiste";
+import { eigeneDatenJetzt, fehlendeAngaben } from "@/lib/klarer-weg";
 import { StatusPunkt } from "@/components/ui/status-punkt";
 import { EmailAendern, type OffenerEmailAntrag } from "./email-aendern";
 import { PasswortAbschnitt } from "./passwort-abschnitt";
@@ -30,8 +33,8 @@ export type IchDaten = {
 };
 
 /**
- * „Ich“ als gruppierte Liste wie in den iPhone-Einstellungen (Oberflächenplan
- * 09/2026, Vorlage b2-tn-ich): zuerst der Stand, bearbeitet wird im Blatt. Die
+ * „Ich“ als gruppierte Liste: oben, was noch fehlt, darunter der Stand;
+ * bearbeitet wird im Blatt. Die
  * Formulare sind die bisherigen (Selbstpflege mit Meldung an die Verwaltung,
  * E-Mail-Wechsel mit Bestätigungslink, Passwort); die IBAN wird nie angezeigt.
  */
@@ -48,8 +51,37 @@ export function IchListe({ daten }: { daten: IchDaten }) {
   const fehlt = <span className="text-ink-2">fehlt</span>;
   const oeffnen = (art: Blattart) => (darfBearbeiten ? () => auf(art) : undefined);
 
+  // Teilnehmer zahlen per Lastschrift, Dozenten bekommen Honorar; für andere
+  // Konten ist eine fehlende Bankverbindung keine Aufgabe.
+  const brauchtBankverbindung = daten.istDozent || daten.angaben !== null;
+  const fehlend = fehlendeAngaben({
+    telefon: s.telefon,
+    strasse: s.strasse,
+    ort: s.ort,
+    hatBankverbindung: daten.hatBankverbindung,
+    brauchtBankverbindung,
+  });
+  const dran = eigeneDatenJetzt({ darfBearbeiten, fehlend, neueEmail: daten.offenerEmailAntrag?.neueEmail ?? null });
+  const naechstes: { text: string; blatt: Blattart } | null =
+    !darfBearbeiten || daten.offenerEmailAntrag || fehlend.length === 0
+      ? null
+      : fehlend[0] === "Bankverbindung"
+        ? { text: "Bankverbindung eintragen", blatt: "bank" }
+        : { text: `${fehlend[0]} eintragen`, blatt: "kontakt" };
+
   return (
     <div>
+      <JetztDranKasten
+        className="mb-5 rounded-xl bg-card ring-1 ring-hairline"
+        dran={dran}
+        aktion={
+          naechstes ? (
+            <button type="button" onClick={() => auf(naechstes.blatt)} className={knopf("primaer")}>
+              {naechstes.text}
+            </button>
+          ) : undefined
+        }
+      />
       <Gruppe>
         <div className="flex min-h-[72px] items-center gap-3 px-4 py-3">
           <span
@@ -59,15 +91,11 @@ export function IchListe({ daten }: { daten: IchDaten }) {
             {daten.kopf.initialen}
           </span>
           <div className="min-w-0">
-            <p className="truncate text-[17px] font-semibold text-ink">{daten.kopf.name}</p>
-            <p className="break-words text-[13px] text-ink-2">{`${daten.kopf.rolle} · ${daten.kopf.email}`}</p>
+            <p className="truncate text-base font-semibold text-ink">{daten.kopf.name}</p>
+            <p className="break-words text-sm text-ink-2">{`${daten.kopf.rolle} · ${daten.kopf.email}`}</p>
           </div>
         </div>
       </Gruppe>
-
-      {!darfBearbeiten && (
-        <Hinweis className="mt-4">Ihr Konto darf die eigenen Daten zurzeit nur ansehen.</Hinweis>
-      )}
 
       <Abschnitt titel="Kontakt" className="mt-7" />
       <Gruppe>
@@ -82,10 +110,10 @@ export function IchListe({ daten }: { daten: IchDaten }) {
           wert={
             daten.hatBankverbindung ? (
               "hinterlegt"
+            ) : brauchtBankverbindung ? (
+              <StatusPunkt ton="gelb">fehlt noch</StatusPunkt>
             ) : (
-              <StatusPunkt ton="gelb" className="text-[15px] text-ink-2 lg:text-sm">
-                fehlt noch
-              </StatusPunkt>
+              "nicht hinterlegt"
             )
           }
           onOeffnen={oeffnen("bank")}
@@ -100,9 +128,7 @@ export function IchListe({ daten }: { daten: IchDaten }) {
             !darfBearbeiten ? (
               daten.kopf.email
             ) : daten.offenerEmailAntrag ? (
-              <StatusPunkt ton="gelb" className="text-[15px] text-ink-2 lg:text-sm">
-                Bestätigung offen
-              </StatusPunkt>
+              <StatusPunkt ton="gelb">Bestätigung offen</StatusPunkt>
             ) : (
               "ändern"
             )
@@ -206,11 +232,11 @@ function ListenZeile({
   const inhalt = (
     <>
       <span className="min-w-0 shrink-0">
-        <span className="block text-[15px] text-ink lg:text-sm">{label}</span>
-        {untertitel && <span className="block text-[13px] text-ink-2">{untertitel}</span>}
+        <span className="block text-base text-ink lg:text-sm">{label}</span>
+        {untertitel && <span className="block text-sm text-ink-2">{untertitel}</span>}
       </span>
       {wert !== undefined && (
-        <span className="min-w-0 flex-1 truncate text-right text-[15px] text-ink-2 lg:text-sm">{wert}</span>
+        <span className="min-w-0 flex-1 truncate text-right text-base text-ink-2 lg:text-sm">{wert}</span>
       )}
     </>
   );
@@ -254,7 +280,7 @@ function AbmeldenZeile() {
         type="button"
         onClick={abmelden}
         disabled={laeuft}
-        className="flex min-h-12 w-full items-center justify-center px-4 py-2.5 text-[15px] font-medium text-critical hover:bg-critical-soft disabled:opacity-60 lg:text-sm"
+        className="flex min-h-12 w-full items-center justify-center px-4 py-2.5 text-base font-medium text-critical hover:bg-critical-soft disabled:opacity-60 lg:text-sm"
       >
         {laeuft ? "Wird abgemeldet …" : "Abmelden"}
       </button>

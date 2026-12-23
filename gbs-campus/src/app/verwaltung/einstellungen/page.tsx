@@ -41,7 +41,10 @@ export default async function EinstellungenSeite() {
 
   return (
     <main>
-      <Seitenkopf titel="Einstellungen" />
+      <Seitenkopf
+        titel="Einstellungen"
+        untertitel="Ein Klick auf die Zeile öffnet die Änderung. Sie gilt sofort und steht im Protokoll."
+      />
       <Inhalt breite="lesen">
         {mailversand && <MailStatusKarte ansicht={mailversand} variante="einstieg" />}
         {bereiche.map((bereich) => (

@@ -159,7 +159,7 @@ export function StammdatenFormular({
               onAendern={(w) => aendere("ort", w)}
             />
           </div>
-          <p className="text-[13px] text-ink-2">Die Verwaltung wird über jede Änderung informiert.</p>
+          <p className="text-sm text-ink-2">Die Verwaltung wird über jede Änderung informiert.</p>
         </>
       ) : (
         <>
@@ -222,7 +222,7 @@ function Feld({
 }) {
   return (
     <div className="min-w-0">
-      <label htmlFor={name} className="block text-sm font-medium">
+      <label htmlFor={name} className="block text-sm font-semibold text-ink">
         {label}
       </label>
       <input
@@ -234,7 +234,7 @@ function Feld({
         onChange={(e) => onAendern(e.target.value)}
         aria-invalid={fehler ? true : undefined}
         aria-describedby={hinweis || fehler ? `${name}-hinweis` : undefined}
-        className="mt-1.5 min-h-11 w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm"
+        className="mt-1.5 min-h-11 w-full rounded-lg border border-ink-2 bg-card px-3.5 py-2.5 text-base sm:text-sm"
       />
       {(fehler || hinweis) && (
         <p id={`${name}-hinweis`} className={`mt-1 text-xs ${fehler ? "text-critical" : "text-ink-2"}`}>

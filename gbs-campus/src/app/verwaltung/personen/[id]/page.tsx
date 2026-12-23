@@ -1,5 +1,4 @@
 import { Fragment } from "react";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AnmeldungStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -450,8 +449,8 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
                     {zeugnisse.map((z) => (
                       <li key={z.id} className="px-4 py-3">
                         <p className="text-sm font-medium text-ink">{z.titel}</p>
-                        <p className="text-[13px] text-ink-2">{z.abschnitt}</p>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2">
+                        <p className="text-sm text-ink-2">{z.abschnitt}</p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
                           <StatusPunkt ton={zeugnisTon(z.status)}>{zeugnisStatusName(z.status)}</StatusPunkt>
                           <span>
                             Beleg-Nr. {z.belegNr} · {datum(z.ausgestelltAm)}

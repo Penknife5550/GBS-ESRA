@@ -71,7 +71,7 @@ export function EinstellungsFeld({ einstellung }: { einstellung: EinstellungsAnz
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-ink">{einstellung.bezeichnung}</span>
           {einstellung.beschreibung && (
-            <span className="hidden truncate text-[13px] text-ink-2 sm:block">{einstellung.beschreibung}</span>
+            <span className="block text-sm text-ink-2 max-sm:line-clamp-2 sm:truncate">{einstellung.beschreibung}</span>
           )}
         </span>
         <span className="shrink-0 whitespace-nowrap text-sm tabular-nums text-ink-2">
@@ -90,7 +90,7 @@ export function EinstellungsFeld({ einstellung }: { einstellung: EinstellungsAnz
         >
           {einstellung.beschreibung && <p className="text-sm text-ink-2">{einstellung.beschreibung}</p>}
 
-          <label htmlFor={einstellung.schluessel} className="mt-4 block text-sm font-medium">
+          <label htmlFor={einstellung.schluessel} className="mt-4 block text-sm font-semibold text-ink">
             {einstellung.einheit ? `Wert in ${einstellung.einheit}` : "Wert"}
           </label>
           <div className="mt-1.5 flex flex-wrap items-center gap-3">
@@ -106,7 +106,7 @@ export function EinstellungsFeld({ einstellung }: { einstellung: EinstellungsAnz
                 setMeldung(null);
               }}
               aria-describedby={`${einstellung.schluessel}-grenzen`}
-              className="w-28 rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm"
+              className="w-28 rounded-lg border border-ink-2 bg-card px-3.5 py-2.5 text-base sm:text-sm"
             />
             {einstellung.minimum !== null && einstellung.maximum !== null && (
               <span id={`${einstellung.schluessel}-grenzen`} className="text-xs text-ink-2">

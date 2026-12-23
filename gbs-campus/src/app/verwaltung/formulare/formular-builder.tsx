@@ -531,7 +531,7 @@ function FeldZeile({
   const basis = `builder-${feld.uid}`;
 
   return (
-    <div className="rounded-lg border border-hairline bg-card p-4">
+    <div className="rounded-xl bg-card ring-1 ring-hairline p-4">
       <div className="flex gap-3">
         <div className="grid flex-1 gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
@@ -796,7 +796,7 @@ function OptionenEingabe({
 /** Zeigt das Formular so, wie es der Anmeldende sehen wird. */
 function Vorschau({ einleitung, abschnitte }: { einleitung: string; abschnitte: BuilderAbschnitt[] }) {
   return (
-    <div className="rounded-xl border border-hairline bg-card p-6">
+    <div className="rounded-xl bg-card ring-1 ring-hairline p-6">
       {einleitung && <p className="mb-8 max-w-prose text-sm text-ink-2">{einleitung}</p>}
 
       {abschnitte.map((abschnitt) => (

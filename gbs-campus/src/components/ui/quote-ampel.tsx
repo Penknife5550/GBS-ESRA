@@ -36,7 +36,7 @@ export function QuoteAmpel({ quote, sicht }: { quote: QuoteModellA; sicht: Quote
     <div className="rounded-xl bg-card px-4 py-3 ring-1 ring-hairline">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-sm font-medium">
-          Teilgenommen: {quote.teilgenommen} von {quote.gesamt} Abenden
+          Teilgenommen: {quote.teilgenommen} von {quote.gesamt} Einheiten
         </span>
         <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${stil.badge}`}>
           {stil.label}
@@ -46,7 +46,7 @@ export function QuoteAmpel({ quote, sicht }: { quote: QuoteModellA; sicht: Quote
         <div className={`h-full ${stil.balken}`} style={{ width: `${breite}%` }} />
       </div>
       <p className={`mt-1.5 text-xs ${dringend ? "font-medium text-ink" : "text-ink-2"}`}>
-        Nötig sind {quote.benoetigt} von {quote.gesamt} Abenden ({quote.schwelleProzent}&nbsp;%). {quoteHinweis(quote, sicht)}
+        Nötig sind {quote.benoetigt} von {quote.gesamt} Einheiten ({quote.schwelleProzent}&nbsp;%). {quoteHinweis(quote, sicht)}
       </p>
     </div>
   );

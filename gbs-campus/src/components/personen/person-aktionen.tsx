@@ -50,7 +50,7 @@ type BlattArt = "stammdaten" | "email" | "rollen" | "status";
 type Laeuft = null | "email" | "link" | "auskunft" | "anonym" | "rollen" | "stammdaten";
 
 const feld = "min-h-11 w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm";
-const hinweis = "mt-3 text-[13px] text-ink-2";
+const hinweis = "mt-3 text-sm text-ink-2";
 
 export function PersonAktionen({
   person,
@@ -382,7 +382,7 @@ export function PersonAktionen({
             // Auch am Handy rechtsbündig: Das Menü „…“ öffnet sich zum Knopf hin nach
             // links und bliebe links ausgerichtet teilweise außerhalb des Bildschirms.
             <div className="ml-auto flex items-center gap-2">
-              <span role="status" className={laeuftText ? "text-[13px] text-ink-2" : "sr-only"}>
+              <span role="status" className={laeuftText ? "text-sm text-ink-2" : "sr-only"}>
                 {laeuftText}
               </span>
               {darfStammdaten && (
@@ -554,7 +554,7 @@ export function PersonAktionen({
         >
           <fieldset>
             <legend className="text-sm font-medium">Rollen von {person.name}</legend>
-            <div className="mt-2 divide-y divide-hairline overflow-hidden rounded-xl border border-hairline">
+            <div className="mt-2 divide-y divide-hairline overflow-hidden rounded-xl ring-1 ring-hairline">
               {alleRollen.map((rolle) => (
                 <label key={rolle.code} className="flex min-h-11 cursor-pointer items-center gap-3 px-4 text-sm hover:bg-surface">
                   <input

@@ -211,7 +211,7 @@ export function AusbildungStatus({
   }
 
   const feld = "min-h-11 w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm";
-  const hinweis = "mt-2 text-[13px] text-ink-2";
+  const hinweis = "mt-2 text-sm text-ink-2";
 
   return (
     <section id={`ausbildung-${personId}`} aria-label="Status und Ausbildungsdaten" className="text-sm">

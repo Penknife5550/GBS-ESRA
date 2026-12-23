@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { ladeAngemeldeten, hatRecht } from "@/lib/berechtigung";
 import { RECHT, STATUS, TAG_MS } from "@/lib/constants";
@@ -33,6 +32,7 @@ import { PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
 import type { IconName } from "@/components/icons";
 import { KalenderBlock } from "@/components/ui/anzeige";
 import { LeererZustand } from "@/components/ui/hinweis";
+import { ANMELDUNG_SICHTBAR } from "./anmeldungen/anmeldungs-liste";
 import { knopf } from "@/components/ui/knopf";
 import { Abschnitt, Gruppe, Symbol, Zeile, type SymbolTon } from "@/components/ui/liste";
 import { JetztDranKasten, Prozessleiste } from "@/components/ui/prozessleiste";
@@ -54,11 +54,6 @@ type Aufgabe = {
 
 /** Aufgaben je Art, danach fasst eine Zeile den Rest zusammen. */
 const HOECHSTENS_JE_ART = 2;
-
-/** Anmeldungen anonymisierter Personen sind geschlossen (Code-Review 4, M7) — wie in der Liste. */
-const ANMELDUNG_SICHTBAR: Prisma.AnmeldungWhereInput = {
-  OR: [{ personId: null }, { person: { statusCode: { not: STATUS.ANONYMISIERT } } }],
-};
 
 /**
  * „Heute“ beantwortet eine Frage: Was ist jetzt zu tun? Oben die wichtigste
@@ -403,7 +398,7 @@ export default async function HeuteSeite() {
           {lage && (
             <>
               <Abschnitt titel={lage.bezeichnung} aktion={<Link href="/verwaltung/semester">Semester</Link>} />
-              <Prozessleiste label={`Ablauf ${lage.bezeichnung}`} stand={semesterWeg(lage, { noten: darf.noten })} />
+              <Prozessleiste leise label={`Ablauf ${lage.bezeichnung}`} stand={semesterWeg(lage, { noten: darf.noten })} />
             </>
           )}
 

@@ -86,7 +86,7 @@ export function EmailAendern({
         </p>
       )}
 
-      <label htmlFor="neue-email" className="mt-4 block text-sm font-medium">
+      <label htmlFor="neue-email" className="mt-4 block text-sm font-semibold text-ink">
         Neue E-Mail-Adresse
       </label>
       <input
@@ -100,7 +100,7 @@ export function EmailAendern({
           setMeldung(null);
         }}
         aria-describedby="neue-email-hinweis"
-        className="mt-1.5 min-h-11 w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm"
+        className="mt-1.5 min-h-11 w-full rounded-lg border border-ink-2 bg-card px-3.5 py-2.5 text-base sm:text-sm"
       />
       <p id="neue-email-hinweis" className="mt-1 max-w-prose text-xs text-ink-2">
         Wir schicken einen Bestätigungslink an die neue Adresse. Bis Sie ihn anklicken, bleibt alles beim

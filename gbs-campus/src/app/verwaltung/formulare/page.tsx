@@ -74,7 +74,7 @@ export default async function FormulareSeite() {
                     }
                   >
                     <p className="text-sm font-semibold text-ink">Fassung {version.version}</p>
-                    <p className="text-[13px] text-ink-2">
+                    <p className="text-sm text-ink-2">
                       {[
                         `${version.abschnitte.length} Abschnitte · ${felder} Felder`,
                         version._count.anmeldungen > 0 ? `${version._count.anmeldungen} Anmeldungen` : null,

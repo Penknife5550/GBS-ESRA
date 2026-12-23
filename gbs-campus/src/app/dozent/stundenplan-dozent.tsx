@@ -214,11 +214,11 @@ export function StundenplanDozent({
               const kannErfassen = darfErfassen && abend.istVergangen;
               const inhalt = (
                 <>
-                  <span className="min-w-0 flex-1 truncate text-[15px] text-ink lg:text-sm">
+                  <span className="min-w-0 flex-1 truncate text-base text-ink lg:text-sm">
                     {abend.tag} · {abend.kurzThema ?? abend.fach ?? "Unterricht"}
                   </span>
                   {!abend.istVergangen ? (
-                    <span className="shrink-0 text-[13px] text-ink-2">geplant</span>
+                    <span className="shrink-0 text-sm text-ink-2">geplant</span>
                   ) : ungesichert(gruppe, abend.id) ? (
                     <StatusPunkt ton="gelb">nicht gesichert</StatusPunkt>
                   ) : abend.gesamt === 0 ? (
@@ -330,7 +330,7 @@ function ErfassBlatt({
       }
     >
       <div className={BLATT_GRUND}>
-        <p className="mb-4 text-center text-[13px] text-ink-2">{unterzeile}</p>
+        <p className="mb-4 text-center text-sm text-ink-2">{unterzeile}</p>
 
         {gruppe.teilnehmer.length === 0 ? (
           <p className="text-sm text-ink-2">Für dieses Semester sind keine aktiven Teilnehmer eingetragen.</p>
@@ -346,8 +346,8 @@ function ErfassBlatt({
                   className="flex w-full items-center gap-3 px-4 py-3 text-left"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-medium text-ink">Alle als anwesend markieren</span>
-                    <span className="block text-[13px] text-ink-2">Danach nur noch die Fehlenden antippen</span>
+                    <span className="block text-base font-medium text-ink">Alle als anwesend markieren</span>
+                    <span className="block text-sm text-ink-2">Danach nur noch die Fehlenden antippen</span>
                   </span>
                   <span
                     aria-hidden="true"
@@ -363,7 +363,7 @@ function ErfassBlatt({
               </Gruppe>
             )}
 
-            <p className="mb-2 mt-5 px-1 text-[13px] text-ink-2">
+            <p className="mb-2 mt-5 px-1 text-sm text-ink-2">
               {`${gruppe.teilnehmer.length} Teilnehmer · `}
               <span className="font-semibold text-ink">{`${da} da · ${fehlen} ${fehlen === 1 ? "fehlt" : "fehlen"}`}</span>
               {weitere.map((w) => ` · ${w.n} ${w.text}`).join("")}
@@ -382,10 +382,10 @@ function ErfassBlatt({
                 return (
                   <div key={t.teilnahmeId} className="flex min-h-14 items-center gap-2 py-1.5 pl-4 pr-1">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[15px] text-ink">{t.name}</p>
-                      {vermerk && <p className="text-[13px] leading-snug text-ink-2">{vermerk}</p>}
+                      <p className="truncate text-base text-ink">{t.name}</p>
+                      {vermerk && <p className="text-sm leading-snug text-ink-2">{vermerk}</p>}
                     </div>
-                    <div role="group" aria-label={`Anwesenheit von ${t.name}`} className="flex shrink-0 rounded-[10px] bg-neutral-soft p-0.5">
+                    <div role="group" aria-label={`Anwesenheit von ${t.name}`} className="flex shrink-0 rounded-lg bg-neutral-soft p-0.5">
                       {UMSCHALTER.map((o) => {
                         const an = status === o.wert;
                         return (
@@ -396,7 +396,7 @@ function ErfassBlatt({
                             onClick={() => onSetzen(t.teilnahmeId, o.wert)}
                             className={`h-10 min-w-11 rounded-lg px-2.5 text-sm font-medium ${
                               an
-                                ? `bg-card shadow-[0_1px_2px_rgb(0_0_0/0.1)] ${o.wert === FEHLT ? "text-critical" : "text-ink"}`
+                                ? `bg-card ring-1 ring-hairline ${o.wert === FEHLT ? "text-critical" : "text-ink"}`
                                 : "text-ink-2 hover:text-ink"
                             }`}
                           >

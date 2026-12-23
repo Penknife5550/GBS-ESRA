@@ -78,10 +78,13 @@ const DRINGLICHKEIT = {
 export function JetztDranKasten({
   dran,
   aktion,
+  leise = false,
   className = "rounded-xl bg-card ring-1 ring-hairline",
   children,
 }: {
   dran: JetztDran;
+  /** Heller statt dunkler Knopf — wenn die Seite ihre Hauptaktion schon woanders hat. */
+  leise?: boolean;
   /** Eigene Knöpfe (etwa mit Rückfrage) statt des Links aus `dran.ziel`. */
   aktion?: ReactNode;
   className?: string;
@@ -91,7 +94,7 @@ export function JetztDranKasten({
   const knoepfe =
     aktion ??
     (dran.ziel ? (
-      <Link href={dran.ziel.href} className={knopf("primaer")}>
+      <Link href={dran.ziel.href} className={knopf(leise ? "sekundaer" : "primaer")}>
         {dran.ziel.text}
       </Link>
     ) : null);
@@ -125,12 +128,14 @@ export function Prozessleiste({
   stand,
   label = "Ablauf",
   aktion,
+  leise,
   className = "",
 }: {
   stand: ProzessStand;
   /** Name der Leiste für Vorlesesoftware. */
   label?: string;
   aktion?: ReactNode;
+  leise?: boolean;
   className?: string;
 }) {
   const kurz = schrittKurzform(stand);
@@ -149,7 +154,7 @@ export function Prozessleiste({
         )}
       </div>
       {stand.jetztDran ? (
-        <JetztDranKasten dran={stand.jetztDran} aktion={aktion} className="border-t border-hairline" />
+        <JetztDranKasten dran={stand.jetztDran} aktion={aktion} leise={leise} className="border-t border-hairline" />
       ) : (
         stand.ende && (
           <div className="flex flex-col gap-3 border-t border-hairline px-4 py-4 sm:flex-row sm:items-center sm:gap-6 sm:px-5">

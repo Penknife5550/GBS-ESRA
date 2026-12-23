@@ -17,7 +17,7 @@ export default function EmailBestaetigenSeite() {
   return (
     // Der erklärende Satz steht in der Client-Komponente: Er passt nur, solange
     // ein Token da und noch nicht eingelöst ist.
-    <OeffentlicheSeite titel="Neue E-Mail-Adresse bestätigen">
+    <OeffentlicheSeite zurueck={{ href: "/", text: "Start" }} titel="Neue E-Mail-Adresse bestätigen">
       <EmailBestaetigen />
     </OeffentlicheSeite>
   );

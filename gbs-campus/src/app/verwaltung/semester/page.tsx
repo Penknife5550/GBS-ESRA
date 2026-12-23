@@ -130,6 +130,8 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
         }`
       : null;
 
+  const weg = lage ? semesterWeg(lage, { noten: hatRecht(benutzer, RECHT.NOTEN_VERWALTEN) }) : null;
+
   return (
     <main>
       {kopf}
@@ -174,11 +176,11 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
             />
           </div>
 
-          {lage && (
+          {weg && (
             <Prozessleiste
               className="mt-4"
               label={`Ablauf ${gewaehlt.bezeichnung}`}
-              stand={semesterWeg(lage, { noten: hatRecht(benutzer, RECHT.NOTEN_VERWALTEN) })}
+              stand={weg}
             />
           )}
 
@@ -215,7 +217,7 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
             <div className="mt-7 lg:mt-0">
               <Abschnitt titel="Fächer" className="lg:mt-0" />
               {kurseinheiten.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-hairline px-4 py-6 text-center text-sm text-ink-2">
+                <p className="rounded-xl bg-card ring-1 ring-hairline px-4 py-6 text-center text-sm text-ink-2">
                   {gewaehlt.lehrjahr === null ? "Keinem Platz im Kursraster zugeordnet." : "Für diesen Platz im Kursraster sind keine Fächer hinterlegt."}
                 </p>
               ) : (
@@ -225,7 +227,7 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-ink">{k.fach.bezeichnung}</p>
                         {kurzTitel(k.fach.bezeichnung, k.titel) && (
-                          <p className="text-[13px] text-ink-2">{kurzTitel(k.fach.bezeichnung, k.titel)}</p>
+                          <p className="text-sm text-ink-2">{kurzTitel(k.fach.bezeichnung, k.titel)}</p>
                         )}
                       </div>
                       {k.stunden !== null && (
@@ -238,7 +240,9 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
             </div>
           </div>
 
-          {gewaehlt.istAktuell && <InsNaechsteSemester laufendId={gewaehlt.id} naechstes={naechstes} jetzt={jetzt} />}
+          {gewaehlt.istAktuell && (
+            <InsNaechsteSemester laufendId={gewaehlt.id} naechstes={naechstes} jetzt={jetzt} leise={Boolean(weg?.jetztDran?.ziel)} />
+          )}
         </section>
       </div>
       </Inhalt>
@@ -254,7 +258,7 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
 function Angabe({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-h-11 flex-col justify-center gap-0.5 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-start sm:gap-4">
-      <span className="shrink-0 text-[13px] text-ink-2 sm:w-24">{label}</span>
+      <span className="shrink-0 text-sm text-ink-2 sm:w-24">{label}</span>
       <span className="min-w-0 text-sm text-ink">{children}</span>
     </div>
   );
@@ -304,10 +308,13 @@ async function InsNaechsteSemester({
   laufendId,
   naechstes,
   jetzt,
+  leise,
 }: {
   laufendId: string;
   naechstes: { id: string; bezeichnung: string; start: Date } | null;
   jetzt: Date;
+  /** Die Prozessleiste oben hat schon den dunklen Knopf der Seite. */
+  leise: boolean;
 }) {
   if (!naechstes) {
     return (
@@ -358,14 +365,14 @@ async function InsNaechsteSemester({
 
   const punkte = einladungsZeitleiste({ start: naechstes.start, offsetsTage: [o1, o2, o3], eingeladenAm, jetzt });
   // Hervorgehoben wird der Knopf erst, wenn die Einladung wirklich dran ist.
-  const einladungDran = !eingeladenAm && einzuladen > 0 && punkte[0].wann === "jetzt";
+  const einladungDran = !leise && !eingeladenAm && einzuladen > 0 && punkte[0].wann === "jetzt";
 
   return (
     <>
       <Abschnitt titel="Ins nächste Semester" />
       <div className="rounded-xl bg-card px-4 py-4 ring-1 ring-hairline sm:px-5">
         <p className="font-semibold text-ink">{`Einladung ins ${naechstes.bezeichnung}`}</p>
-        <p className="text-[13px] text-ink-2">
+        <p className="text-sm text-ink-2">
           {eingeladenAm
             ? `${eingeladene.length} eingeladen: ${stand.dabei} dabei · ${stand.offen} ohne Antwort · ${stand.abgemeldet} abgemeldet.` +
               (einzuladen > 0 ? ` ${einzuladen} ${einzuladen === 1 ? "ist" : "sind"} noch nicht eingeladen.` : "")
@@ -380,7 +387,7 @@ async function InsNaechsteSemester({
           <Link href="/verwaltung/semesterueberleitung" className={`shrink-0 ${knopf(einladungDran ? "primaer" : "sekundaer")}`}>
             {eingeladenAm ? "Rückmeldungen ansehen" : "Einladung vorbereiten …"}
           </Link>
-          <p className="text-[13px] text-ink-2">
+          <p className="text-sm text-ink-2">
             {eingeladenAm
               ? `Wer bis ${deutscherTag(rueckmeldeFrist(naechstes.start))} nicht antwortet, ist ab Semesterbeginn abgemeldet und lässt sich einzeln wieder aufnehmen.`
               : "Vor dem Versand kommt eine Rückfrage mit der Zahl der Empfänger. Wer nicht antwortet, ist ab Semesterbeginn abgemeldet und lässt sich einzeln wieder aufnehmen."}

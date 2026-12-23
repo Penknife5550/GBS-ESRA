@@ -28,7 +28,7 @@ export function MeineZeugnisseAbschnitt({
             <span className="min-w-0 flex-1">
               <span className="sr-only">Als PDF herunterladen: </span>
               <span className="block truncate text-sm font-semibold text-ink">{z.titel}</span>
-              <span className="block text-[13px] text-ink-2">
+              <span className="block text-sm text-ink-2">
                 {`${z.abschnitt} · Beleg-Nr. ${z.belegNr} · ${z.ausgestelltAm}`}
               </span>
             </span>

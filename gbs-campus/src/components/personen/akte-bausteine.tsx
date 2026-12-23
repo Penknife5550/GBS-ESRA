@@ -15,7 +15,7 @@ import { ergebnisText, ergebnisTon } from "./akte-anzeige";
 export function Angabe({ label, children, leise = false }: { label: ReactNode; children: ReactNode; leise?: boolean }) {
   return (
     <div className="min-h-12 px-4 py-2.5">
-      <div className="text-[13px] text-ink-2">{label}</div>
+      <div className="text-sm text-ink-2">{label}</div>
       <div className={`break-words text-sm font-medium ${leise ? "text-ink-2" : "text-ink"}`}>{children}</div>
     </div>
   );
@@ -44,7 +44,7 @@ export function NotenZeilen({ zeilen }: { zeilen: NotenZeile[] }) {
           >
             <div className="min-w-0">
               <p className="text-sm font-medium text-ink">{z.fach}</p>
-              <p className="text-[13px] text-ink-2">{z.titel}</p>
+              <p className="text-sm text-ink-2">{z.titel}</p>
             </div>
             {z.wert ? (
               <StatusPunkt ton={ergebnisTon(z.wert.ergebnis)}>{ergebnisText(z.wert)}</StatusPunkt>
@@ -87,8 +87,8 @@ export function VerlaufListe({ eintraege }: { eintraege: VerlaufEintrag[] }) {
                 `Angelegt als ${e.nach}`
               )}
             </p>
-            <p className="text-[13px] text-ink-2">{[e.datum, e.akteur].filter(Boolean).join(" · ")}</p>
-            {e.grund && <p className="mt-0.5 break-words text-[13px] text-ink-2">{e.grund}</p>}
+            <p className="text-sm text-ink-2">{[e.datum, e.akteur].filter(Boolean).join(" · ")}</p>
+            {e.grund && <p className="mt-0.5 break-words text-sm text-ink-2">{e.grund}</p>}
           </li>
         ))}
       </ul>

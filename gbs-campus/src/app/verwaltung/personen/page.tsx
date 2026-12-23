@@ -13,10 +13,12 @@ import { TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
 import { Icon } from "@/components/icons";
 import { LeererZustand } from "@/components/ui/hinweis";
 import { knopf } from "@/components/ui/knopf";
+import { JetztDranKasten } from "@/components/ui/prozessleiste";
 import { LadeHinweis } from "@/components/ui/lade-hinweis";
 import { Menue } from "@/components/ui/menue";
 import { Inhalt } from "@/components/ui/seitenkopf";
 import TeilnehmerSeite from "../teilnehmer/page";
+import { ANMELDUNG_SICHTBAR } from "../anmeldungen/anmeldungs-liste";
 import { PersonenKopf, personenAnsicht } from "./personen-kopf";
 import { PersonenTabelle, type PersonenZeile } from "./personen-tabelle";
 
@@ -146,6 +148,12 @@ export default async function PersonenSeite({ searchParams }: { searchParams: Pr
     };
   });
 
+  // Nur wer Anmeldungen lesen darf, sieht, wie viele warten.
+  const offeneAnmeldungen =
+    ansicht === "interessenten" && hatRecht(benutzer, RECHT.ANMELDUNG_LESEN)
+      ? await prisma.anmeldung.count({ where: { status: "EINGEREICHT", ...ANMELDUNG_SICHTBAR } })
+      : null;
+
   const adresse = (aenderung: Partial<Parameter>) => {
     const p = new URLSearchParams();
     const werte = { ansicht, suche: begriff, status: statusFilter, form: formFilter, semester: roh.semester ?? "", ...aenderung };
@@ -165,8 +173,23 @@ export default async function PersonenSeite({ searchParams }: { searchParams: Pr
         darfAnlegen={hatRecht(benutzer, RECHT.BENUTZER_VERWALTEN)}
       />
       <Inhalt>
+        {ansicht === "interessenten" && offeneAnmeldungen !== null && !begriff && (
+          <JetztDranKasten
+            className="mb-5 rounded-xl bg-card ring-1 ring-hairline"
+            dran={
+              offeneAnmeldungen > 0
+                ? {
+                    satz: `${offeneAnmeldungen} ${offeneAnmeldungen === 1 ? "Anmeldung wartet" : "Anmeldungen warten"} auf eine Entscheidung`,
+                    bei: "Sie",
+                    unterzeile: "Aufgenommen oder abgelehnt wird auf der Seite „Anmeldungen“.",
+                    ziel: { text: "Zu den Anmeldungen", href: "/verwaltung/anmeldungen" },
+                  }
+                : { satz: "Keine Anmeldung wartet", bei: "Niemand", unterzeile: "Sobald sich jemand anmeldet, steht es hier." }
+            }
+          />
+        )}
         {(alle || begriff) && (
-          <div className="mb-3 flex flex-wrap items-center gap-x-1 gap-y-2 text-[13px] text-ink-2">
+          <div className="mb-3 flex flex-wrap items-center gap-x-1 gap-y-2 text-sm text-ink-2">
             {alle && (
               <>
                 <Menue
@@ -233,7 +256,7 @@ export default async function PersonenSeite({ searchParams }: { searchParams: Pr
                 </span>
                 <Link
                   href={begriff ? adresse({ suche: "" }) : `/verwaltung/personen?ansicht=${ansicht}`}
-                  className="font-medium text-action underline-offset-4 hover:underline"
+                  className="font-medium text-ink underline underline-offset-2 hover:no-underline"
                 >
                   {begriff ? "Suche aufheben" : "Filter aufheben"}
                   <LadeHinweis className="ml-1.5" />
@@ -255,7 +278,7 @@ export default async function PersonenSeite({ searchParams }: { searchParams: Pr
               beschriftung={ansicht === "interessenten" ? "Interessenten" : "Alle Personen"}
             />
             {zeilen.length === HOECHSTZAHL && (
-              <p className="mt-3 text-[13px] text-ink-2">
+              <p className="mt-3 text-sm text-ink-2">
                 Die ersten {HOECHSTZAHL} Personen — wer fehlt, ist über die Suche zu finden.
               </p>
             )}

@@ -109,7 +109,7 @@ export function DabeiBestaetigen() {
         <>
           <p
             role="status"
-            className={`rounded-xl px-4 py-3 text-[15px] leading-relaxed text-ink ${istDabei ? "bg-ok-soft" : "bg-neutral-soft"}`}
+            className={`rounded-xl px-4 py-3 text-base leading-relaxed text-ink ${istDabei ? "bg-ok-soft" : "bg-neutral-soft"}`}
           >
             {meldungZu(ergebnis)}
           </p>

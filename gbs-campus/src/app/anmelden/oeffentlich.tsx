@@ -35,7 +35,7 @@ export const TEXTLINK =
 
 /** Kopf der öffentlichen Seiten: Logo, Name und rechts höchstens ein Knopf. */
 export function OeffentlicherKopf({ rechts, hart = false }: { rechts?: ReactNode; hart?: boolean }) {
-  const marke = <Marke unterzeile={EINRICHTUNG.name} />;
+  const marke = <Marke unterzeile={EINRICHTUNG.name} schmalOhne={Boolean(rechts)} />;
   return (
     <header className="bg-card">
       <div className="mx-auto flex h-16 w-full max-w-3xl items-center justify-between gap-3 px-4 sm:px-6">
@@ -144,7 +144,7 @@ export function OeffentlicheSeite({
         )}
         <div className="mt-1 rounded-xl bg-card px-5 py-6 ring-1 ring-hairline sm:px-8 sm:py-8">
           {symbol && <div className="mb-4">{symbol}</div>}
-          <h1 className="hyphens-auto text-2xl font-bold tracking-titel text-ink wrap-break-word sm:text-titel">{titel}</h1>
+          <h1 className="hyphens-auto [hyphenate-limit-chars:14] text-2xl font-bold tracking-titel text-ink wrap-break-word sm:text-titel">{titel}</h1>
           {satz && <p className="mt-2 text-base text-ink-2">{satz}</p>}
           {children}
         </div>

@@ -1,49 +1,40 @@
 /**
- * GBS Campus — Seitenaufbau der Handy-Seiten (Teilnehmer und Dozenten)
+ * GBS Campus — Seitenaufbau für Teilnehmer und Dozenten
  *
- * Oberflächenplan 09/2026, Vorlagen b1/b2: großer Titel wie in iOS-Apps, darüber
- * eine kleine Zeile (etwa das Semester), darunter Karten und Listen auf grauem
- * Grund. Am Rechner bleibt der Grund weiß und die Spalte wird breiter — dieselbe
- * Seite, keine eigene Variante.
- *
- * Lokal gebaut, weil der gemeinsame `Seitenkopf` (Werkzeugleiste mit Linie) die
- * Zeile ÜBER dem Titel nicht kennt. Genutzt von /meine-daten/** und /dozent/**.
+ * Derselbe Seitenkopf wie in der Verwaltung; darunter eine schmale Spalte mit
+ * Karten, die am Handy untereinander stehen. Zuerst kommt immer der Kasten
+ * „Jetzt dran“. Genutzt von /meine-daten/** und /dozent/**.
  */
 
 import type { ReactNode } from "react";
-import { Inhalt } from "@/components/ui/seitenkopf";
+import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
 
-/** Weiße Karte mit feinem Rand — auf dem grauen Grund am Handy wie in den Vorlagen. */
-export const KARTE = "rounded-xl border border-hairline bg-card p-4 lg:p-5";
+/** Weiße Karte mit Haarlinie, wie `Gruppe`, aber mit Innenabstand. */
+export const KARTE = "rounded-xl bg-card p-4 ring-1 ring-hairline lg:p-5";
 
 /**
- * Grauer Grund für den Inhalt eines `Blatt` (wie die Vorlage b1-dozent-erfassen):
- * Kopf und Fuß des Blatts bleiben weiß, dazwischen weiße Gruppen auf Grau. Die
- * negativen Ränder heben den Innenabstand des Blatts auf.
+ * Grauer Grund für den Inhalt eines `Blatt`: Kopf und Fuß des Blatts bleiben
+ * weiß, dazwischen weiße Gruppen auf Grau. Die negativen Ränder heben den
+ * Innenabstand des Blatts auf.
  */
-export const BLATT_GRUND = "-mx-5 -my-4 bg-neutral-soft px-4 py-4";
+export const BLATT_GRUND = "-mx-5 -my-4 bg-surface px-4 py-4";
 
 export function HandySeite({
   ueber,
   titel,
+  breite = "lesen",
   children,
 }: {
-  /** Kleine Zeile über dem Titel, etwa „Herbstsemester 2026“. */
+  /** Kleine Zeile unter dem Titel, etwa „Herbstsemester 2026“. */
   ueber?: ReactNode;
   titel: ReactNode;
+  breite?: "voll" | "mittel" | "lesen";
   children: ReactNode;
 }) {
   return (
-    <main className="min-w-0 bg-neutral-soft lg:bg-transparent">
-      {/* Grauer Grund nur am Handy: zusätzlich als feste Fläche hinter allem,
-          damit er auch unter der Leiste unten und bei kurzen Seiten bis zum
-          Rand reicht. */}
-      <div aria-hidden="true" className="fixed inset-0 -z-10 bg-neutral-soft lg:hidden" />
-      <header className="px-4 pt-6 sm:px-6 lg:px-8 lg:pt-8">
-        {ueber && <p className="text-[13px] font-medium text-ink-2">{ueber}</p>}
-        <h1 className="text-[29px] font-bold leading-tight tracking-tight text-ink lg:text-[28px]">{titel}</h1>
-      </header>
-      <Inhalt breite="lesen" className="pb-8 pt-4 lg:pt-5">
+    <main className="min-w-0">
+      <Seitenkopf titel={titel} untertitel={ueber} />
+      <Inhalt breite={breite} className="pt-4 lg:pt-5">
         {children}
       </Inhalt>
     </main>

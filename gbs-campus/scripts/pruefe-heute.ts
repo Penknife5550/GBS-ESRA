@@ -426,7 +426,9 @@ console.log("\n8. Quelltext: wo der Datenschutz hängt");
   pruefe(
     "„Zuletzt“ nennt Entscheidungen über Anmeldungen nur mit ANMELDUNG_LESEN, und nur mit AUDIT_LESEN",
     heute.includes('...(darf.anmeldungen ? ["ANMELDUNG_ANGENOMMEN", "ANMELDUNG_ABGELEHNT"] : [])') &&
-      heute.includes("darf.audit ? await ladeZuletzt(darf, jetzt) : []"),
+      heute.includes("darf.audit ? ladeZuletzt(darf, jetzt) : Promise.resolve([])") &&
+      // …und an keiner zweiten Stelle ungeschützt.
+      heute.split("ladeZuletzt(").length === 3,
   );
   pruefe(
     "die Weiterleitungen für reine Dozenten und Teilnehmer bleiben",

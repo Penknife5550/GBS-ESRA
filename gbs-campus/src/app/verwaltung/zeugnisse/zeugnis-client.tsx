@@ -262,18 +262,18 @@ export function ZeugnisClient({
                   >
                     <span
                       aria-hidden="true"
-                      className="row-span-3 grid h-8 w-8 place-items-center rounded-full bg-neutral-soft text-[11px] font-semibold text-ink-2 lg:row-span-1"
+                      className="row-span-3 grid h-8 w-8 place-items-center rounded-full bg-neutral-soft text-xs font-semibold text-ink-2 lg:row-span-1"
                     >
                       {zeile.initialen}
                     </span>
                     <span className="min-w-0 truncate font-medium text-ink">{zeile.name}</span>
-                    <span className="col-start-2 flex min-w-0 flex-wrap items-center gap-x-3 text-[13px] text-ink-2 lg:contents lg:text-sm">
+                    <span className="col-start-2 flex min-w-0 flex-wrap items-center gap-x-3 text-sm text-ink-2 lg:contents lg:text-sm">
                       <span className="lg:col-start-3 lg:row-start-1 lg:text-ink">{zeile.art}</span>
                       <span className="lg:col-start-4 lg:row-start-1">
                         <NotenStand noten={zeile.noten} />
                       </span>
                     </span>
-                    <span className="col-start-2 min-w-0 text-[13px] lg:col-start-5 lg:row-start-1 lg:text-sm">
+                    <span className="col-start-2 min-w-0 text-sm lg:col-start-5 lg:row-start-1 lg:text-sm">
                       <DokumentStand z={zeile} />
                     </span>
                     <Icon
@@ -341,7 +341,7 @@ export function ZeugnisClient({
       >
         {z && (
           <div key={z.personId} className="flex flex-col gap-4">
-            <div className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline">
+            <div className="divide-y divide-hairline overflow-hidden rounded-xl ring-1 ring-hairline">
               <WertZeile label="Art">{`${z.art} · ${z.teilnahmeformText}`}</WertZeile>
               <WertZeile label="Noten">
                 {z.noten === null ? "keine nötig (Hörer werden nicht benotet)" : <NotenStand noten={z.noten} />}

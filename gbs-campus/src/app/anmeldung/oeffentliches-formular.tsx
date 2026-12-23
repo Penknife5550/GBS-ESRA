@@ -485,7 +485,7 @@ export function OeffentlichesFormular({
           <div className="rounded-xl bg-card px-5 py-7 ring-1 ring-hairline sm:px-8 sm:py-9">
             <div ref={erfolgRef} role="status" tabIndex={-1} className="outline-none">
               <ZustandsSymbol icon="bestaetigt" ton="ok" />
-              <h1 className="mt-4 hyphens-auto text-2xl font-bold tracking-titel text-ink wrap-break-word sm:text-titel">
+              <h1 className="mt-4 hyphens-auto [hyphenate-limit-chars:14] text-2xl font-bold tracking-titel text-ink wrap-break-word sm:text-titel">
                 Ihre Anmeldung ist eingegangen
               </h1>
               <p className="mt-2 text-base text-ink-2">
@@ -640,7 +640,7 @@ export function OeffentlichesFormular({
                 <h2
                   ref={titelRef}
                   tabIndex={-1}
-                  className="hyphens-auto text-2xl font-bold tracking-titel text-ink outline-none wrap-break-word"
+                  className="hyphens-auto [hyphenate-limit-chars:14] text-2xl font-bold tracking-titel text-ink outline-none wrap-break-word"
                 >
                   Fast geschafft
                 </h2>
@@ -881,7 +881,7 @@ function SchrittInhalt({
       <h2
         ref={titelRef}
         tabIndex={-1}
-        className="hyphens-auto text-2xl font-bold tracking-titel text-ink outline-none wrap-break-word"
+        className="hyphens-auto [hyphenate-limit-chars:14] text-2xl font-bold tracking-titel text-ink outline-none wrap-break-word"
       >
         {abschnitt.titel}
       </h2>

@@ -214,7 +214,7 @@ function Feld({
         className={`${FELD} h-12 ${fehler ? "border-critical" : "border-ink-2"}`}
       />
       {fehler && (
-        <p id={`${name}-fehler`} className="mt-1.5 text-[13px] text-critical">
+        <p id={`${name}-fehler`} className="mt-1.5 text-sm text-critical">
           {fehler}
         </p>
       )}

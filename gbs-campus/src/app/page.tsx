@@ -27,7 +27,7 @@ export default function Startseite() {
       <main className="mx-auto w-full max-w-lg px-4 pb-12 pt-6 sm:pt-12">
         <div className="rounded-xl bg-card px-5 py-7 ring-1 ring-hairline sm:px-8 sm:py-9">
           <p className="text-2xs font-semibold uppercase tracking-label text-ink-2">{EINRICHTUNG.traeger}</p>
-          <h1 className="mt-1.5 hyphens-auto text-titel font-bold tracking-titel text-ink wrap-break-word sm:text-[32px] sm:leading-[1.15]">
+          <h1 className="mt-1.5 hyphens-auto [hyphenate-limit-chars:14] text-titel font-bold tracking-titel text-ink wrap-break-word sm:text-[32px] sm:leading-[1.15]">
             {EINRICHTUNG.name}
           </h1>
           <p className="mt-2.5 text-base text-ink-2">Drei Jahre Bibelschule am Abend, getragen von sechs Gemeinden.</p>

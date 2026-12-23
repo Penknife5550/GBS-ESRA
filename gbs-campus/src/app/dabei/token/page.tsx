@@ -19,6 +19,7 @@ export default function DabeiSeite() {
   // Knöpfen und nach der Antwort mit dem genauen Datum (bestaetigen.tsx).
   return (
     <OeffentlicheSeite
+      zurueck={{ href: "/", text: "Start" }}
       titel="Sind Sie im nächsten Semester dabei?"
       satz={
         <>

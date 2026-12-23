@@ -13,7 +13,6 @@
 import Link from "next/link";
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/icons";
-import { knopf } from "./knopf";
 
 export type MenuePunkt = {
   text: string;
@@ -121,7 +120,7 @@ export function Menue({
           role="menu"
           aria-label={label}
           onKeyDown={tasten}
-          className={`absolute z-40 w-64 rounded-xl border border-hairline bg-card p-1 text-left shadow-overlay ${lage}`}
+          className={`absolute z-40 w-64 rounded-xl bg-card ring-1 ring-hairline p-1 text-left shadow-overlay ${lage}`}
         >
           {kopf && <div className="mb-1 border-b border-hairline px-3 pb-2.5 pt-2">{kopf}</div>}
           {punkte.map((punkt, i) => {

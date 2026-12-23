@@ -200,7 +200,7 @@ export function NotenMatrix({
   return (
     <>
       <MeldungsBox meldung={meldung} className="mb-4" />
-      <ul className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-card">
+      <ul className="divide-y divide-hairline overflow-hidden rounded-xl bg-card ring-1 ring-hairline">
         {kurseinheiten.map((k) => {
           const bewertet = k.teilnehmer.filter((t) => k.leistungen[t.teilnahmeId]?.ergebnis).length;
           const gesamt = k.teilnehmer.length;
@@ -209,7 +209,7 @@ export function NotenMatrix({
               <div className="min-w-0 flex-1 basis-48">
                 <p className="text-sm font-semibold text-ink">{k.fach}</p>
                 {kurzTitel(k.fach, k.titel) && (
-                  <p className="truncate text-[13px] text-ink-2">{kurzTitel(k.fach, k.titel)}</p>
+                  <p className="truncate text-sm text-ink-2">{kurzTitel(k.fach, k.titel)}</p>
                 )}
               </div>
               {istGeaendert(k) && (
@@ -261,10 +261,10 @@ export function NotenMatrix({
             <p className="text-sm text-ink-2">Für dieses Semester sind keine aktiven Teilnehmer eingetragen.</p>
           ) : (
             <>
-              <p className="mb-3 text-[13px] text-ink-2">
+              <p className="mb-3 text-sm text-ink-2">
                 {`${aktuell.titel} · ${aktuell.teilnehmer.length} Schüler (Hörer werden nicht benotet). Pflicht ist nur das Ergebnis, Punkte und Note sind freiwillig (nur wo benotet wird, z. B. Bibelkunde). Gespeichert werden nur bewertete Zeilen.`}
               </p>
-              <ul className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline">
+              <ul className="divide-y divide-hairline overflow-hidden rounded-xl ring-1 ring-hairline">
                 {aktuell.teilnehmer.map((t) => {
                   const z = angezeigteZeile(aktuell, t.teilnahmeId);
                   return (

@@ -912,7 +912,7 @@ pruefe(
 );
 {
   // Auch die Links in die schweren Seiten (Detailakte aus der Personenliste,
-  // Abrechnung, Teilnehmer, Formular, /dozent → /meine-daten) melden sich.
+  // Abrechnung, Teilnehmer, Formular) melden sich.
   const mitHinweis = [
     "src/components/ui/liste.tsx",
     "src/components/ui/seitenkopf.tsx",
@@ -920,7 +920,6 @@ pruefe(
     "src/app/verwaltung/honorar/abrechnungen/page.tsx",
     "src/app/verwaltung/teilnehmer/page.tsx",
     "src/app/verwaltung/formulare/page.tsx",
-    "src/app/dozent/page.tsx",
   ].filter((pfad) => !lies(pfad).includes("<LadeHinweis"));
   pruefe(
     "Rückmeldung beim Seitenwechsel: Listenzeile, Pfad und die Listen-Links tragen den Lade-Hinweis (useLinkStatus)",

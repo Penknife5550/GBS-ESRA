@@ -255,7 +255,7 @@ export function NotenInline({
       >
         {/* Das Blatt steht im Kopf des Abschnitts — Schrift hier ausdrücklich zurücksetzen. */}
         <div className="text-sm font-normal text-ink">
-          <p id={hinweisId} className="text-[13px] text-ink-2">
+          <p id={hinweisId} className="text-sm text-ink-2">
             Pflicht ist nur das Ergebnis; Punkte und Note sind optional (nur wo benotet wird). Eine gesetzte Bewertung
             lässt sich ändern, aber nicht entfernen.
           </p>
@@ -277,7 +277,7 @@ export function NotenInline({
                 <li key={k.kurseinheitId} className={`grid gap-3 py-3.5 sm:items-center ${spalten}`}>
                   <div className="min-w-0">
                     <p className="font-medium">{k.fach}</p>
-                    <p className="text-[13px] text-ink-2">{k.titel}</p>
+                    <p className="text-sm text-ink-2">{k.titel}</p>
                     {geaendert && (
                       <span className="mt-1 inline-flex rounded-full bg-wait-soft px-2 py-0.5 text-xs font-medium text-ink">
                         ungespeichert

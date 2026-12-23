@@ -8,7 +8,9 @@ import { istSelbstStatusErlaubt } from "@/lib/selbstbestaetigung";
 import { QuoteAmpel } from "@/components/ui/quote-ampel";
 import { Abschnitt, Gruppe } from "@/components/ui/liste";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
+import { JetztDranKasten } from "@/components/ui/prozessleiste";
 import { StatusPunkt, type StatusTon } from "@/components/ui/status-punkt";
+import { abendeJetzt } from "@/lib/klarer-weg";
 
 export type AbendEinheit = {
   id: string;
@@ -78,6 +80,11 @@ export function AnwesenheitAbschnitt({
   const [laeuft, setLaeuft] = useState<string | null>(null);
   const [meldung, setMeldung] = useState<Meldung | null>(null);
 
+  // Gehalten, noch kein Eintrag, und die Schule hat nichts erfasst.
+  const offene = gruppen
+    .flatMap((g) => g.tage.flatMap((t) => t.einheiten))
+    .filter((e) => e.istVergangen && e.darfBestaetigen && !status[e.id]);
+
   async function bestaetigen(terminId: string, neu: string) {
     if (status[terminId] === neu || laeuft) return; // schon so gesetzt oder gerade am Speichern
     const vorher = status[terminId] ?? null;
@@ -101,6 +108,12 @@ export function AnwesenheitAbschnitt({
   return (
     <div>
       <MeldungsBox meldung={meldung} className="mb-4" />
+      {darfBearbeiten && (
+        <JetztDranKasten
+          className="mb-5 rounded-xl bg-card ring-1 ring-hairline"
+          dran={abendeJetzt({ offen: offene.length, ziel: offene.length > 0 ? `#einheit-${offene[0].id}` : null })}
+        />
+      )}
 
       {gruppen.map((gruppe, i) => (
         <section key={gruppe.teilnahmeId} className={i > 0 ? "mt-10" : ""}>
@@ -122,20 +135,20 @@ export function AnwesenheitAbschnitt({
                   const herkunft = !einheit.istVergangen || !aktuell ? null : einheit.darfBestaetigen ? "selbst bestätigt" : "von der Schule erfasst";
                   const unterzeile = [einheit.thema, herkunft].filter(Boolean).join(" · ");
                   return (
-                    <div key={einheit.id} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
+                    <div key={einheit.id} id={`einheit-${einheit.id}`} className="flex min-h-12 scroll-mt-24 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
                       <div className="min-w-0 flex-1 basis-44">
-                        <p className="text-[15px] font-medium text-ink lg:text-sm">
+                        <p className="text-base font-medium text-ink lg:text-sm">
                           {[einheit.zeit, einheit.fach ?? "Unterricht"].join(" · ")}
                         </p>
-                        {unterzeile && <p className="text-[13px] text-ink-2">{unterzeile}</p>}
+                        {unterzeile && <p className="text-sm text-ink-2">{unterzeile}</p>}
                       </div>
                       {!einheit.istVergangen ? (
-                        <span className="shrink-0 text-[13px] text-ink-2">geplant</span>
+                        <span className="shrink-0 text-sm text-ink-2">geplant</span>
                       ) : zeigeKnoepfe ? (
                         <div
                           role="group"
                           aria-label={`Meine Anwesenheit am ${tag.titel}, ${einheit.zeit}`}
-                          className="flex w-full rounded-[10px] bg-neutral-soft p-0.5 sm:w-auto"
+                          className="flex w-full rounded-lg bg-neutral-soft p-0.5 sm:w-auto"
                         >
                           {OPTIONEN.map((o) => {
                             const aktiv = aktuell === o.wert;
@@ -148,7 +161,7 @@ export function AnwesenheitAbschnitt({
                                 aria-pressed={aktiv}
                                 className={`h-10 flex-1 rounded-lg px-3 text-sm font-medium disabled:opacity-60 sm:flex-none ${
                                   aktiv
-                                    ? "bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/0.1)]"
+                                    ? "bg-card text-ink ring-1 ring-hairline"
                                     : "text-ink-2 hover:text-ink"
                                 }`}
                               >

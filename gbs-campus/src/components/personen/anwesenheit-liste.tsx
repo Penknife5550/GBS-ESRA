@@ -75,7 +75,7 @@ function EinheitZeile({ einheit }: { einheit: Einheit }) {
       <span className="col-span-2 text-sm font-medium text-ink sm:order-2 sm:col-span-1 sm:truncate">
         {einheit.titel}
       </span>
-      <span className="text-[13px] tabular-nums text-ink-2 sm:order-1 sm:text-sm">{wann}</span>
+      <span className="text-sm tabular-nums text-ink-2 sm:order-1 sm:text-sm">{wann}</span>
       <StatusPunkt ton={anwesenheitTon(einheit.status)} className="justify-self-end sm:order-3">
         {anwesenheitText(einheit.status, einheit.selbst)}
       </StatusPunkt>
@@ -106,8 +106,8 @@ export function AnwesenheitListe({
     <Gruppe>
       <div className="px-4 pb-3.5 pt-4 sm:px-[18px]">
         <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-3">
-          <p className="text-[17px] font-semibold tracking-tight text-ink">{standText(quote, einheiten.length)}</p>
-          <p className="text-[13px] text-ink-2 sm:ml-auto sm:text-right">
+          <p className="text-base font-semibold tracking-tight text-ink">{standText(quote, einheiten.length)}</p>
+          <p className="text-sm text-ink-2 sm:ml-auto sm:text-right">
             <Ziel q={quote} />
           </p>
         </div>
@@ -119,11 +119,11 @@ export function AnwesenheitListe({
           label={`Anwesenheit: ${quote.teilgenommen} von ${quote.gesamt} Einheiten besucht, nötig sind ${quote.benoetigt}`}
           className="mt-3"
         />
-        {dringend && <p className="mt-3 text-[13px] font-medium text-ink">{quoteHinweis(quote, "verwaltung")}</p>}
+        {dringend && <p className="mt-3 text-sm font-medium text-ink">{quoteHinweis(quote, "verwaltung")}</p>}
       </div>
       {eingeklappt ? (
         <details className="group">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 px-4 text-[13px] font-medium text-action hover:bg-surface [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 px-4 text-sm font-medium text-ink hover:bg-surface [&::-webkit-details-marker]:hidden">
             <Icon name="aufklappen" className="h-4 w-4 transition-transform group-open:rotate-180" />
             <span className="group-open:hidden">
               {einheiten.length} {einheitenWort(einheiten.length)} anzeigen

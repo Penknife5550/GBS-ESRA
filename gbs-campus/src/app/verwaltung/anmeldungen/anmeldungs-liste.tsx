@@ -32,15 +32,15 @@ export function anmeldungsAnsicht(wert: string | undefined): AnmeldungsAnsicht {
  * anonymisierter Personen sind geschlossen (Code-Review 4, M7) — beide gehören
  * nicht in die Arbeitsliste.
  */
-const SICHTBAR: Prisma.AnmeldungWhereInput = {
+export const ANMELDUNG_SICHTBAR: Prisma.AnmeldungWhereInput = {
   OR: [{ personId: null }, { person: { statusCode: { not: STATUS.ANONYMISIERT } } }],
 };
 
 export async function ladeAnmeldungsListe(ansicht: AnmeldungsAnsicht) {
   const [anzahlOffen, anmeldungen] = await Promise.all([
-    prisma.anmeldung.count({ where: { status: "EINGEREICHT", ...SICHTBAR } }),
+    prisma.anmeldung.count({ where: { status: "EINGEREICHT", ...ANMELDUNG_SICHTBAR } }),
     prisma.anmeldung.findMany({
-      where: { ...SICHTBAR, status: ansicht === "offen" ? "EINGEREICHT" : { in: ["ANGENOMMEN", "ABGELEHNT"] } },
+      where: { ...ANMELDUNG_SICHTBAR, status: ansicht === "offen" ? "EINGEREICHT" : { in: ["ANGENOMMEN", "ABGELEHNT"] } },
       select: {
         id: true,
         status: true,

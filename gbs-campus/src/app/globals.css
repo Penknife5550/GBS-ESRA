@@ -39,7 +39,7 @@
   /* Interaktion */
   --color-action: #575756;
   --color-action-foreground: #ffffff;
-  --color-action-soft: rgb(87 87 86 / 0.12);
+  --color-action-soft: rgb(87 87 86 / 0.1);
 
   /* Zustand */
   --color-ok: #27702b;
@@ -77,6 +77,11 @@
     color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+  }
+
+  /* Tailwind blendet Platzhalter auf 50 % ab — das liegt unter 4,5:1. */
+  ::placeholder {
+    color: var(--color-ink-2);
   }
 
   /* Fokus muss immer sichtbar sein — WCAG 2.1 AA, Querschnittsanforderung */

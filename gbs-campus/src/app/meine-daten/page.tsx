@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { hatRecht, ladeAngemeldeten } from "@/lib/berechtigung";
 import { RECHT, type RechtCode } from "@/lib/constants";
 import { berlinerTag, datum, tagLang, uhrzeit } from "@/lib/datum";
+import { prisma } from "@/lib/db";
+import { fehlendeAngaben, teilnehmerJetzt } from "@/lib/klarer-weg";
 import { bereichFuer } from "@/lib/navigation";
 import { quoteHinweis, type QuoteModellA } from "@/lib/stundenplan";
 import { ladeEigeneLeistungen } from "@/lib/leistung-io";
@@ -11,7 +13,7 @@ import { LeererZustand } from "@/components/ui/hinweis";
 import { Gruppe, Symbol, Zeile } from "@/components/ui/liste";
 import { kurzThema, tagDatum, wochentag } from "./abend-text";
 import { aktuellesSemester, ladeMeineSemester, type MeinAbend, type MeinSemester } from "./daten";
-import { FrageKarte, type Frage } from "./frage-karte";
+import { FrageKarte } from "./frage-karte";
 import { HandySeite, KARTE } from "./handy-seite";
 import { MeineNotenAbschnitt } from "./meine-noten-abschnitt";
 import { MeineZeugnisseAbschnitt } from "./meine-zeugnisse-abschnitt";
@@ -20,9 +22,8 @@ export const metadata = { title: "Übersicht" };
 export const dynamic = "force-dynamic";
 
 /**
- * Die Übersicht des Teilnehmers (Oberflächenplan 09/2026, Vorlage b2): eine
- * Frage statt zwölf Bildschirme — „Waren Sie am Dienstag da?“ mit zwei Knöpfen,
- * darunter die Anwesenheit als Ring mit einem Satz, der nächste Abend, Noten und
+ * Die Übersicht des Teilnehmers: zuerst der Kasten „Jetzt dran“ — meist die
+ * Frage „Waren Sie am Dienstag da?“ mit zwei Knöpfen —, darunter die Anwesenheit als Ring mit einem Satz, der nächste Abend, Noten und
  * Zeugnisse. Alle Abende mit Selbstbestätigung stehen unter „Abende“, Kontakt,
  * Bank, E-Mail und Passwort unter „Ich“.
  *
@@ -34,10 +35,14 @@ export default async function UebersichtSeite() {
   if (!benutzer || !hatRecht(benutzer, RECHT.PERSON_LESEN_EIGENE)) redirect("/anmelden");
 
   const jetzt = new Date();
-  const [semester, notenGruppen, zeugnisse] = await Promise.all([
+  const [semester, notenGruppen, zeugnisse, person] = await Promise.all([
     ladeMeineSemester(benutzer.id, jetzt),
     ladeEigeneLeistungen(benutzer.id),
     ladeEigeneZeugnisse(benutzer.id),
+    prisma.person.findUnique({
+      where: { id: benutzer.id },
+      select: { telefon: true, strasse: true, ort: true, ibanVerschluesselt: true, status: { select: { code: true } } },
+    }),
   ]);
 
   const bereich = bereichFuer((recht: RechtCode) => hatRecht(benutzer, recht));
@@ -50,11 +55,32 @@ export default async function UebersichtSeite() {
   const frage = darfBearbeiten ? offeneFrage(semester) : null;
   const naechste = naechsterTag(semester);
 
+  const ohneFrage = {
+    statusCode: person?.status.code ?? "",
+    fehlend:
+      darfBearbeiten && person
+        ? fehlendeAngaben({ ...person, hatBankverbindung: Boolean(person.ibanVerschluesselt), brauchtBankverbindung: true })
+        : [],
+    naechsterAbend:
+      naechste.length > 0
+        ? {
+            beginn: naechste[0].beginn,
+            zeile: naechste.map((e) => `${uhrzeit(e.beginn)} ${e.fach ?? "Unterricht"}`).join(", "),
+          }
+        : null,
+  };
+
   return (
-    <HandySeite ueber={aktuell?.bezeichnung} titel={`Hallo ${benutzer.vorname}`}>
-      {/* Am Handy untereinander, am Rechner Anwesenheit und nächster Abend nebeneinander. */}
-      <div className="grid gap-3.5 lg:grid-cols-2">
-        <FrageKarte frage={frage} />
+    <HandySeite ueber={aktuell?.bezeichnung} titel={`Hallo ${benutzer.vorname}`} breite="mittel">
+      {/* Zuerst, was zu tun ist; darunter am Rechner Anwesenheit und nächster Abend nebeneinander. */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-3 lg:col-span-2">
+          <FrageKarte
+            frage={frage}
+            dran={teilnehmerJetzt({ ...ohneFrage, frage })}
+            danach={teilnehmerJetzt({ ...ohneFrage, frage: null })}
+          />
+        </div>
 
         {aktuell?.quote && <AnwesenheitKarte quote={aktuell.quote} />}
 
@@ -71,7 +97,7 @@ export default async function UebersichtSeite() {
         {zeugnisse.length === 0 && aktuell && (
           <Gruppe className="lg:col-span-2">
             <Zeile symbol={<Symbol icon="zeugnis" />} titel={aktuell.teilnahmeform === "HOERER" ? "Teilnahmebescheinigung" : "Zeugnisse"}>
-              <p className="text-[13px] text-ink-2">
+              <p className="text-sm text-ink-2">
                 {aktuell.teilnahmeform === "HOERER"
                   ? `Sie gibt es nach dem ${aktuell.bezeichnung}`
                   : `Das erste gibt es nach dem ${aktuell.bezeichnung}`}
@@ -108,7 +134,7 @@ export default async function UebersichtSeite() {
  * Der jüngste gehaltene Unterrichtstag, an dem die Person einen Abend noch nicht
  * bestätigt hat und auch die Schule nichts erfasst hat — dort die erste Einheit.
  */
-function offeneFrage(semester: MeinSemester[]): Frage | null {
+function offeneFrage(semester: MeinSemester[]) {
   const offene = semester
     .flatMap((s) => s.abende)
     .filter((a) => a.istVergangen && a.status === null && a.darfBestaetigen)
@@ -119,8 +145,9 @@ function offeneFrage(semester: MeinSemester[]): Frage | null {
   const abend = offene.find((a) => berlinerTag(a.beginn) === tag) ?? juengster;
   return {
     terminId: abend.id,
-    frage: `Waren Sie am ${wochentag(abend.beginn)} da?`,
+    satz: `Waren Sie am ${wochentag(abend.beginn)} da?`,
     zeile: [tagDatum(abend.beginn), uhrzeit(abend.beginn), abend.fach, kurzThema(abend.thema)].filter(Boolean).join(" · "),
+    weitere: offene.length - 1,
   };
 }
 
@@ -177,11 +204,11 @@ function NaechsterAbendKarte({ einheiten }: { einheiten: MeinAbend[] }) {
     <section aria-labelledby="naechster-titel" className={`${KARTE} flex items-start gap-4`}>
       <KalenderBlock datum={einheiten[0].beginn} className="pt-0.5" />
       <div className="min-w-0">
-        <h2 id="naechster-titel" className="text-[13px] font-medium text-ink-2">
+        <h2 id="naechster-titel" className="text-sm text-ink-2">
           Nächster Abend<span className="sr-only">{`: ${tagLang(einheiten[0].beginn)}`}</span>
         </h2>
         {einheiten.map((e) => (
-          <p key={e.id} className="mt-0.5 text-[15px] text-ink">
+          <p key={e.id} className="mt-0.5 text-base text-ink">
             <span className="font-semibold">{uhrzeit(e.beginn)}</span>{" "}
             {[e.fach ?? "Unterricht", kurzThema(e.thema)].filter(Boolean).join(" · ")}
           </p>

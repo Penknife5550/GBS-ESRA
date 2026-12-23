@@ -11,24 +11,16 @@ type Antwort = { belegNr: string; dmsGesendet: boolean; dmsVersand: DmsVersand }
 /**
  * Gibt die Abrechnung frei — dabei geht der Zahlungsbeleg mit IBAN an das DMS.
  * Bewusst mit Rückfrage, weil hier die Bankverbindung herausgegeben wird. Steht
- * als Hauptaktion oben rechts im Seitenkopf (Oberflächenplan 09/2026).
- *
- * `gesperrtGrund` (z. B. keine Bankverbindung hinterlegt) sperrt den Knopf und
- * steht sichtbar daneben — statt einer Rückfrage, deren Anfrage sicher scheitert.
+ * als Hauptaktion im Kasten „Jetzt dran“. Ohne Bankverbindung zeigt die Seite
+ * ihn gar nicht erst: Dort steht dann, dass der Dozent zuerst dran ist
+ * (`honorarWeg`) — statt einer Rückfrage, deren Anfrage sicher scheitert.
  */
-export function FreigebenKnopf({
-  abrechnungId,
-  gesperrtGrund = null,
-}: {
-  abrechnungId: string;
-  gesperrtGrund?: string | null;
-}) {
+export function FreigebenKnopf({ abrechnungId }: { abrechnungId: string }) {
   const router = useRouter();
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
 
   async function freigeben() {
-    if (gesperrtGrund) return;
     if (!confirm("Abrechnung freigeben? Der Zahlungsbeleg inkl. IBAN wird an das DMS gesendet.")) return;
     setLaeuft(true);
     setFehler(null);
@@ -52,16 +44,10 @@ export function FreigebenKnopf({
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      {gesperrtGrund && (
-        <p id="freigabe-gesperrt" className="text-xs text-ink-2">
-          {gesperrtGrund}
-        </p>
-      )}
       <button
         type="button"
         onClick={freigeben}
-        disabled={laeuft || Boolean(gesperrtGrund)}
-        aria-describedby={gesperrtGrund ? "freigabe-gesperrt" : undefined}
+        disabled={laeuft}
         className={knopf("primaer")}
       >
         {laeuft ? "Gebe frei …" : "Freigeben …"}

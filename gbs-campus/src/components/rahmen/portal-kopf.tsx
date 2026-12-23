@@ -86,7 +86,7 @@ export function PortalKopf({
       <Link
         href={punkt.pfad}
         aria-current={punkt.schluessel === aktiv ? "page" : undefined}
-        className={`flex h-11 items-center gap-3 rounded-lg px-3 text-[15px] ${punkt.schluessel === aktiv ? AKTIV : "font-medium text-ink hover:bg-neutral-soft"}`}
+        className={`flex h-11 items-center gap-3 rounded-lg px-3 text-base ${punkt.schluessel === aktiv ? AKTIV : "font-medium text-ink hover:bg-neutral-soft"}`}
       >
         <Icon name={punkt.icon} className="h-5 w-5 shrink-0 text-ink-2" />
         <span className="flex-1">{punkt.titel}</span>
@@ -200,7 +200,7 @@ export function PortalKopf({
                 <button
                   type="button"
                   onClick={abmelden}
-                  className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-[15px] font-medium text-ink hover:bg-neutral-soft"
+                  className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-base font-medium text-ink hover:bg-neutral-soft"
                 >
                   <Icon name="abmelden" className="h-5 w-5 shrink-0 text-ink-2" />
                   Abmelden

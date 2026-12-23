@@ -46,11 +46,11 @@ export function PersonenTabelle({
   beschriftung: string;
 }) {
   const spalten = mitNoten ? SPALTEN_MIT_NOTEN : SPALTEN;
-  const kopf = "text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-2";
+  const kopf = "text-2xs font-semibold uppercase tracking-label text-ink-2";
 
   return (
-    <div>
-      <div aria-hidden="true" className={`hidden gap-x-4 border-b border-hairline pb-2 md:grid ${spalten}`}>
+    <div className="overflow-hidden rounded-xl bg-card ring-1 ring-hairline">
+      <div aria-hidden="true" className={`hidden gap-x-4 border-b border-hairline bg-surface px-4 py-2.5 md:grid ${spalten}`}>
         <span className={`${kopf} pl-11`}>Name</span>
         <span className={kopf}>Teilnahme</span>
         <span className={kopf}>Wohnort</span>
@@ -59,7 +59,7 @@ export function PersonenTabelle({
         <span className={kopf}>Status</span>
         <span />
       </div>
-      <ul aria-label={beschriftung} className="divide-y divide-hairline border-b border-hairline">
+      <ul aria-label={beschriftung} className="divide-y divide-hairline">
         {zeilen.map((z) => {
           const nebenbei = [z.teilnahme, z.ort, z.status.code === "AKTIV" ? null : z.status.bezeichnung].filter(Boolean).join(" · ");
           const ton = personStatusTon(z.status.code);
@@ -67,21 +67,21 @@ export function PersonenTabelle({
             <li key={z.id}>
               <Link
                 href={`/verwaltung/personen/${z.id}`}
-                className={`grid min-h-14 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 py-2 hover:bg-surface focus-visible:bg-surface md:min-h-[42px] md:gap-x-4 md:py-1 ${spalten}`}
+                className={`grid min-h-14 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 px-4 py-2 hover:bg-surface focus-visible:bg-surface focus-visible:-outline-offset-2 md:min-h-12 md:gap-x-4 md:py-1.5 ${spalten}`}
               >
                 <span className="flex min-w-0 items-center gap-3">
                   <span
                     aria-hidden="true"
-                    className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-neutral-soft text-[11px] font-semibold text-ink-2"
+                    className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-neutral-soft text-xs font-semibold text-ink-2"
                   >
                     {initialen(z.vorname, z.nachname)}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium text-ink">
+                    <span className="block truncate text-sm font-semibold text-ink">
                       {z.nachname}, {z.vorname}
                       <LadeHinweis className="ml-2" />
                     </span>
-                    {nebenbei && <span className="block truncate text-[13px] text-ink-2 md:hidden">{nebenbei}</span>}
+                    {nebenbei && <span className="block truncate text-sm text-ink-2 md:hidden">{nebenbei}</span>}
                   </span>
                 </span>
                 <span className="hidden truncate text-sm text-ink md:block">{z.teilnahme || "—"}</span>
@@ -110,7 +110,7 @@ export function PersonenTabelle({
                 )}
                 <span className="hidden min-w-0 md:block">
                   {ton === null ? (
-                    <span className="text-[13px] text-ink-2">{z.status.bezeichnung}</span>
+                    <span className="text-sm text-ink-2">{z.status.bezeichnung}</span>
                   ) : (
                     <StatusPunkt ton={ton}>{z.status.bezeichnung}</StatusPunkt>
                   )}

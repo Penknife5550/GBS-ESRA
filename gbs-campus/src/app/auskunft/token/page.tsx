@@ -17,6 +17,7 @@ export const metadata = { title: "Datenauskunft abrufen" };
 export default function AuskunftSeite() {
   return (
     <OeffentlicheSeite
+      zurueck={{ href: "/", text: "Start" }}
       titel="Ihre Datenauskunft"
       satz="Hier können Sie die Auskunft über die zu Ihnen gespeicherten Daten nach Art. 15 DSGVO als PDF herunterladen."
     >

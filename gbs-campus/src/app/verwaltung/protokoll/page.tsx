@@ -5,6 +5,7 @@ import { hatRecht, ladeMitRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { datumZeitSekunden } from "@/lib/datum";
 import { ladeBetroffenePersonen, objektSchluessel } from "@/lib/personen-namen";
+import { aktionText } from "@/lib/protokoll-text";
 import { Icon } from "@/components/icons";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
 import { Segment } from "@/components/ui/segment";
@@ -91,10 +92,11 @@ export default async function ProtokollSeite({
     <main>
       <Seitenkopf
         titel="Protokoll"
+        untertitel="Wer hat wann was geändert? Zum Nachschlagen — hier ist nichts zu tun."
         aktionen={
           // Ein einfaches GET-Formular: Der Filter gehört in die Adresszeile,
           // damit sich eine Suche weitergeben und neu laden lässt. Eingabetaste sucht.
-          <form method="get" role="search" className="relative w-full lg:w-64">
+          <form method="get" role="search" className="relative w-full lg:w-72">
             <label htmlFor="aktion" className="sr-only">
               Nach einer Aktion filtern
             </label>
@@ -110,7 +112,7 @@ export default async function ProtokollSeite({
               defaultValue={schnellfilter ? "" : begriff}
               placeholder="Aktion suchen, z. B. HONORAR"
               autoComplete="off"
-              className="h-11 w-full rounded-lg bg-neutral-soft pl-8 pr-2.5 text-sm text-ink placeholder:text-ink-2 focus:bg-card focus:outline-none focus:ring-2 focus:ring-action lg:h-8 lg:text-[13px]"
+              className="h-11 w-full rounded-lg border border-ink-2 bg-card pl-8 pr-2.5 text-base text-ink placeholder:text-ink-2 sm:text-sm lg:h-10"
             />
           </form>
         }
@@ -133,7 +135,7 @@ export default async function ProtokollSeite({
           />
         ) : (
           <>
-            <p className="mb-2 text-[13px] text-ink-2">
+            <p className="mb-2 text-sm text-ink-2">
               {eintraege.length === HOECHSTZAHL
                 ? `Die neuesten ${HOECHSTZAHL} Einträge — für ältere bitte nach der Aktion filtern.`
                 : `${eintraege.length} ${eintraege.length === 1 ? "Eintrag" : "Einträge"}, neueste zuerst`}
@@ -144,12 +146,17 @@ export default async function ProtokollSeite({
                 const person = betroffene.get(objektSchluessel(eintrag.objektTyp, eintrag.objektId));
                 return (
                 <div key={eintrag.id} className="flex flex-col gap-0.5 px-4 py-2.5 sm:flex-row sm:gap-4">
-                  <span className="shrink-0 text-[13px] tabular-nums text-ink-2 sm:w-40 sm:pt-px">
+                  <span className="shrink-0 text-sm tabular-nums text-ink-2 sm:w-40 sm:pt-px">
                     {datumZeitSekunden(eintrag.erstelltAm)}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="break-words text-sm font-medium text-ink">{eintrag.aktion}</p>
-                    <p className="break-words text-[13px] text-ink-2">
+                    <p className="flex flex-wrap items-baseline gap-x-2 break-words text-sm font-semibold text-ink">
+                      {aktionText(eintrag.aktion)}
+                      {aktionText(eintrag.aktion) !== eintrag.aktion && (
+                        <span className="text-xs font-normal text-ink-2">{eintrag.aktion}</span>
+                      )}
+                    </p>
+                    <p className="break-words text-sm text-ink-2">
                       {eintrag.akteur
                         ? `${eintrag.akteur.vorname} ${eintrag.akteur.nachname}`
                         : eintrag.quelle === "SYSTEM"
@@ -160,7 +167,7 @@ export default async function ProtokollSeite({
                         <Link
                           href={`/verwaltung/personen/${person.id}`}
                           title={`Kennung ${eintrag.objektId}`}
-                          className="font-medium text-ink underline-offset-4 hover:underline"
+                          className="font-medium text-ink underline underline-offset-2 hover:no-underline"
                         >
                           {person.name}
                         </Link>
@@ -177,7 +184,7 @@ export default async function ProtokollSeite({
                         entfernt bereits `lib/audit.ts` beim Schreiben. */}
                     {(eintrag.vorher !== null || eintrag.nachher !== null) && (
                       <details className="mt-1">
-                        <summary className="cursor-pointer text-xs font-medium text-action">
+                        <summary className="cursor-pointer text-xs font-medium text-ink underline underline-offset-2">
                           Alt- und Neuwerte anzeigen (können personenbezogene Daten enthalten)
                         </summary>
                         <pre className="mt-2 overflow-x-auto rounded-lg bg-neutral-soft p-3 text-xs">

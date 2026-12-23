@@ -96,7 +96,7 @@ export function ZeugnisStorno({
         </button>
       )}
       {stornierbar && offen && (
-        <div className="w-full rounded-xl border border-hairline bg-neutral-soft p-3 sm:max-w-md">
+        <div className="w-full rounded-xl ring-1 ring-hairline bg-neutral-soft p-3 sm:max-w-md">
           <label htmlFor={feldId} className="block text-sm font-medium">
             Grund des Stornos (Pflicht, nur intern)
           </label>

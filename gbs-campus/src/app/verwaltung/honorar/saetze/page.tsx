@@ -8,7 +8,9 @@ import { dmsAdresse } from "@/lib/mail-konfiguration-io";
 import { datum, datumZeit } from "@/lib/datum";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
 import { Gruppe, Zeile } from "@/components/ui/liste";
+import { JetztDranKasten } from "@/components/ui/prozessleiste";
 import { StatusPunkt } from "@/components/ui/status-punkt";
+import { saetzeJetzt } from "@/lib/klarer-weg";
 import { Hinweis, LeererZustand } from "@/components/ui/hinweis";
 import { BelegNachsendenKnopf } from "../beleg-nachsenden-knopf";
 import { NeuerSatz } from "./satz-form";
@@ -31,16 +33,29 @@ export default async function HonorarSaetzeSeite() {
   const nachsendbar = saetze.filter((s) => pruefeSatzNachversand(s) === null).length;
   // Der geltende Satz wie in satzFuer: die Liste ist nach Gültig-ab, dann Genehmigung absteigend sortiert.
   const jetzt = new Date();
-  const geltendId = saetze.find((s) => s.gueltigAb.getTime() <= jetzt.getTime())?.id;
+  const geltend = saetze.find((s) => s.gueltigAb.getTime() <= jetzt.getTime());
+  const geltendId = geltend?.id;
+  // Der nächste geplante: der früheste mit einem Gültig-ab in der Zukunft.
+  const geplant = saetze.filter((s) => s.gueltigAb.getTime() > jetzt.getTime()).at(-1);
 
   return (
     <main>
       <Seitenkopf
         zurueck={{ href: "/verwaltung/honorar", text: "Honorar" }}
         titel="Honorarsätze"
-        aktionen={<NeuerSatz />}
+        aktionen={geltend ? <NeuerSatz /> : undefined}
       />
       <Inhalt breite="lesen">
+        <JetztDranKasten
+          className="mb-5 rounded-xl bg-card ring-1 ring-hairline"
+          dran={saetzeJetzt({
+            geltend: geltend ? `${euro(geltend.betrag)} je Abend` : null,
+            geplant: geplant ? `${euro(geplant.betrag)} ab ${datum(geplant.gueltigAb)}` : null,
+            belegeOffen: nachsendbar,
+            dmsEingerichtet,
+          })}
+          aktion={geltend ? undefined : <NeuerSatz />}
+        />
         {!dmsEingerichtet && nachsendbar > 0 && <Hinweis className="mb-6">{DMS_NICHT_EINGERICHTET}</Hinweis>}
 
         {saetze.length === 0 ? (
@@ -62,12 +77,12 @@ export default async function HonorarSaetzeSeite() {
                   {euro(s.betrag)} je Abend
                   <span className="font-normal text-ink-2"> · ab {datum(s.gueltigAb)}</span>
                 </p>
-                <p className="text-[13px] text-ink-2">
+                <p className="text-sm text-ink-2">
                   Genehmigt: {s.genehmigtVon ?? "System"}, {datumZeit(s.genehmigtAm)}
                 </p>
-                {s.notiz && <p className="text-[13px] italic text-ink-2">{s.notiz}</p>}
+                {s.notiz && <p className="text-sm italic text-ink-2">{s.notiz}</p>}
                 {s.dmsBelegNr && (
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-ink-2">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-ink-2">
                     <span>Beleg {s.dmsBelegNr}</span>
                     <StatusPunkt ton={s.dmsGesendetAm ? "gruen" : "gelb"}>
                       {s.dmsGesendetAm ? `gesendet ${datum(s.dmsGesendetAm)}` : "Versand steht aus"}

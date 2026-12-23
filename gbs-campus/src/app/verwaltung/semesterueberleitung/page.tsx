@@ -15,6 +15,7 @@ import {
   semesterHatBegonnen,
   semesterZeitraum,
 } from "@/lib/semester";
+import { ueberleitungWeg } from "@/lib/klarer-weg";
 import { einladungsZeitleiste } from "@/lib/semesterplan";
 import { PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
 import { ladeNichtZugestellte, versandLaeuft } from "@/lib/ueberleitung";
@@ -162,9 +163,31 @@ export default async function SemesterueberleitungSeite() {
       }),
   );
 
+  // Der Weg je Folgesemester: Folgesemester → Einladung → Rückmeldung → Beginn.
+  const mitWeg = ziele.map((z) => {
+    const start = semester.find((s) => s.id === z.id)!.start;
+    const stand = proSemester.get(z.id);
+    const versand = zustellung.get(z.id);
+    return {
+      ...z,
+      weg: ueberleitungWeg({
+        semesterId: z.id,
+        laufend: laufend?.bezeichnung ?? "",
+        beginn: deutscherTag(start),
+        frist: deutscherTag(rueckmeldeFrist(start)),
+        einzuladen: z.einzuladen,
+        dabei: stand?.bestaetigt ?? 0,
+        ohneAntwort: stand?.offen.length ?? 0,
+        abgemeldet: stand?.abgemeldet.length ?? 0,
+        nichtZugestellt: versand?.nichtZugestellt.size ?? 0,
+        versandLaeuft: versand?.laeuft ?? false,
+      }),
+    };
+  });
+
   return (
     <main>
-      <Seitenkopf titel="Semesterüberleitung" zurueck={{ href: "/verwaltung/semester", text: "Semester" }} />
+      <Seitenkopf titel="Semesterüberleitung" untertitel="Der laufende Jahrgang wird ins nächste Semester eingeladen und meldet sich zurück." zurueck={{ href: "/verwaltung/semester", text: "Semester" }} />
       <Inhalt breite="mittel">
         {!laufend ? (
           <Hinweis
@@ -178,10 +201,10 @@ export default async function SemesterueberleitungSeite() {
             Die Überleitung geht immer vom laufenden Semester aus — bitte zuerst das aktuelle Semester festlegen.
           </Hinweis>
         ) : (
-          <UeberleitungStarten ziele={ziele} laufend={laufend.bezeichnung} />
+          <UeberleitungStarten ziele={mitWeg} laufend={laufend.bezeichnung} />
         )}
 
-        <Abschnitt titel="Stand der Rückmeldungen" className="mt-9" />
+        <Abschnitt titel="Stand der Rückmeldungen" />
         {staende.length === 0 ? (
           <LeererZustand icon="senden" titel="Noch keine Einladung verschickt">
             Noch wurde für kein Semester eine Überleitung gestartet.
@@ -195,12 +218,12 @@ export default async function SemesterueberleitungSeite() {
               const ohneZustellung = s.offen.filter((p) => zustand?.nichtZugestellt.has(p.teilnahmeId));
               const ohneAntwort = s.offen.filter((p) => !ohneZustellung.includes(p));
               return (
-                <section key={s.id} aria-labelledby={`stand-${s.id}`} className="overflow-hidden rounded-xl border border-hairline bg-card">
+                <section key={s.id} aria-labelledby={`stand-${s.id}`} className="overflow-hidden rounded-xl bg-card ring-1 ring-hairline">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-hairline px-5 py-3">
-                    <h3 id={`stand-${s.id}`} className="text-[15px] font-semibold text-ink">
+                    <h3 id={`stand-${s.id}`} className="scroll-mt-24 text-base font-semibold text-ink">
                       {s.bezeichnung}
                     </h3>
-                    <span className="text-[13px] text-ink-2">{s.zeitraum}</span>
+                    <span className="text-sm text-ink-2">{s.zeitraum}</span>
                   </div>
                   <dl className="grid grid-cols-2 border-b border-hairline sm:grid-cols-4">
                     {[
@@ -213,8 +236,8 @@ export default async function SemesterueberleitungSeite() {
                         key={k.wort}
                         className={`flex flex-col-reverse px-5 py-3 ${i % 2 === 1 ? "border-l border-hairline" : ""} ${i > 1 ? "border-t border-hairline sm:border-t-0 sm:border-l" : ""}`}
                       >
-                        <dt className="text-[13px] text-ink-2">{k.wort}</dt>
-                        <dd className="text-2xl font-semibold tabular-nums text-ink">{k.zahl}</dd>
+                        <dt className="text-sm text-ink-2">{k.wort}</dt>
+                        <dd className="text-2xl font-bold tracking-titel tabular-nums text-ink">{k.zahl}</dd>
                       </div>
                     ))}
                   </dl>
@@ -236,7 +259,7 @@ export default async function SemesterueberleitungSeite() {
                     {ohneAntwort.length > 0 && (
                       <div>
                         <h4 className="text-sm font-semibold text-ink">{`Noch ohne Antwort (${ohneAntwort.length})`}</h4>
-                        <p className="mt-0.5 text-[13px] text-ink-2">
+                        <p className="mt-0.5 text-sm text-ink-2">
                           {s.begonnen
                             ? "Das Semester hat begonnen — beim nächsten stündlichen Lauf werden sie als „keine Rückmeldung“ abgemeldet. Wer schon am Unterricht teilgenommen hat (Anwesenheit oder Note), gilt dann als bestätigt."
                             : `Antworten ist bis einschließlich ${s.frist} möglich, danach sind sie abgemeldet. Eine Zusage am Telefon tragen Sie hier ein.`}
@@ -251,7 +274,7 @@ export default async function SemesterueberleitungSeite() {
                     {s.abgemeldet.length > 0 && (
                       <div>
                         <h4 className="text-sm font-semibold text-ink">{`Abgemeldet (${s.abgemeldet.length})`}</h4>
-                        <p className="mt-0.5 text-[13px] text-ink-2">
+                        <p className="mt-0.5 text-sm text-ink-2">
                           Sie stehen in keiner Liste dieses Semesters (Anwesenheit, Noten, Excel-Liste, Zeugnisse); der Status der
                           Person bleibt, wie er ist.
                         </p>
@@ -286,15 +309,15 @@ function PersonenListe<T extends PersonZeile>({
   nichtZugestellt?: boolean;
 }) {
   return (
-    <ul className="mt-2 divide-y divide-hairline overflow-hidden rounded-xl border border-hairline">
+    <ul className="mt-2 divide-y divide-hairline overflow-hidden rounded-xl ring-1 ring-hairline">
       {personen.map((p) => (
         <li key={p.teilnahmeId} className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2">
           <div className="min-w-0">
             <p className="text-sm font-medium text-ink">{p.name}</p>
-            {untertitel && <p className="text-[13px] text-ink-2">{untertitel(p)}</p>}
+            {untertitel && <p className="text-sm text-ink-2">{untertitel(p)}</p>}
             {nichtZugestellt && <StatusPunkt ton="rot">nicht zugestellt</StatusPunkt>}
           </div>
-          {p.istAktiv ? aktion(p) : <span className="text-[13px] text-ink-2">Person nicht aktiv</span>}
+          {p.istAktiv ? aktion(p) : <span className="text-sm text-ink-2">Person nicht aktiv</span>}
         </li>
       ))}
     </ul>

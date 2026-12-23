@@ -108,7 +108,7 @@ export function PasswortAbschnitt({
 
       <div className="mt-4 grid gap-4">
         <div>
-          <label htmlFor="neues-passwort" className="block text-sm font-medium">
+          <label htmlFor="neues-passwort" className="block text-sm font-semibold text-ink">
             {hatPasswort ? "Neues Passwort" : "Passwort"}
           </label>
           <input
@@ -122,7 +122,7 @@ export function PasswortAbschnitt({
               setMeldung(null);
             }}
             aria-describedby="passwort-hinweis"
-            className="mt-1.5 min-h-11 w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm"
+            className="mt-1.5 min-h-11 w-full rounded-lg border border-ink-2 bg-card px-3.5 py-2.5 text-base sm:text-sm"
           />
           <p id="passwort-hinweis" className="mt-1 text-xs text-ink-2">
             Mindestens {mindestLaenge} Zeichen. Ein ganzer Satz ist leichter zu merken und sicherer als
@@ -131,7 +131,7 @@ export function PasswortAbschnitt({
         </div>
 
         <div>
-          <label htmlFor="passwort-wiederholung" className="block text-sm font-medium">
+          <label htmlFor="passwort-wiederholung" className="block text-sm font-semibold text-ink">
             Wiederholung
           </label>
           <input
@@ -145,7 +145,7 @@ export function PasswortAbschnitt({
               setMeldung(null);
             }}
             aria-describedby="wiederholung-hinweis"
-            className="mt-1.5 min-h-11 w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm"
+            className="mt-1.5 min-h-11 w-full rounded-lg border border-ink-2 bg-card px-3.5 py-2.5 text-base sm:text-sm"
           />
           <p id="wiederholung-hinweis" className="mt-1 text-xs text-ink-2">
             {wiederholung.length > 0 && !stimmtUeberein

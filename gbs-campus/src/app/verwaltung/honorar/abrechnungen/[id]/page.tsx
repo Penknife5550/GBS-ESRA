@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { ladeMitRecht, hatRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
@@ -18,7 +17,6 @@ import { honorarWeg } from "@/lib/klarer-weg";
 import { Abschnitt, Gruppe } from "@/components/ui/liste";
 import { StatusPunkt } from "@/components/ui/status-punkt";
 import { Hinweis } from "@/components/ui/hinweis";
-import { knopf } from "@/components/ui/knopf";
 import { MeldungsBox } from "@/components/ui/meldung";
 import { AbrechnungStatusPunkt } from "../../abrechnungs-status";
 import { BelegNachsendenKnopf } from "../../beleg-nachsenden-knopf";
@@ -31,7 +29,7 @@ export const dynamic = "force-dynamic";
 
 /** Zeile der Verlaufsliste: Beschriftung oben, Wert darunter (wie die Kontaktangaben der Akte). */
 const EINTRAG = "px-4 py-2.5";
-const BESCHRIFTUNG = "text-[13px] text-ink-2";
+const BESCHRIFTUNG = "text-sm text-ink-2";
 const WERT = "text-sm text-ink";
 
 export default async function AbrechnungDetailSeite({
@@ -75,7 +73,7 @@ export default async function AbrechnungDetailSeite({
   // Die eine Hauptaktion je Stand steht im Kasten „Jetzt dran“ der Prozessleiste.
   const hauptaktion =
     a.status === "OFFEN" && darfFreigeben && a.hatBankverbindung ? (
-      <FreigebenKnopf abrechnungId={a.id} gesperrtGrund={null} />
+      <FreigebenKnopf abrechnungId={a.id} />
     ) : a.status === "FREIGEGEBEN" ? (
       <AuszahlenForm abrechnungId={a.id} heute={heute} />
     ) : undefined;
@@ -165,7 +163,7 @@ export default async function AbrechnungDetailSeite({
 
           <section>
             <Abschnitt titel="Verlauf" />
-            <dl className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-card">
+            <dl className="divide-y divide-hairline overflow-hidden rounded-xl bg-card ring-1 ring-hairline">
               <div className={EINTRAG}>
                 <dt className={BESCHRIFTUNG}>Erstellt</dt>
                 <dd className={WERT}>

@@ -63,7 +63,7 @@ export function Seitenkopf({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <h1 className="min-w-0 hyphens-auto text-titel font-bold tracking-titel text-ink wrap-break-word">{titel}</h1>
+            <h1 className="min-w-0 hyphens-auto [hyphenate-limit-chars:14] text-titel font-bold tracking-titel text-ink wrap-break-word">{titel}</h1>
             {status}
           </div>
           {untertitel && <div className="mt-1 text-sm text-ink-2">{untertitel}</div>}

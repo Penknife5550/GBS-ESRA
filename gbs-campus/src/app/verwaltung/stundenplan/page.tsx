@@ -145,6 +145,7 @@ export default async function StundenplanSeite({
         erfasst: teilnehmer.filter((p) => anwesenheit[t.id]?.[p.teilnahmeId]).length,
         gesamt: teilnehmer.length,
       }),
+      kommend: !terminVergangen(t.beginn, jetzt),
     })),
   }));
 
@@ -175,24 +176,24 @@ export default async function StundenplanSeite({
         darfHonorar={hatRecht(benutzer, RECHT.HONORAR_ABRECHNEN)}
       >
         {abende.length > 0 && (
-          <section aria-labelledby="quote-titel" className="mt-10">
+          <section aria-labelledby="quote-titel" className="mt-8">
             <Abschnitt titel={<span id="quote-titel">Anwesenheit je Teilnehmer</span>} />
-            <p className="mb-3 text-[13px] text-ink-2">
-              {`Nötig sind ${schwelle} % aller Abende. Anwesend und nachgearbeitet zählen, noch nicht erfasste und künftige Abende sind offen.`}
+            <p className="mb-3 text-sm text-ink-2">
+              {`Nötig sind ${schwelle} % aller Unterrichtseinheiten. Anwesend und nachgearbeitet zählen, noch nicht erfasste und künftige sind offen.`}
             </p>
             {quoten.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-hairline px-4 py-6 text-center text-sm text-ink-2">
+              <p className="rounded-xl bg-card px-4 py-6 text-center text-sm text-ink-2 ring-1 ring-hairline">
                 Für dieses Semester sind keine aktiven Teilnehmer eingetragen.
               </p>
             ) : (
-              <ul className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-card">
+              <ul className="divide-y divide-hairline overflow-hidden rounded-xl bg-card ring-1 ring-hairline">
                 {quoten.map((z) => (
                   <li
                     key={z.teilnahmeId}
                     className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_220px_200px]"
                   >
                     <span className="truncate text-sm text-ink">{z.name}</span>
-                    <span className="col-start-1 row-start-2 text-[13px] text-ink-2 sm:col-start-2 sm:row-start-1">
+                    <span className="col-start-1 row-start-2 text-sm text-ink-2 sm:col-start-2 sm:row-start-1">
                       {`${z.quote.teilgenommen} teilgenommen · ${z.quote.versaeumt} versäumt`}
                     </span>
                     <span className="col-start-2 row-span-2 row-start-1 flex items-center gap-2 sm:col-start-3 sm:row-span-1">
