@@ -9,7 +9,7 @@ import { Blatt } from "@/components/ui/blatt";
 import { knopf } from "@/components/ui/knopf";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
 
-const inputKlasse = "min-h-11 w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm";
+const inputKlasse = "min-h-11 w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm";
 const LEER = { vorname: "", nachname: "", email: "", telefon: "" };
 
 /**
@@ -87,7 +87,7 @@ export function PersonAnlegen() {
         }
       >
         {angelegt ? (
-          <p role="status" className="rounded-lg bg-credo-gruen/10 px-3 py-2 text-sm text-foreground">
+          <p role="status" className="rounded-lg bg-ok-soft px-3 py-2 text-sm text-ink">
             {angelegt.name} ist angelegt. In der Akte schicken Sie den Anmeldelink und vergeben Rollen.
           </p>
         ) : (
@@ -125,12 +125,12 @@ export function PersonAnlegen() {
               </div>
               <div>
                 <label htmlFor="anlegen-telefon" className="mb-1.5 block text-sm font-medium">
-                  Telefon <span className="text-muted-foreground">(optional)</span>
+                  Telefon <span className="text-ink-2">(optional)</span>
                 </label>
                 <input id="anlegen-telefon" value={felder.telefon} onChange={(e) => setze("telefon", e.target.value)} className={inputKlasse} />
               </div>
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">
+            <p className="mt-3 text-xs text-ink-2">
               Die Person startet als aktives Konto mit der Rolle Teilnehmer. Den Anmeldelink schicken Sie in der Akte, sobald
               Sie die Person erkannt haben.
             </p>

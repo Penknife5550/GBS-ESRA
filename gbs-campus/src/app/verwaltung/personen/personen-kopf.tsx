@@ -58,7 +58,7 @@ export async function PersonenKopf({
             <label htmlFor="personen-suche" className="sr-only">
               Nach Name oder E-Mail-Adresse suchen
             </label>
-            <Icon name="suche" className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-dezent" />
+            <Icon name="suche" className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-2" />
             <input
               id="personen-suche"
               name="suche"
@@ -66,7 +66,7 @@ export async function PersonenKopf({
               defaultValue={suche}
               placeholder="Name oder E-Mail"
               autoComplete="off"
-              className="h-11 w-full rounded-lg bg-feld pl-8 pr-3 text-sm text-foreground placeholder:text-dezent focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 lg:h-9"
+              className="h-11 w-full rounded-lg bg-neutral-soft pl-8 pr-3 text-sm text-ink placeholder:text-ink-2 focus:bg-card focus:outline-none focus:ring-2 focus:ring-action lg:h-9"
             />
           </form>
           {excelHref && (

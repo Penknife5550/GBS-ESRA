@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { AnmeldungStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { ladeMitRecht, hatRecht } from "@/lib/berechtigung";
-import { RECHT, STATUS } from "@/lib/constants";
+import { RECHT, ROLLE, STATUS } from "@/lib/constants";
 import { abmeldegrundText, alsHeutigerTag, alsTagText, deutscherTag, teilnahmeformName } from "@/lib/semester";
 import { SYSTEM_GRUENDE, SYSTEM_GRUND, waehlbareZiele } from "@/lib/status";
 import { datum, heuteBerlin } from "@/lib/datum";
@@ -18,12 +18,15 @@ import { Inhalt } from "@/components/ui/seitenkopf";
 import { Abschnitt, Gruppe } from "@/components/ui/liste";
 import { Hinweis } from "@/components/ui/hinweis";
 import { knopf } from "@/components/ui/knopf";
+import { Prozessleiste } from "@/components/ui/prozessleiste";
+import { anwesenheitsStand, gefaehrdungText } from "@/lib/heute";
+import { ausbildungsWeg } from "@/lib/klarer-weg";
 import { StatusPunkt } from "@/components/ui/status-punkt";
 import { NotenInline } from "@/components/personen/noten-inline";
 import { AnwesenheitListe, type Einheit } from "@/components/personen/anwesenheit-liste";
 import { PersonAktionen } from "@/components/personen/person-aktionen";
-import { AkteKopf, Angabe, GruppenText, NotenZeilen, VerlaufListe } from "@/components/personen/akte-bausteine";
-import { alterInJahren, zeugnisTon } from "@/components/personen/akte-anzeige";
+import { Angabe, GruppenText, NotenZeilen, VerlaufListe } from "@/components/personen/akte-bausteine";
+import { alterInJahren, personStatusTon, zeugnisTon } from "@/components/personen/akte-anzeige";
 
 export const metadata = { title: "Personenakte" };
 export const dynamic = "force-dynamic";
@@ -37,7 +40,7 @@ function abgemeldetText(grund: string | null): string {
 }
 
 /**
- * Personenakte als Leseansicht (Oberflächenplan 09/2026): links das laufende
+ * Personenakte: oben der Ausbildungsweg mit dem nächsten Schritt, links das laufende
  * Semester mit Anwesenheit und Noten, rechts Kontakt, Ausbildung, Zeugnisse und
  * Verlauf. Bearbeitet wird im Blatt — über „Bearbeiten“ (Stammdaten), das Menü
  * „…“ (`PersonAktionen`) und „Noten eintragen“ (`NotenInline`).
@@ -88,7 +91,7 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
     }),
     prisma.semester.findFirst({
       where: { istAktuell: true },
-      select: { id: true, bezeichnung: true },
+      select: { id: true, bezeichnung: true, start: true, lehrjahr: true },
     }),
   ]);
   if (!person) notFound();
@@ -209,6 +212,42 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
     Boolean(person.teilnahmeform || person.geburtsdatum || person.gemeinde || person.ibanVerschluesselt || person.ermaessigung);
   const zeigeNoten = darfNoten && (aktuelleTeilnahme !== null || leistungGruppen.length > 0);
 
+  // Wo die Person auf ihrem Weg steht und was als Nächstes ansteht — nur für
+  // Menschen, die lernen (reine Dozenten- und Verwaltungskonten haben keinen
+  // Ausbildungsweg).
+  const lernt =
+    person.teilnahmen.length > 0 || offeneAnmeldung !== null || person.rollen.some((r) => r.rolle.code === ROLLE.TEILNEHMER) ||
+    person.rollen.length === 0;
+  const stand = aktuelleGruppe
+    ? anwesenheitsStand(
+        aktuelleGruppe.termine.flatMap((t) => (t.status ? [t.status] : [])),
+        aktuelleGruppe.termine.length,
+        aktuelleGruppe.quote.gesamt,
+        aktuelleGruppe.quote.schwelleProzent,
+      )
+    : null;
+  const letzterAbendVorbei =
+    aktuelleGruppe !== undefined && aktuelleGruppe.quote.gesamt > 0 && aktuelleGruppe.termine.length >= aktuelleGruppe.quote.gesamt;
+  const ausbildungStand = lernt
+    ? ausbildungsWeg({
+        statusCode: person.status.code,
+        statusName: person.status.bezeichnung,
+        istTerminal: person.status.istTerminal,
+        offeneAnmeldungId: offeneAnmeldung?.id ?? null,
+        laufend: aktuellesSemester
+          ? {
+              bezeichnung: aktuellesSemester.bezeichnung,
+              start: aktuellesSemester.start,
+              dabei: zaehlendeTeilnahme !== null,
+              lehrjahr: aktuellesSemester.lehrjahr,
+            }
+          : null,
+        gefaehrdung: stand?.gefaehrdet ? gefaehrdungText(stand) : null,
+        notenOffen: letzterAbendVorbei && personNoten ? personNoten.kurseinheiten.filter((k) => !k.wert).length : 0,
+        darf: { anmeldung: darfAnmeldungen, status: darfStatus, noten: darfNoten },
+      })
+    : null;
+
   return (
     <main>
       <PersonAktionen
@@ -236,6 +275,10 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
         darfRollenVerwalten={darfRollen}
         alleRollen={alleRollen}
         istEigeneAkte={eigeneAkte}
+        statusAnzeige={<StatusPunkt ton={personStatusTon(person.status.code)}>{person.status.bezeichnung}</StatusPunkt>}
+        // Ein Zeitpunkt, kein Kalendertag: in Europe/Berlin formatieren (`deutscherTag`
+        // rechnet in UTC und zeigte nachts angelegte Personen mit dem Vortag).
+        untertitel={[teilnahmeformName(anzeigeForm), `seit ${datum(person.erstelltAm)}`, person.email].filter(Boolean).join(" · ")}
         ausbildung={
           zeigeAusbildung
             ? {
@@ -265,48 +308,20 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
         }
       />
 
-      <Inhalt className="max-w-6xl">
-        <AkteKopf
-          vorname={person.vorname}
-          nachname={person.nachname}
-          status={{ code: person.status.code, bezeichnung: person.status.bezeichnung }}
-          teilnahmeform={teilnahmeformName(anzeigeForm)}
-          // Ein Zeitpunkt, kein Kalendertag: in Europe/Berlin formatieren (`deutscherTag`
-          // rechnet in UTC und zeigte nachts angelegte Personen mit dem Vortag).
-          seit={datum(person.erstelltAm)}
-          email={person.email}
-        />
-
-        {(istAnonym || (person.status.istTerminal && darfAendern) || (offeneAnmeldung && darfAnmeldungen)) && (
-          <div className="mt-5 space-y-2">
-            {istAnonym ? (
-              <Hinweis>Diese Person ist anonymisiert (Art. 17 DSGVO). Die personenbezogenen Daten sind gelöscht.</Hinweis>
-            ) : (
-              person.status.istTerminal &&
-              darfAendern && (
-                <Hinweis>
-                  Status „{person.status.bezeichnung}“ — für dieses Konto wird kein Anmeldelink verschickt.
-                </Hinweis>
-              )
-            )}
-            {offeneAnmeldung && darfAnmeldungen && (
-              <Hinweis
-                icon="anmeldungen"
-                aktion={
-                  <Link href={`/verwaltung/anmeldungen/${offeneAnmeldung.id}`} className={knopf("sekundaer", "klein")}>
-                    Anmeldung öffnen
-                  </Link>
-                }
-              >
-                {offeneAnmeldung.eingereichtAm
-                  ? `Die Anmeldung vom ${datum(offeneAnmeldung.eingereichtAm)} ist noch nicht entschieden.`
-                  : "Eine eingereichte Anmeldung ist noch nicht entschieden."}
-              </Hinweis>
-            )}
-          </div>
+      <Inhalt>
+        {!istAnonym && ausbildungStand && (
+          <Prozessleiste label={`Ausbildungsweg von ${name}`} stand={ausbildungStand} className="mb-6" />
         )}
 
-        <div className="mt-7 grid gap-x-7 gap-y-8 lg:grid-cols-[minmax(0,1fr)_300px]">
+        {(istAnonym || (person.status.istTerminal && darfAendern)) && (
+          <Hinweis className="mb-6">
+            {istAnonym
+              ? "Diese Person ist anonymisiert (Art. 17 DSGVO). Die personenbezogenen Daten sind gelöscht."
+              : `Status „${person.status.bezeichnung}“ — für dieses Konto wird kein Anmeldelink verschickt.`}
+          </Hinweis>
+        )}
+
+        <div className="grid gap-x-7 gap-y-8 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="min-w-0">
             <Abschnitt titel={aktuellesSemester?.bezeichnung ?? "Semester"} />
             {!aktuellesSemester ? (
@@ -398,7 +413,7 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
               {person.telefon && <Angabe label="Telefon">{person.telefon}</Angabe>}
               {adresse && <Angabe label="Adresse">{adresse}</Angabe>}
               {!person.telefon && !adresse && (
-                <p className="px-4 py-3.5 text-sm text-muted-foreground">Kein Telefon und keine Adresse hinterlegt.</p>
+                <p className="px-4 py-3.5 text-sm text-ink-2">Kein Telefon und keine Adresse hinterlegt.</p>
               )}
             </Gruppe>
 
@@ -431,12 +446,12 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
               <>
                 <Abschnitt titel="Zeugnisse & Bescheinigungen" />
                 <Gruppe>
-                  <ul className="divide-y divide-linie">
+                  <ul className="divide-y divide-hairline">
                     {zeugnisse.map((z) => (
                       <li key={z.id} className="px-4 py-3">
-                        <p className="text-sm font-medium text-foreground">{z.titel}</p>
-                        <p className="text-[13px] text-muted-foreground">{z.abschnitt}</p>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+                        <p className="text-sm font-medium text-ink">{z.titel}</p>
+                        <p className="text-[13px] text-ink-2">{z.abschnitt}</p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2">
                           <StatusPunkt ton={zeugnisTon(z.status)}>{zeugnisStatusName(z.status)}</StatusPunkt>
                           <span>
                             Beleg-Nr. {z.belegNr} · {datum(z.ausgestelltAm)}
@@ -447,7 +462,7 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
                           <a
                             href={`/api/zeugnisse/${z.id}/pdf`}
                             aria-label={`${z.titel} (${z.abschnitt}, Beleg-Nr. ${z.belegNr}) als PDF öffnen`}
-                            className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 py-1.5 text-sm hover:border-primary"
+                            className={knopf("sekundaer", "klein")}
                           >
                             {z.status === "GUELTIG" ? "PDF öffnen" : "PDF (ungültig)"}
                           </a>

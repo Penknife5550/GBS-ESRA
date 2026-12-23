@@ -79,7 +79,7 @@ export function SemesterAktionen({
             setBearbeiten(true);
           }}
           aria-haspopup="dialog"
-          className={knopf("leise")}
+          className={knopf("sekundaer")}
         >
           Bearbeiten
         </button>

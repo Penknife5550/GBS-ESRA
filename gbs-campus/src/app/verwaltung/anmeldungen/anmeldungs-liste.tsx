@@ -1,6 +1,6 @@
 /**
- * Die Liste links im Postfach der Anmeldungen (Oberflächenplan 09/2026) — auf
- * /verwaltung/anmeldungen und neben der gewählten Anmeldung
+ * Die Liste der Anmeldungen — auf /verwaltung/anmeldungen und rechts neben der
+ * geöffneten Anmeldung
  * (/verwaltung/anmeldungen/[id]). Je Zeile Name, Eingang, Teilnahme und Wohnort.
  *
  * Bewusst ohne Antworten: Die Liste lädt die Spalte `antworten` gar nicht
@@ -17,7 +17,7 @@ import { prisma } from "@/lib/db";
 import { STATUS } from "@/lib/constants";
 import { eingangKurz, tagMonat } from "@/lib/heute";
 import { teilnahmeformName } from "@/lib/semester";
-import { LeererZustand } from "@/components/ui/hinweis";
+import { Icon } from "@/components/icons";
 import { Segment } from "@/components/ui/segment";
 
 export type AnmeldungsAnsicht = "offen" | "entschieden";
@@ -85,82 +85,53 @@ export function alsListenZeile(anmeldung: ListenAnmeldung, ansicht: AnmeldungsAn
   };
 }
 
-export function AnmeldungsListe({
-  ansicht,
-  anzahlOffen,
-  zeilen,
-  gewaehlt,
-  ueberschrift,
-  className = "",
-}: {
-  ansicht: AnmeldungsAnsicht;
-  anzahlOffen: number;
-  zeilen: ListenZeile[];
-  gewaehlt?: string;
-  /** Auf der Listenseite ist „Anmeldungen“ die Hauptüberschrift, neben einer Anmeldung deren Name. */
-  ueberschrift: "h1" | "h2";
-  className?: string;
-}) {
-  const Ueberschrift = ueberschrift;
+/** Umschalter „Offen / Entschieden“ — steht im Seitenkopf der Liste. */
+export function AnmeldungsFilter({ ansicht, anzahlOffen }: { ansicht: AnmeldungsAnsicht; anzahlOffen: number }) {
   return (
-    <section aria-labelledby="anmeldungen-liste" className={`flex min-h-0 flex-col lg:border-r lg:border-linie ${className}`}>
-      <div className="flex flex-col gap-3 border-b border-linie px-4 pb-3 pt-4 sm:px-6 lg:min-h-14 lg:flex-row lg:items-center lg:gap-2 lg:px-4 lg:py-2.5">
-        <Ueberschrift
-          id="anmeldungen-liste"
-          className="text-[28px] font-bold leading-tight tracking-tight text-foreground lg:text-base lg:font-semibold"
-        >
-          Anmeldungen
-        </Ueberschrift>
-        <div className="lg:ml-auto">
-          <Segment
-            label="Anmeldungen filtern"
-            eintraege={[
-              { text: "Offen", href: "/verwaltung/anmeldungen", aktiv: ansicht === "offen", zahl: anzahlOffen },
-              { text: "Entschieden", href: "/verwaltung/anmeldungen?ansicht=entschieden", aktiv: ansicht === "entschieden" },
-            ]}
-          />
-        </div>
-      </div>
+    <Segment
+      label="Anmeldungen filtern"
+      eintraege={[
+        { text: "Offen", href: "/verwaltung/anmeldungen", aktiv: ansicht === "offen", zahl: anzahlOffen },
+        { text: "Entschieden", href: "/verwaltung/anmeldungen?ansicht=entschieden", aktiv: ansicht === "entschieden" },
+      ]}
+    />
+  );
+}
 
-      {zeilen.length === 0 ? (
-        <div className="p-4">
-          <LeererZustand icon={ansicht === "offen" ? "bestaetigt" : "eingang"} titel={ansicht === "offen" ? "Keine offenen Anmeldungen" : "Noch nichts entschieden"}>
-            {ansicht === "offen" ? "Neue Anmeldungen erscheinen hier." : null}
-          </LeererZustand>
-        </div>
-      ) : (
-        <ul className="min-h-0 flex-1 divide-y divide-linie overflow-y-auto border-b border-linie lg:border-b-0">
-          {zeilen.map((zeile) => {
-            const aktiv = zeile.id === gewaehlt;
-            return (
-              <li key={zeile.id}>
-                {/* prefetch aus: Die Einzelansicht protokolliert jeden Abruf — ein
-                    Vorladen beim Blättern wäre ein Abruf, den niemand gemacht hat. */}
-                <Link
-                  href={zeile.href}
-                  prefetch={false}
-                  aria-current={aktiv ? "page" : undefined}
-                  className={`relative block px-4 py-3 sm:px-6 lg:px-4 ${
-                    aktiv ? "bg-feld before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-primary" : "hover:bg-muted/60"
-                  }`}
-                >
-                  <span className="flex items-baseline gap-2">
-                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{zeile.name}</span>
-                    <span className="shrink-0 text-xs tabular-nums text-dezent">{zeile.zeit}</span>
+/** Die Zeilen als Gruppe; neben einer geöffneten Anmeldung ist diese markiert. */
+export function AnmeldungsListe({ zeilen, gewaehlt }: { zeilen: ListenZeile[]; gewaehlt?: string }) {
+  return (
+    <ul className="divide-y divide-hairline overflow-hidden rounded-xl bg-card ring-1 ring-hairline">
+      {zeilen.map((zeile) => {
+        const aktiv = zeile.id === gewaehlt;
+        return (
+          <li key={zeile.id}>
+            {/* prefetch aus: Die Einzelansicht protokolliert jeden Abruf — ein
+                Vorladen beim Blättern wäre ein Abruf, den niemand gemacht hat. */}
+            <Link
+              href={zeile.href}
+              prefetch={false}
+              aria-current={aktiv ? "page" : undefined}
+              className={`flex min-h-14 items-center gap-3 px-4 py-2.5 focus-visible:-outline-offset-2 ${aktiv ? "bg-action-soft" : "hover:bg-surface"}`}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline gap-2">
+                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{zeile.name}</span>
+                  <span className="shrink-0 text-xs tabular-nums text-ink-2">{zeile.zeit}</span>
+                </span>
+                {zeile.unterzeile && <span className="block truncate text-sm text-ink-2">{zeile.unterzeile}</span>}
+                {zeile.stand && (
+                  <span className="mt-1 flex items-center gap-2 text-xs text-ink-2">
+                    {zeile.stand}
+                    {zeile.entschieden}
                   </span>
-                  {zeile.unterzeile && <span className="block truncate text-[13px] text-foreground">{zeile.unterzeile}</span>}
-                  {zeile.stand && (
-                    <span className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                      {zeile.stand}
-                      {zeile.entschieden}
-                    </span>
-                  )}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
+                )}
+              </span>
+              {!gewaehlt && <Icon name="weiter" className="h-4 w-4 shrink-0 text-ink-3" />}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

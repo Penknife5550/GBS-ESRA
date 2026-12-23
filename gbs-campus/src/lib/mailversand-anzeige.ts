@@ -71,19 +71,15 @@ export type MailStatus = {
   art: MailStatusArt;
   /** Text des Badges. Die Aussage trägt das Wort, nicht allein die Farbe. */
   text: string;
-  /** Tint des Badges, wie in `components/ui/badges.tsx`. */
-  ton: string;
+  /** Ton der Statuspille, wie in `components/ui/badges.tsx`. */
+  ton: "gruen" | "gelb" | "rot";
   /** Beschriftung des Knopfs zur eigenen Seite. */
   knopf: "Einrichten" | "Bearbeiten" | "Beheben";
   /** Ein Satz, was das für den Versand heißt. Leer, wenn alles läuft. */
   erklaerung: string | null;
 };
 
-const TON = {
-  gruen: "bg-credo-gruen/15 text-foreground",
-  gelb: "bg-credo-gelb/20 text-foreground",
-  rot: "bg-credo-rot/12 text-foreground",
-} as const;
+const TON = { gruen: "gruen", gelb: "gelb", rot: "rot" } as const;
 
 /**
  * Rot ist der Status nur, wenn gar nichts hinausgeht oder eine gespeicherte

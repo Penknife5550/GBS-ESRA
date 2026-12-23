@@ -37,7 +37,8 @@ export default async function BuilderSeite({ params }: { params: Promise<{ versi
       <FormularBuilder
         versionId={version.id}
         version={version.version}
-        bearbeitbar={version.status === "ENTWURF"}
+        status={version.status}
+        veroeffentlichtAm={version.veroeffentlichtAm?.toISOString() ?? null}
         einleitungStart={version.einleitung ?? ""}
         abschnitteStart={abschnitte}
       />

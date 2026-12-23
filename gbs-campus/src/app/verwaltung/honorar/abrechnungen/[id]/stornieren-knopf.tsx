@@ -56,12 +56,12 @@ export function StornierenKnopf({
         type="button"
         onClick={stornieren}
         disabled={laeuft}
-        className="-ml-3 inline-flex h-11 items-center rounded-lg px-3 text-sm font-medium text-credo-rot hover:bg-credo-rot/5 disabled:cursor-not-allowed disabled:opacity-60 lg:h-9"
+        className="-ml-3 inline-flex h-11 items-center rounded-lg px-3 text-sm font-medium text-critical hover:bg-critical-soft disabled:cursor-not-allowed disabled:opacity-60 lg:h-9"
       >
         {laeuft ? "Storniere …" : "Abrechnung stornieren …"}
       </button>
       {fehler && (
-        <p role="alert" className="mt-3 rounded-lg bg-credo-rot/10 px-3 py-2 text-sm text-foreground">
+        <p role="alert" className="mt-3 rounded-lg bg-critical-soft px-3 py-2 text-sm text-ink">
           {fehler}
         </p>
       )}

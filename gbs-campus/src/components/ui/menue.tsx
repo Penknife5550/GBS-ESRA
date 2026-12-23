@@ -27,16 +27,21 @@ export type MenuePunkt = {
   /** Trennlinie über diesem Eintrag. */
   trenner?: boolean;
   deaktiviert?: boolean;
+  /** Die Seite, auf der man gerade ist (Untermenü der Navigation). */
+  aktiv?: boolean;
 };
 
 export function Menue({
   punkte,
+  kopf,
   label = "Weitere Aktionen",
   ausloeser,
   ausrichtung = "rechts",
   ausloeserKlasse,
 }: {
   punkte: MenuePunkt[];
+  /** Text über den Einträgen, etwa Name und Rolle im Profil. */
+  kopf?: ReactNode;
   label?: string;
   /** Eigener Inhalt des Auslösers; Standard ist „…“. */
   ausloeser?: ReactNode;
@@ -87,8 +92,8 @@ export function Menue({
   const lage =
     ausrichtung === "links" ? "left-0 top-full mt-1" : ausrichtung === "oben" ? "bottom-full left-0 mb-1" : "right-0 top-full mt-1";
   const eintragKlasse =
-    "flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm lg:min-h-9 " +
-    "hover:bg-muted focus-visible:bg-muted focus-visible:outline-none aria-disabled:opacity-50";
+    "flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-medium lg:min-h-10 " +
+    "hover:bg-surface focus-visible:bg-neutral-soft focus-visible:outline-none aria-disabled:opacity-50";
 
   return (
     <div ref={wurzel} className="relative">
@@ -104,7 +109,7 @@ export function Menue({
           ausloeserKlasse ??
           // Eigene Klassen statt knopf(): dort setzt sich `lg:px-3.5` gegen ein
           // angehängtes `lg:px-0` durch und quetscht das „…“ auf wenige Pixel.
-          "grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-input bg-background text-foreground hover:bg-muted lg:h-9 lg:w-9"
+          "grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-card text-ink ring-1 ring-inset ring-ink-3/60 hover:bg-surface hover:ring-ink-2 lg:h-10 lg:w-10"
         }
       >
         {ausloeser ?? <Icon name="mehr" className="h-5 w-5" />}
@@ -116,22 +121,28 @@ export function Menue({
           role="menu"
           aria-label={label}
           onKeyDown={tasten}
-          className={`absolute z-40 w-64 rounded-xl border border-linie bg-background p-1 shadow-[0_10px_30px_rgb(0_0_0/0.14)] ${lage}`}
+          className={`absolute z-40 w-64 rounded-xl border border-hairline bg-card p-1 text-left shadow-overlay ${lage}`}
         >
+          {kopf && <div className="mb-1 border-b border-hairline px-3 pb-2.5 pt-2">{kopf}</div>}
           {punkte.map((punkt, i) => {
             const inhalt = (
               <>
                 {punkt.icon && (
-                  <Icon name={punkt.icon} className={`h-[18px] w-[18px] shrink-0 ${punkt.gefahr ? "text-credo-rot" : "text-muted-foreground"}`} />
+                  <Icon name={punkt.icon} className={`h-[18px] w-[18px] shrink-0 ${punkt.gefahr ? "text-critical" : "text-ink-2"}`} />
                 )}
-                <span className={punkt.gefahr ? "text-credo-rot" : "text-foreground"}>{punkt.text}</span>
+                <span className={punkt.gefahr ? "text-critical" : "text-ink"}>{punkt.text}</span>
               </>
             );
             return (
               <Fragment key={`${punkt.text}-${i}`}>
-                {punkt.trenner && <div role="separator" className="mx-2 my-1 border-t border-linie" />}
+                {punkt.trenner && <div role="separator" className="mx-2 my-1 border-t border-hairline" />}
                 {punkt.href && !punkt.deaktiviert ? (
-                  <Link role="menuitem" href={punkt.href} className={eintragKlasse} onClick={() => setOffen(false)}>
+                  <Link
+                    role="menuitem"
+                    href={punkt.href}
+                    aria-current={punkt.aktiv ? "page" : undefined}
+                    className={`${eintragKlasse} ${punkt.aktiv ? "bg-action-soft font-semibold" : ""}`}
+                    onClick={() => setOffen(false)}>
                     {inhalt}
                   </Link>
                 ) : (

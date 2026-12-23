@@ -100,7 +100,7 @@ export default async function ProtokollSeite({
             </label>
             <Icon
               name="suche"
-              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-dezent"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-2"
             />
             <input
               key={begriff}
@@ -110,7 +110,7 @@ export default async function ProtokollSeite({
               defaultValue={schnellfilter ? "" : begriff}
               placeholder="Aktion suchen, z. B. HONORAR"
               autoComplete="off"
-              className="h-11 w-full rounded-lg bg-feld pl-8 pr-2.5 text-sm text-foreground placeholder:text-dezent focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 lg:h-8 lg:text-[13px]"
+              className="h-11 w-full rounded-lg bg-neutral-soft pl-8 pr-2.5 text-sm text-ink placeholder:text-ink-2 focus:bg-card focus:outline-none focus:ring-2 focus:ring-action lg:h-8 lg:text-[13px]"
             />
           </form>
         }
@@ -133,7 +133,7 @@ export default async function ProtokollSeite({
           />
         ) : (
           <>
-            <p className="mb-2 text-[13px] text-muted-foreground">
+            <p className="mb-2 text-[13px] text-ink-2">
               {eintraege.length === HOECHSTZAHL
                 ? `Die neuesten ${HOECHSTZAHL} Einträge — für ältere bitte nach der Aktion filtern.`
                 : `${eintraege.length} ${eintraege.length === 1 ? "Eintrag" : "Einträge"}, neueste zuerst`}
@@ -144,12 +144,12 @@ export default async function ProtokollSeite({
                 const person = betroffene.get(objektSchluessel(eintrag.objektTyp, eintrag.objektId));
                 return (
                 <div key={eintrag.id} className="flex flex-col gap-0.5 px-4 py-2.5 sm:flex-row sm:gap-4">
-                  <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground sm:w-40 sm:pt-px">
+                  <span className="shrink-0 text-[13px] tabular-nums text-ink-2 sm:w-40 sm:pt-px">
                     {datumZeitSekunden(eintrag.erstelltAm)}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="break-words text-sm font-medium text-foreground">{eintrag.aktion}</p>
-                    <p className="break-words text-[13px] text-muted-foreground">
+                    <p className="break-words text-sm font-medium text-ink">{eintrag.aktion}</p>
+                    <p className="break-words text-[13px] text-ink-2">
                       {eintrag.akteur
                         ? `${eintrag.akteur.vorname} ${eintrag.akteur.nachname}`
                         : eintrag.quelle === "SYSTEM"
@@ -160,7 +160,7 @@ export default async function ProtokollSeite({
                         <Link
                           href={`/verwaltung/personen/${person.id}`}
                           title={`Kennung ${eintrag.objektId}`}
-                          className="font-medium text-foreground underline-offset-4 hover:underline"
+                          className="font-medium text-ink underline-offset-4 hover:underline"
                         >
                           {person.name}
                         </Link>
@@ -177,10 +177,10 @@ export default async function ProtokollSeite({
                         entfernt bereits `lib/audit.ts` beim Schreiben. */}
                     {(eintrag.vorher !== null || eintrag.nachher !== null) && (
                       <details className="mt-1">
-                        <summary className="cursor-pointer text-xs font-medium text-primary">
+                        <summary className="cursor-pointer text-xs font-medium text-action">
                           Alt- und Neuwerte anzeigen (können personenbezogene Daten enthalten)
                         </summary>
-                        <pre className="mt-2 overflow-x-auto rounded-lg bg-muted p-3 text-xs">
+                        <pre className="mt-2 overflow-x-auto rounded-lg bg-neutral-soft p-3 text-xs">
                           {JSON.stringify({ vorher: eintrag.vorher, nachher: eintrag.nachher }, null, 2)}
                         </pre>
                       </details>
@@ -191,7 +191,7 @@ export default async function ProtokollSeite({
               })}
             </Gruppe>
 
-            <p className="mt-3 text-xs text-muted-foreground">
+            <p className="mt-3 text-xs text-ink-2">
               Einträge lassen sich weder ändern noch löschen — auch nicht vom Administrator.
             </p>
           </>

@@ -62,10 +62,10 @@ export function FrageKarte({ frage }: { frage: Frage | null }) {
       <MeldungsBox meldung={meldung} className="lg:col-span-2" />
       {frage && frage.terminId !== beantwortet && (
         <section aria-labelledby="frage-titel" className={`${KARTE} lg:col-span-2`}>
-          <h2 id="frage-titel" className="text-[17px] font-semibold leading-snug tracking-tight text-foreground">
+          <h2 id="frage-titel" className="text-[17px] font-semibold leading-snug tracking-tight text-ink">
             {frage.frage}
           </h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">{frage.zeile}</p>
+          <p className="mt-0.5 text-sm text-ink-2">{frage.zeile}</p>
           <div className="mt-3.5 grid grid-cols-2 gap-2.5 lg:max-w-md">
             {SELBST_STATUS.map((status) => (
               <button

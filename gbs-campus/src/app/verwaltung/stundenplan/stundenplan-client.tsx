@@ -52,7 +52,7 @@ type Dozent = { id: string; name: string };
 // Die Verwaltung setzt alle vier Zustände; Werte und Klartexte aus stundenplan.ts.
 const STATUS_OPTIONEN = [{ wert: "", label: "— nicht erfasst —" }, ...ANWESENHEIT_OPTIONEN];
 
-const feldKlasse = "h-11 w-full rounded-lg border border-input bg-background px-4 text-sm disabled:bg-muted disabled:text-muted-foreground lg:h-10";
+const feldKlasse = "h-11 w-full rounded-lg border border-ink-2 bg-card px-4 text-sm disabled:bg-neutral-soft disabled:text-ink-2 lg:h-10";
 
 /**
  * Hinweis an einer abgerechneten Einheit — dieselbe Grenze wie die Termin-Route
@@ -207,20 +207,20 @@ export function StundenplanClient({
             {abende.map((abend) => (
               <Fragment key={abend.tag}>
                 {abend.pause && (
-                  <p className="border-b border-linie py-2.5 text-[13px] text-muted-foreground lg:pl-[158px]">
+                  <p className="border-b border-hairline py-2.5 text-[13px] text-ink-2 lg:pl-[158px]">
                     {abend.pause}
                   </p>
                 )}
                 <section
                   aria-labelledby={`abend-${abend.tag}`}
-                  className={`grid gap-x-2 gap-y-1 border-b border-linie py-3 lg:grid-cols-[150px_minmax(0,1fr)] ${
+                  className={`grid gap-x-2 gap-y-1 border-b border-hairline py-3 lg:grid-cols-[150px_minmax(0,1fr)] ${
                     abend.markierung
-                      ? "-mx-4 bg-credo-blau/5 px-4 shadow-[inset_3px_0_0_var(--color-credo-blau)] sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
+                      ? "-mx-4 bg-info-soft px-4 shadow-[inset_3px_0_0_var(--color-credo-blau)] sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
                       : ""
                   }`}
                 >
                   <div className="flex items-baseline gap-3 lg:block lg:pt-2.5">
-                    <h2 id={`abend-${abend.tag}`} className="text-sm font-semibold text-foreground">
+                    <h2 id={`abend-${abend.tag}`} className="text-sm font-semibold text-ink">
                       {abend.titel}
                     </h2>
                     {abend.markierung ? (
@@ -228,10 +228,10 @@ export function StundenplanClient({
                         {abend.markierung === "heute" ? "Heute" : "Nächster Abend"}
                       </StatusPunkt>
                     ) : (
-                      <p className="text-[13px] text-muted-foreground">{`Abend ${abend.nummer}`}</p>
+                      <p className="text-[13px] text-ink-2">{`Abend ${abend.nummer}`}</p>
                     )}
                   </div>
-                  <ul className="divide-y divide-dashed divide-linie">
+                  <ul className="divide-y divide-dashed divide-hairline">
                     {abend.einheiten.map((e) => (
                       <EinheitZeile
                         key={e.id}
@@ -286,15 +286,15 @@ export function StundenplanClient({
       >
         {erfassen &&
           (teilnehmer.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Keine aktiven Teilnehmer in diesem Semester.</p>
+            <p className="text-sm text-ink-2">Keine aktiven Teilnehmer in diesem Semester.</p>
           ) : (
             <>
-              <p className="mb-3 text-[13px] text-muted-foreground">
+              <p className="mb-3 text-[13px] text-ink-2">
                 {[erfassen.zeit, erfassen.thema, `${teilnehmer.length} Teilnehmer · ${erfasstImEntwurf} erfasst`]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
-              <ul className="divide-y divide-linie overflow-hidden rounded-xl border border-linie">
+              <ul className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline">
                 {teilnehmer.map((p) => {
                   const feldId = `${feldPraefix}-${p.teilnahmeId}`;
                   return (
@@ -308,7 +308,7 @@ export function StundenplanClient({
                         onChange={(ereignis) =>
                           setEntwuerfe((vorher) => ({ ...vorher, [p.teilnahmeId]: ereignis.target.value }))
                         }
-                        className="h-11 w-40 shrink-0 rounded-lg border border-input bg-background px-3 text-sm lg:h-9"
+                        className="h-11 w-40 shrink-0 rounded-lg border border-ink-2 bg-card px-3 text-sm lg:h-9"
                       >
                         {STATUS_OPTIONEN.map((o) => (
                           <option key={o.wert} value={o.wert}>
@@ -338,26 +338,26 @@ function EinheitZeile({ e, onOeffnen, onErfassen }: { e: Einheit; onOeffnen: () 
   return (
     <li
       id={`termin-${e.id}`}
-      className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-2.5 hover:bg-muted/50 lg:min-h-12 lg:grid-cols-[96px_minmax(0,1fr)_150px_160px_74px] lg:py-2"
+      className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-2.5 hover:bg-surface lg:min-h-12 lg:grid-cols-[96px_minmax(0,1fr)_150px_160px_74px] lg:py-2"
     >
-      <span className="col-start-1 row-start-1 text-[13px] tabular-nums text-muted-foreground lg:text-sm">{e.zeit}</span>
+      <span className="col-start-1 row-start-1 text-[13px] tabular-nums text-ink-2 lg:text-sm">{e.zeit}</span>
       <div className="col-span-3 col-start-1 row-start-2 min-w-0 lg:col-span-1 lg:col-start-2 lg:row-start-1">
         <button
           type="button"
           onClick={onOeffnen}
           aria-haspopup="dialog"
           aria-label={`${titel}, ${e.text}`}
-          className="text-left text-sm leading-snug outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
+          className="text-left text-sm leading-snug outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-action"
         >
           {e.fach ? (
-            <span className="font-semibold text-foreground">{e.fach}</span>
+            <span className="font-semibold text-ink">{e.fach}</span>
           ) : (
-            <span className="text-muted-foreground">Ohne Fach</span>
+            <span className="text-ink-2">Ohne Fach</span>
           )}
-          {e.thema && <span className="text-muted-foreground">{` · ${e.thema}`}</span>}
+          {e.thema && <span className="text-ink-2">{` · ${e.thema}`}</span>}
         </button>
       </div>
-      <div className="col-span-3 col-start-1 row-start-3 text-[13px] text-muted-foreground lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:text-sm">
+      <div className="col-span-3 col-start-1 row-start-3 text-[13px] text-ink-2 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:text-sm">
         {e.dozentName ?? "ohne Dozent"}
         {e.abrechnung && <span className="block text-xs">abgerechnet</span>}
       </div>
@@ -375,7 +375,7 @@ function EinheitZeile({ e, onOeffnen, onErfassen }: { e: Einheit; onOeffnen: () 
             Erfassen
           </button>
         ) : (
-          <Icon name="weiter" className="h-4 w-4 text-dezent" />
+          <Icon name="weiter" className="h-4 w-4 text-ink-2" />
         )}
       </div>
     </li>
@@ -472,9 +472,9 @@ function EinheitBlatt({
       }
     >
       <form id={`${id}-form`} onSubmit={speichern} className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-muted px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-neutral-soft px-4 py-3">
           <div className="min-w-0 flex-1">
-            <p className="text-[13px] text-muted-foreground">Anwesenheit</p>
+            <p className="text-[13px] text-ink-2">Anwesenheit</p>
             <StatusPunkt ton={e.stand.ton}>{e.stand.text}</StatusPunkt>
           </div>
           <button type="button" onClick={onErfassen} className={knopf("sekundaer", "klein")}>
@@ -516,14 +516,14 @@ function EinheitBlatt({
             ))}
           </select>
           {e.abrechnung && (
-            <p id={`${id}-abrechnung`} className="mt-1.5 text-xs text-muted-foreground">
+            <p id={`${id}-abrechnung`} className="mt-1.5 text-xs text-ink-2">
               {abrechnungsHinweis(e.abrechnung.status)}
               {darfHonorar && (
                 <>
                   {" "}
                   <Link
                     href={`/verwaltung/honorar/abrechnungen/${e.abrechnung.id}`}
-                    className="font-medium text-primary underline underline-offset-2"
+                    className="font-medium text-action underline underline-offset-2"
                   >
                     Zur Abrechnung
                   </Link>

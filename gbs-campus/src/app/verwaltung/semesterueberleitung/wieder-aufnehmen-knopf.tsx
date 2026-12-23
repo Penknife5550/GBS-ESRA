@@ -61,7 +61,7 @@ export function WiederAufnehmenKnopf({
         {laeuft ? "Wird aufgenommen …" : "Wieder aufnehmen"}
       </button>
       {fehler && (
-        <p role="alert" className="max-w-xs rounded-lg bg-credo-rot/10 px-3 py-2 text-xs">
+        <p role="alert" className="max-w-xs rounded-lg bg-critical-soft px-3 py-2 text-xs">
           {fehler}
         </p>
       )}

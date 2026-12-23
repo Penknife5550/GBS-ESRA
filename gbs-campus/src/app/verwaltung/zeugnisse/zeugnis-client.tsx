@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
 import { stornoRueckfrage } from "@/lib/zeugnis";
@@ -13,7 +12,9 @@ import { knopf } from "@/components/ui/knopf";
 import { WertZeile } from "@/components/ui/liste";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
 import { Menue } from "@/components/ui/menue";
+import { Prozessleiste } from "@/components/ui/prozessleiste";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
+import type { ProzessStand } from "@/lib/klarer-weg";
 import { StatusPunkt } from "@/components/ui/status-punkt";
 import { ZeugnisStorno } from "./zeugnis-storno";
 
@@ -43,15 +44,12 @@ type Zeile = {
  * auszustellen gibt — warum (`nichtsAuszustellenHinweis`). */
 type Sammellauf = { rueckfrage: string; sperre: string | null; auszustellen: number; hinweis: string | null };
 
-/** Der eine Hinweis über der Liste: was als Nächstes sinnvoll ist. */
-export type NaechsterSchritt = { titel: string | null; text: string; notenEintragen: boolean };
-
 function notenText(noten: NonNullable<Zeile["noten"]>): string {
   return `${noten.bewertet} von ${noten.faecher} ${noten.faecher === 1 ? "Fach" : "Fächern"}`;
 }
 
 function NotenStand({ noten }: { noten: Zeile["noten"] }) {
-  if (noten === null) return <span className="text-muted-foreground">keine nötig</span>;
+  if (noten === null) return <span className="text-ink-2">keine nötig</span>;
   if (noten.faecher === 0) return <StatusPunkt ton="grau">noch keine Fächer</StatusPunkt>;
   return <StatusPunkt ton={noten.bewertet >= noten.faecher ? "gruen" : "gelb"}>{notenText(noten)}</StatusPunkt>;
 }
@@ -68,25 +66,25 @@ function DokumentStand({ z }: { z: Zeile }) {
     return (
       <span className="block">
         <StatusPunkt ton="rot">storniert</StatusPunkt>
-        <span className="block text-xs text-muted-foreground">{`Beleg-Nr. ${z.storniert.belegNr} · storniert am ${z.storniert.storniertAm}`}</span>
+        <span className="block text-xs text-ink-2">{`Beleg-Nr. ${z.storniert.belegNr} · storniert am ${z.storniert.storniertAm}`}</span>
       </span>
     );
   }
   if (z.ohneAnwesenheit) {
     return (
       <span className="block">
-        <span className="block text-foreground">keine Bescheinigung</span>
-        <span className="block text-xs text-muted-foreground">kein besuchter Abend in einem Fach erfasst</span>
+        <span className="block text-ink">keine Bescheinigung</span>
+        <span className="block text-xs text-ink-2">kein besuchter Abend in einem Fach erfasst</span>
       </span>
     );
   }
-  return <span className="text-muted-foreground">noch nicht ausgestellt</span>;
+  return <span className="text-ink-2">noch nicht ausgestellt</span>;
 }
 
 /**
- * Zeugnisse eines Semesters (Oberflächenplan 09/2026): ein Stand je Person statt
- * zwanzig gleicher Knöpfe. Oben ein Hinweis, was als Nächstes dran ist, rechts
- * die eine Sammelaktion „Alle ausstellen …“ (mit der Rückfrage samt Zahlen vom
+ * Zeugnisse eines Semesters: ein Stand je Person statt zwanzig gleicher Knöpfe.
+ * Oben die Prozessleiste mit dem nächsten Schritt und, sobald sie dran ist, der
+ * einen Sammelaktion „Alle ausstellen …“ (mit der Rückfrage samt Zahlen vom
  * Server). Einzeln — Ausstellen, Neu ausstellen, Stornieren, PDF — geht es über
  * die Zeile im Blatt.
  */
@@ -96,7 +94,7 @@ export function ZeugnisClient({
   dms,
   gewaehltId,
   typ,
-  schritt,
+  stand,
   zeilen,
   sammellauf,
   sammelDran,
@@ -109,7 +107,8 @@ export function ZeugnisClient({
   dms: ReactNode;
   gewaehltId: string;
   typ: string;
-  schritt: NaechsterSchritt | null;
+  /** Wo die Zeugnisse stehen und was als Nächstes dran ist (`zeugnisWeg`). */
+  stand: ProzessStand;
   zeilen: Zeile[];
   sammellauf: Sammellauf;
   /** Letzter Abend vorbei und alle Noten da: Erst dann tritt „Alle ausstellen …“ hervor. */
@@ -183,6 +182,18 @@ export function ZeugnisClient({
   // noch Stornierte oder Hörer ohne besuchten Abend übrig sind — der Text kommt
   // vom Server).
   const sammelAus = sammellauf.sperre !== null || sammellauf.auszustellen === 0;
+  const sammelImKasten = sammelDran && !sammelAus;
+  const sammelKnopf = (art: "primaer" | "sekundaer") => (
+    <button
+      type="button"
+      onClick={alleAusstellen}
+      disabled={laeuft || sammelAus}
+      aria-describedby={sammelAus ? "zeugnis-sammel-hinweis" : undefined}
+      className={knopf(art)}
+    >
+      {laeuft ? "Moment …" : "Alle ausstellen …"}
+    </button>
+  );
   const z = zeilen.find((zeile) => zeile.personId === gewaehlt) ?? null;
 
   return (
@@ -191,17 +202,8 @@ export function ZeugnisClient({
         titel="Noten & Zeugnisse"
         aktionen={
           <>
-            <button
-              type="button"
-              onClick={alleAusstellen}
-              disabled={laeuft || sammelAus}
-              aria-describedby={sammelAus && schritt ? "zeugnis-sammel-hinweis" : undefined}
-              className={knopf("sekundaer")}
-            >
-              <span className={sammelDran ? undefined : "text-muted-foreground"}>
-                {laeuft ? "Moment …" : "Alle ausstellen …"}
-              </span>
-            </button>
+            {/* Ist der Sammellauf dran, steht der Knopf im Kasten „Jetzt dran“ — vorher hier, zurückgenommen. */}
+            {!sammelImKasten && sammelKnopf("sekundaer")}
             {/* Der Seriendruck erscheint erst, wenn es etwas zu drucken gibt — sonst
                 führte der Aufruf auf eine rohe JSON-404-Antwort. */}
             {hatZeugnisse && (
@@ -224,24 +226,14 @@ export function ZeugnisClient({
 
       <Inhalt>
         <div className="mb-4">{artWahl}</div>
+        <div id="zeugnis-sammel-hinweis" className="mb-6">
+          <Prozessleiste
+            label="Weg der Zeugnisse"
+            stand={stand}
+            aktion={sammelImKasten ? sammelKnopf("primaer") : undefined}
+          />
+        </div>
         {dms}
-        {schritt && (
-          <div id="zeugnis-sammel-hinweis" className="mb-4">
-            <Hinweis
-              icon={sammellauf.sperre ? "hinweis" : "uhr"}
-              titel={schritt.titel ?? undefined}
-              aktion={
-                schritt.notenEintragen ? (
-                  <Link href={`/verwaltung/noten?semester=${gewaehltId}`} className={knopf("sekundaer")}>
-                    Noten eintragen
-                  </Link>
-                ) : undefined
-              }
-            >
-              {schritt.text}
-            </Hinweis>
-          </div>
-        )}
         <MeldungsBox meldung={meldung} className="mb-4" />
 
         {zeilen.length === 0 ? (
@@ -249,34 +241,34 @@ export function ZeugnisClient({
             Für dieses Semester sind keine aktiven Teilnehmer eingetragen.
           </LeererZustand>
         ) : (
-          <>
+          <div className="overflow-hidden rounded-xl bg-card ring-1 ring-hairline">
             <div
               aria-hidden="true"
-              className="hidden grid-cols-[32px_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_16px] gap-x-4 border-b border-linie px-1 pb-2 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-dezent lg:grid"
+              className="hidden grid-cols-[32px_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_16px] gap-x-4 border-b border-hairline bg-surface px-4 py-2 text-2xs font-semibold uppercase tracking-label text-ink-2 lg:grid"
             >
               <span className="col-span-2">Name</span>
               <span>Art</span>
               <span>Noten</span>
               <span>Dokument</span>
             </div>
-            <ul aria-label="Teilnehmer und ihre Dokumente" className="divide-y divide-linie border-b border-linie">
+            <ul aria-label="Teilnehmer und ihre Dokumente" className="divide-y divide-hairline">
               {zeilen.map((zeile) => (
                 <li key={zeile.personId}>
                   <button
                     type="button"
                     onClick={() => oeffnen(zeile.personId)}
                     aria-haspopup="dialog"
-                    className="grid w-full grid-cols-[32px_minmax(0,1fr)_16px] items-center gap-x-3 gap-y-0.5 px-1 py-2.5 text-left text-sm hover:bg-muted/50 lg:min-h-[42px] lg:grid-cols-[32px_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_16px] lg:gap-x-4 lg:py-1"
+                    className="grid w-full grid-cols-[32px_minmax(0,1fr)_16px] items-center gap-x-3 gap-y-0.5 px-4 py-2.5 text-left text-sm hover:bg-surface focus-visible:-outline-offset-2 lg:min-h-12 lg:grid-cols-[32px_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_16px] lg:gap-x-4 lg:py-1"
                   >
                     <span
                       aria-hidden="true"
-                      className="row-span-3 grid h-8 w-8 place-items-center rounded-full bg-feld text-[11px] font-semibold text-muted-foreground lg:row-span-1"
+                      className="row-span-3 grid h-8 w-8 place-items-center rounded-full bg-neutral-soft text-[11px] font-semibold text-ink-2 lg:row-span-1"
                     >
                       {zeile.initialen}
                     </span>
-                    <span className="min-w-0 truncate font-medium text-foreground">{zeile.name}</span>
-                    <span className="col-start-2 flex min-w-0 flex-wrap items-center gap-x-3 text-[13px] text-muted-foreground lg:contents lg:text-sm">
-                      <span className="lg:col-start-3 lg:row-start-1 lg:text-foreground">{zeile.art}</span>
+                    <span className="min-w-0 truncate font-medium text-ink">{zeile.name}</span>
+                    <span className="col-start-2 flex min-w-0 flex-wrap items-center gap-x-3 text-[13px] text-ink-2 lg:contents lg:text-sm">
+                      <span className="lg:col-start-3 lg:row-start-1 lg:text-ink">{zeile.art}</span>
                       <span className="lg:col-start-4 lg:row-start-1">
                         <NotenStand noten={zeile.noten} />
                       </span>
@@ -286,13 +278,13 @@ export function ZeugnisClient({
                     </span>
                     <Icon
                       name="weiter"
-                      className="col-start-3 row-span-3 row-start-1 h-4 w-4 text-dezent lg:col-start-6 lg:row-span-1"
+                      className="col-start-3 row-span-3 row-start-1 h-4 w-4 text-ink-2 lg:col-start-6 lg:row-span-1"
                     />
                   </button>
                 </li>
               ))}
             </ul>
-          </>
+          </div>
         )}
       </Inhalt>
 
@@ -349,7 +341,7 @@ export function ZeugnisClient({
       >
         {z && (
           <div key={z.personId} className="flex flex-col gap-4">
-            <div className="divide-y divide-linie overflow-hidden rounded-xl border border-linie">
+            <div className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline">
               <WertZeile label="Art">{`${z.art} · ${z.teilnahmeformText}`}</WertZeile>
               <WertZeile label="Noten">
                 {z.noten === null ? "keine nötig (Hörer werden nicht benotet)" : <NotenStand noten={z.noten} />}

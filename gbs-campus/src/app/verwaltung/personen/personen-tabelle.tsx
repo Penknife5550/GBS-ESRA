@@ -46,11 +46,11 @@ export function PersonenTabelle({
   beschriftung: string;
 }) {
   const spalten = mitNoten ? SPALTEN_MIT_NOTEN : SPALTEN;
-  const kopf = "text-[11.5px] font-semibold uppercase tracking-[0.06em] text-dezent";
+  const kopf = "text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-2";
 
   return (
     <div>
-      <div aria-hidden="true" className={`hidden gap-x-4 border-b border-linie pb-2 md:grid ${spalten}`}>
+      <div aria-hidden="true" className={`hidden gap-x-4 border-b border-hairline pb-2 md:grid ${spalten}`}>
         <span className={`${kopf} pl-11`}>Name</span>
         <span className={kopf}>Teilnahme</span>
         <span className={kopf}>Wohnort</span>
@@ -59,7 +59,7 @@ export function PersonenTabelle({
         <span className={kopf}>Status</span>
         <span />
       </div>
-      <ul aria-label={beschriftung} className="divide-y divide-linie border-b border-linie">
+      <ul aria-label={beschriftung} className="divide-y divide-hairline border-b border-hairline">
         {zeilen.map((z) => {
           const nebenbei = [z.teilnahme, z.ort, z.status.code === "AKTIV" ? null : z.status.bezeichnung].filter(Boolean).join(" · ");
           const ton = personStatusTon(z.status.code);
@@ -67,25 +67,25 @@ export function PersonenTabelle({
             <li key={z.id}>
               <Link
                 href={`/verwaltung/personen/${z.id}`}
-                className={`grid min-h-14 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 py-2 hover:bg-muted/60 focus-visible:bg-muted/60 md:min-h-[42px] md:gap-x-4 md:py-1 ${spalten}`}
+                className={`grid min-h-14 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 py-2 hover:bg-surface focus-visible:bg-surface md:min-h-[42px] md:gap-x-4 md:py-1 ${spalten}`}
               >
                 <span className="flex min-w-0 items-center gap-3">
                   <span
                     aria-hidden="true"
-                    className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-feld text-[11px] font-semibold text-muted-foreground"
+                    className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-neutral-soft text-[11px] font-semibold text-ink-2"
                   >
                     {initialen(z.vorname, z.nachname)}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium text-foreground">
+                    <span className="block truncate text-sm font-medium text-ink">
                       {z.nachname}, {z.vorname}
                       <LadeHinweis className="ml-2" />
                     </span>
-                    {nebenbei && <span className="block truncate text-[13px] text-muted-foreground md:hidden">{nebenbei}</span>}
+                    {nebenbei && <span className="block truncate text-[13px] text-ink-2 md:hidden">{nebenbei}</span>}
                   </span>
                 </span>
-                <span className="hidden truncate text-sm text-foreground md:block">{z.teilnahme || "—"}</span>
-                <span className="hidden truncate text-sm text-muted-foreground md:block">{z.ort || "—"}</span>
+                <span className="hidden truncate text-sm text-ink md:block">{z.teilnahme || "—"}</span>
+                <span className="hidden truncate text-sm text-ink-2 md:block">{z.ort || "—"}</span>
                 <span className="min-w-0">
                   {z.anwesenheit ? (
                     <StatusPunkt ton={z.anwesenheit.ton}>
@@ -93,29 +93,29 @@ export function PersonenTabelle({
                       {z.anwesenheit.text}
                     </StatusPunkt>
                   ) : (
-                    <span className="hidden text-sm text-dezent md:inline">—</span>
+                    <span className="hidden text-sm text-ink-2 md:inline">—</span>
                   )}
                 </span>
                 {mitNoten && (
-                  <span className="hidden text-sm tabular-nums text-foreground md:block">
+                  <span className="hidden text-sm tabular-nums text-ink md:block">
                     {z.noten ? (
                       <>
                         {z.noten.bestanden}/{z.noten.gesamt}
                         <span className="sr-only"> Noten bestanden</span>
                       </>
                     ) : (
-                      <span className="text-dezent">—</span>
+                      <span className="text-ink-2">—</span>
                     )}
                   </span>
                 )}
                 <span className="hidden min-w-0 md:block">
                   {ton === null ? (
-                    <span className="text-[13px] text-muted-foreground">{z.status.bezeichnung}</span>
+                    <span className="text-[13px] text-ink-2">{z.status.bezeichnung}</span>
                   ) : (
                     <StatusPunkt ton={ton}>{z.status.bezeichnung}</StatusPunkt>
                   )}
                 </span>
-                <Icon name="weiter" className="h-4 w-4 shrink-0 text-dezent" />
+                <Icon name="weiter" className="h-4 w-4 shrink-0 text-ink-2" />
               </Link>
             </li>
           );

@@ -74,7 +74,7 @@ export function AbrechnenKnopf({
         {laeuft ? "Rechne ab …" : "Abrechnen …"}
       </button>
       {fehler && (
-        <span role="alert" className="max-w-[16rem] text-right text-xs text-credo-rot">
+        <span role="alert" className="max-w-[16rem] text-right text-xs text-critical">
           {fehler}
         </span>
       )}

@@ -12,7 +12,7 @@ const FEHLERTEXTE: Record<string, string> = {
 };
 
 /**
- * Ins Portal (Oberflächenplan 09/2026): ein Satz, ein Feld, ein Knopf. Die
+ * Ins Portal: ein Satz, ein Feld, ein Knopf. Die
  * früheren Erklärabsätze sind zwei Links darunter — „Mit Passwort anmelden“
  * (der zweite Weg hinein, wenn das Postfach nicht erreichbar ist) und „Hilfe“
  * (wenn beides nicht geht).
@@ -43,14 +43,14 @@ export default async function AnmeldenSeite({
         // Mail, die nie kommt.
         <>
           Noch nicht dabei?{" "}
-          <Link href="/anmeldung" className="font-medium text-primary underline-offset-4 hover:underline">
+          <Link href="/anmeldung" className="font-medium text-ink underline underline-offset-2 hover:no-underline">
             Zur Anmeldung
           </Link>
         </>
       }
     >
       {angemeldet && (
-        <div className="mt-6 rounded-xl bg-muted px-4 py-3.5 text-sm text-foreground">
+        <div className="mt-6 rounded-xl bg-info-soft px-4 py-3.5 text-sm text-ink">
           <p>
             Sie sind auf diesem Gerät noch als{" "}
             <span className="font-medium">

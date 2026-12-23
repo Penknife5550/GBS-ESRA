@@ -3,7 +3,9 @@ import { prisma } from "@/lib/db";
 import { ladeMitRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { datum, datumZeit } from "@/lib/datum";
+import { JetztDranKasten } from "@/components/ui/prozessleiste";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
+import { formularJetzt } from "@/lib/klarer-weg";
 import { Gruppe, Zeile } from "@/components/ui/liste";
 import { StatusPunkt, type StatusTon } from "@/components/ui/status-punkt";
 import { Hinweis, LeererZustand } from "@/components/ui/hinweis";
@@ -42,13 +44,14 @@ export default async function FormulareSeite() {
 
         {formulare.map((formular) => (
           <section key={formular.id} className="mt-10 first:mt-0">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <div className="min-w-0 flex-1">
-                <h2 className="text-base font-semibold">{formular.bezeichnung}</h2>
-                {formular.beschreibung && <p className="text-sm text-muted-foreground">{formular.beschreibung}</p>}
-              </div>
-              <EntwurfOeffnen formularCode={formular.code} />
-            </div>
+            <h2 className="text-base font-semibold">{formular.bezeichnung}</h2>
+            {formular.beschreibung && <p className="text-sm text-ink-2">{formular.beschreibung}</p>}
+
+            <JetztDranKasten
+              className="mt-4 rounded-xl bg-card ring-1 ring-hairline"
+              dran={formularJetzt(formular.versionen.map((v) => ({ version: v.version, status: v.status })))}
+              aktion={<EntwurfOeffnen formularCode={formular.code} />}
+            />
 
             <Gruppe className="mt-4">
               {formular.versionen.map((version) => {
@@ -70,8 +73,8 @@ export default async function FormulareSeite() {
                       </>
                     }
                   >
-                    <p className="text-sm font-semibold text-foreground">Fassung {version.version}</p>
-                    <p className="text-[13px] text-muted-foreground">
+                    <p className="text-sm font-semibold text-ink">Fassung {version.version}</p>
+                    <p className="text-[13px] text-ink-2">
                       {[
                         `${version.abschnitte.length} Abschnitte · ${felder} Felder`,
                         version._count.anmeldungen > 0 ? `${version._count.anmeldungen} Anmeldungen` : null,

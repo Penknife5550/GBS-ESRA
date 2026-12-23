@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { sendeAnfrage } from "@/lib/api-client";
+import { knopf } from "@/components/ui/knopf";
 
 const TOKEN_MUSTER = /^[0-9a-f-]{36}$/i;
 
@@ -80,9 +81,9 @@ export function EmailBestaetigen() {
   // eigene Überschrift statt eines Widerspruchs auf derselben Seite.
   if (!token) {
     return (
-      <div className="mt-8">
-        <h2 className="text-lg font-semibold">Der Link war unvollständig</h2>
-        <p className="mt-3 rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground">
+      <div className="mt-6">
+        <h2 className="text-base font-semibold">Der Link war unvollständig</h2>
+        <p className="mt-2 rounded-xl bg-critical-soft px-4 py-3 text-sm text-ink">
           Bitte öffnen Sie den Link aus der E-Mail vollständig, oder beantragen Sie die Änderung im Portal unter „Meine Daten“
           noch einmal.
         </p>
@@ -92,19 +93,19 @@ export function EmailBestaetigen() {
 
   if (neueAdresse) {
     return (
-      <div className="mt-8">
+      <div className="mt-6">
         <p
           ref={erfolgRef}
           tabIndex={-1}
           role="status"
-          className="rounded-lg bg-credo-gruen/10 px-4 py-3 text-sm"
+          className="rounded-xl bg-ok-soft px-4 py-3 text-sm outline-none"
         >
           Ihre E-Mail-Adresse ist jetzt <span className="font-medium break-all">{neueAdresse}</span>. Ab
           sofort läuft Ihr Zugang zum Portal über diese Adresse.
         </p>
         <Link
           href="/anmelden"
-          className="mt-6 inline-flex min-h-11 items-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+          className={`${knopf("primaer", "gross")} mt-6`}
         >
           Zur Anmeldung
         </Link>
@@ -114,20 +115,20 @@ export function EmailBestaetigen() {
 
   return (
     <>
-      <p className="mt-3 text-sm text-muted-foreground">
+      <p className="mt-2 text-base text-ink-2">
         Danach läuft Ihr Zugang zum Portal über diese Adresse. Bis zu diesem Klick gilt die bisherige.
       </p>
       <button
         type="button"
         onClick={bestaetigen}
         disabled={laeuft}
-        className="mt-8 min-h-11 w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground disabled:opacity-60"
+        className={`${knopf("primaer", "gross")} mt-6`}
       >
         {laeuft ? "Wird bestätigt …" : "Neue Adresse bestätigen"}
       </button>
 
       {fehler && (
-        <p role="alert" className="mt-6 rounded-lg border border-credo-rot/40 bg-credo-rot/5 px-4 py-3 text-sm">
+        <p role="alert" className="mt-4 rounded-xl bg-critical-soft px-4 py-3 text-sm text-ink">
           {fehler}
         </p>
       )}

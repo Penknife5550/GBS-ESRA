@@ -8,8 +8,7 @@ import { Blatt } from "@/components/ui/blatt";
 import { knopf } from "@/components/ui/knopf";
 
 /**
- * „Aufnehmen“ und „Ablehnen …“ oben in der gewählten Anmeldung (Oberflächenplan
- * 09/2026): Aufnehmen fragt wie bisher nach (die Bestätigung geht sofort per
+ * „Aufnehmen“ und „Ablehnen …“ im Kasten „Jetzt dran“ der Anmeldung: Aufnehmen fragt wie bisher nach (die Bestätigung geht sofort per
  * Mail raus), der Grund einer Ablehnung steht im Blatt.
  *
  * Nach der Entscheidung bleibt eine Meldung stehen, bis der Bediener die
@@ -123,12 +122,12 @@ export function Entscheidung({ anmeldungId, name }: { anmeldungId: string; name:
 
   if (ergebnis) {
     return (
-      <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:flex-nowrap">
+      <div className="flex w-full flex-col items-stretch gap-2 sm:items-end">
         <p
           ref={ergebnisRef}
           role="status"
           tabIndex={-1}
-          className={`min-w-0 flex-1 rounded-lg px-3 py-2 text-sm outline-none lg:max-w-xl ${ergebnis.warnung ? "bg-credo-gelb/15" : "bg-credo-gruen/15"}`}
+          className={`min-w-0 rounded-lg px-3 py-2 text-sm outline-none ${ergebnis.warnung ? "bg-wait-soft" : "bg-ok-soft"}`}
         >
           {ergebnis.text}
         </p>
@@ -140,8 +139,8 @@ export function Entscheidung({ anmeldungId, name }: { anmeldungId: string; name:
   }
 
   return (
-    <div className="w-full lg:w-auto">
-      <div className="grid grid-cols-2 gap-2 lg:flex">
+    <div className="w-full sm:w-auto">
+      <div className="grid grid-cols-2 gap-2 sm:flex">
         <button
           type="button"
           onClick={() => {
@@ -159,7 +158,7 @@ export function Entscheidung({ anmeldungId, name }: { anmeldungId: string; name:
         </button>
       </div>
       {fehler && !ablehnen && (
-        <p role="alert" className="mt-2 rounded-lg bg-credo-rot/10 px-3 py-2 text-sm lg:max-w-md">
+        <p role="alert" className="mt-2 rounded-lg bg-critical-soft px-3 py-2 text-sm lg:max-w-md">
           {fehler}
         </p>
       )}
@@ -192,11 +191,11 @@ export function Entscheidung({ anmeldungId, name }: { anmeldungId: string; name:
           rows={4}
           value={grund}
           onChange={(e) => setGrund(e.target.value)}
-          className="w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm"
+          className="w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm"
         />
-        <p className="mt-2 text-xs text-muted-foreground">Nur intern — es geht keine automatische Mail raus.</p>
+        <p className="mt-2 text-xs text-ink-2">Nur intern — es geht keine automatische Mail raus.</p>
         {fehler && ablehnen && (
-          <p role="alert" className="mt-3 rounded-lg bg-credo-rot/10 px-3 py-2 text-sm">
+          <p role="alert" className="mt-3 rounded-lg bg-critical-soft px-3 py-2 text-sm">
             {fehler}
           </p>
         )}

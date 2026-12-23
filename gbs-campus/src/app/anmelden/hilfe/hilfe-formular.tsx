@@ -90,7 +90,7 @@ export function HilfeFormular() {
         ref={erfolgRef}
         tabIndex={-1}
         role="status"
-        className="mt-8 rounded-xl bg-credo-gruen/10 px-4 py-4 text-sm text-foreground outline-none"
+        className="mt-8 rounded-xl bg-ok-soft px-4 py-4 text-sm text-ink outline-none"
       >
         {meldung?.text}
       </p>
@@ -159,7 +159,7 @@ export function HilfeFormular() {
           rows={3}
           value={felder.nachricht}
           onChange={(e) => aendere("nachricht", e.target.value)}
-          className={`${FELD} border-input py-3`}
+          className={`${FELD} border-ink-2 py-3`}
         />
       </div>
 
@@ -168,7 +168,7 @@ export function HilfeFormular() {
       </button>
 
       {meldung?.art === "fehler" && (
-        <p role="alert" className="rounded-xl bg-credo-rot/10 px-4 py-3 text-sm text-foreground">
+        <p role="alert" className="rounded-xl bg-critical-soft px-4 py-3 text-sm text-ink">
           {meldung.text}
         </p>
       )}
@@ -211,10 +211,10 @@ function Feld({
         onChange={(e) => onAendern(e.target.value)}
         aria-invalid={fehler ? true : undefined}
         aria-describedby={fehler ? `${name}-fehler` : undefined}
-        className={`${FELD} h-12 ${fehler ? "border-credo-rot" : "border-input"}`}
+        className={`${FELD} h-12 ${fehler ? "border-critical" : "border-ink-2"}`}
       />
       {fehler && (
-        <p id={`${name}-fehler`} className="mt-1.5 text-[13px] text-credo-rot">
+        <p id={`${name}-fehler`} className="mt-1.5 text-[13px] text-critical">
           {fehler}
         </p>
       )}

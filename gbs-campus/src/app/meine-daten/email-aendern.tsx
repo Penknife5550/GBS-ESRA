@@ -78,7 +78,7 @@ export function EmailAendern({
       </p>
 
       {offenerAntrag && (
-        <p className="mt-4 max-w-prose rounded-lg bg-credo-gelb/15 px-3 py-2 text-sm">
+        <p className="mt-4 max-w-prose rounded-lg bg-wait-soft px-3 py-2 text-sm">
           Es läuft bereits ein Antrag auf{" "}
           <span className="font-medium break-all">{offenerAntrag.neueEmail}</span>. Der Bestätigungslink in
           der Mail an diese Adresse gilt bis {offenerAntrag.gueltigBis}. Bis Sie ihn anklicken, bleibt Ihre
@@ -100,9 +100,9 @@ export function EmailAendern({
           setMeldung(null);
         }}
         aria-describedby="neue-email-hinweis"
-        className="mt-1.5 min-h-11 w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm"
+        className="mt-1.5 min-h-11 w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm"
       />
-      <p id="neue-email-hinweis" className="mt-1 max-w-prose text-xs text-muted-foreground">
+      <p id="neue-email-hinweis" className="mt-1 max-w-prose text-xs text-ink-2">
         Wir schicken einen Bestätigungslink an die neue Adresse. Bis Sie ihn anklicken, bleibt alles beim
         Alten — so kann ein Tippfehler Sie nicht aussperren.
       </p>

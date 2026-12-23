@@ -45,7 +45,7 @@ export function IchListe({ daten }: { daten: IchDaten }) {
   };
   const { stammdaten: s, darfBearbeiten } = daten;
   const adresse = [s.strasse, s.ort].filter(Boolean).join(", ");
-  const fehlt = <span className="text-dezent">fehlt</span>;
+  const fehlt = <span className="text-ink-2">fehlt</span>;
   const oeffnen = (art: Blattart) => (darfBearbeiten ? () => auf(art) : undefined);
 
   return (
@@ -54,13 +54,13 @@ export function IchListe({ daten }: { daten: IchDaten }) {
         <div className="flex min-h-[72px] items-center gap-3 px-4 py-3">
           <span
             aria-hidden="true"
-            className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-feld text-base font-semibold text-foreground"
+            className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-neutral-soft text-base font-semibold text-ink"
           >
             {daten.kopf.initialen}
           </span>
           <div className="min-w-0">
-            <p className="truncate text-[17px] font-semibold text-foreground">{daten.kopf.name}</p>
-            <p className="break-words text-[13px] text-muted-foreground">{`${daten.kopf.rolle} · ${daten.kopf.email}`}</p>
+            <p className="truncate text-[17px] font-semibold text-ink">{daten.kopf.name}</p>
+            <p className="break-words text-[13px] text-ink-2">{`${daten.kopf.rolle} · ${daten.kopf.email}`}</p>
           </div>
         </div>
       </Gruppe>
@@ -83,7 +83,7 @@ export function IchListe({ daten }: { daten: IchDaten }) {
             daten.hatBankverbindung ? (
               "hinterlegt"
             ) : (
-              <StatusPunkt ton="gelb" className="text-[15px] text-muted-foreground lg:text-sm">
+              <StatusPunkt ton="gelb" className="text-[15px] text-ink-2 lg:text-sm">
                 fehlt noch
               </StatusPunkt>
             )
@@ -100,7 +100,7 @@ export function IchListe({ daten }: { daten: IchDaten }) {
             !darfBearbeiten ? (
               daten.kopf.email
             ) : daten.offenerEmailAntrag ? (
-              <StatusPunkt ton="gelb" className="text-[15px] text-muted-foreground lg:text-sm">
+              <StatusPunkt ton="gelb" className="text-[15px] text-ink-2 lg:text-sm">
                 Bestätigung offen
               </StatusPunkt>
             ) : (
@@ -206,20 +206,20 @@ function ListenZeile({
   const inhalt = (
     <>
       <span className="min-w-0 shrink-0">
-        <span className="block text-[15px] text-foreground lg:text-sm">{label}</span>
-        {untertitel && <span className="block text-[13px] text-muted-foreground">{untertitel}</span>}
+        <span className="block text-[15px] text-ink lg:text-sm">{label}</span>
+        {untertitel && <span className="block text-[13px] text-ink-2">{untertitel}</span>}
       </span>
       {wert !== undefined && (
-        <span className="min-w-0 flex-1 truncate text-right text-[15px] text-muted-foreground lg:text-sm">{wert}</span>
+        <span className="min-w-0 flex-1 truncate text-right text-[15px] text-ink-2 lg:text-sm">{wert}</span>
       )}
     </>
   );
   const klassen = "flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left";
   return onOeffnen ? (
-    <button type="button" onClick={onOeffnen} className={`${klassen} hover:bg-muted/60 focus-visible:bg-muted/60`}>
+    <button type="button" onClick={onOeffnen} className={`${klassen} hover:bg-surface focus-visible:bg-surface`}>
       {inhalt}
       {wert === undefined && <span className="flex-1" />}
-      <Icon name="weiter" className="h-4 w-4 shrink-0 text-dezent" />
+      <Icon name="weiter" className="h-4 w-4 shrink-0 text-ink-2" />
     </button>
   ) : (
     <div className={klassen}>{inhalt}</div>
@@ -254,7 +254,7 @@ function AbmeldenZeile() {
         type="button"
         onClick={abmelden}
         disabled={laeuft}
-        className="flex min-h-12 w-full items-center justify-center px-4 py-2.5 text-[15px] font-medium text-credo-rot hover:bg-credo-rot/5 disabled:opacity-60 lg:text-sm"
+        className="flex min-h-12 w-full items-center justify-center px-4 py-2.5 text-[15px] font-medium text-critical hover:bg-critical-soft disabled:opacity-60 lg:text-sm"
       >
         {laeuft ? "Wird abgemeldet …" : "Abmelden"}
       </button>

@@ -71,7 +71,7 @@ export default async function UebersichtSeite() {
         {zeugnisse.length === 0 && aktuell && (
           <Gruppe className="lg:col-span-2">
             <Zeile symbol={<Symbol icon="zeugnis" />} titel={aktuell.teilnahmeform === "HOERER" ? "Teilnahmebescheinigung" : "Zeugnisse"}>
-              <p className="text-[13px] text-muted-foreground">
+              <p className="text-[13px] text-ink-2">
                 {aktuell.teilnahmeform === "HOERER"
                   ? `Sie gibt es nach dem ${aktuell.bezeichnung}`
                   : `Das erste gibt es nach dem ${aktuell.bezeichnung}`}
@@ -163,10 +163,10 @@ function AnwesenheitKarte({ quote }: { quote: QuoteModellA }) {
         label={`Anwesenheit: ${quote.teilgenommen} von ${quote.gesamt} Einheiten besucht`}
       />
       <div className="min-w-0">
-        <h2 id="anwesenheit-titel" className="text-base font-semibold text-foreground">
+        <h2 id="anwesenheit-titel" className="text-base font-semibold text-ink">
           {stand.titel}
         </h2>
-        <p className="text-sm text-muted-foreground">{stand.satz}</p>
+        <p className="text-sm text-ink-2">{stand.satz}</p>
       </div>
     </section>
   );
@@ -177,11 +177,11 @@ function NaechsterAbendKarte({ einheiten }: { einheiten: MeinAbend[] }) {
     <section aria-labelledby="naechster-titel" className={`${KARTE} flex items-start gap-4`}>
       <KalenderBlock datum={einheiten[0].beginn} className="pt-0.5" />
       <div className="min-w-0">
-        <h2 id="naechster-titel" className="text-[13px] font-medium text-muted-foreground">
+        <h2 id="naechster-titel" className="text-[13px] font-medium text-ink-2">
           Nächster Abend<span className="sr-only">{`: ${tagLang(einheiten[0].beginn)}`}</span>
         </h2>
         {einheiten.map((e) => (
-          <p key={e.id} className="mt-0.5 text-[15px] text-foreground">
+          <p key={e.id} className="mt-0.5 text-[15px] text-ink">
             <span className="font-semibold">{uhrzeit(e.beginn)}</span>{" "}
             {[e.fach ?? "Unterricht", kurzThema(e.thema)].filter(Boolean).join(" · ")}
           </p>

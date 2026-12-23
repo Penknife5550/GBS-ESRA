@@ -104,12 +104,12 @@ export function AnwesenheitAbschnitt({
 
       {gruppen.map((gruppe, i) => (
         <section key={gruppe.teilnahmeId} className={i > 0 ? "mt-10" : ""}>
-          {gruppen.length > 1 && <h2 className="mb-3 text-lg font-semibold text-foreground">{gruppe.semesterBezeichnung}</h2>}
+          {gruppen.length > 1 && <h2 className="mb-3 text-lg font-semibold text-ink">{gruppe.semesterBezeichnung}</h2>}
 
           {gruppe.quote && <QuoteAmpel quote={gruppe.quote} sicht="schueler" />}
 
           {gruppe.tage.length === 0 && (
-            <p className="mt-4 text-sm text-muted-foreground">Für dieses Semester stehen noch keine Abende fest.</p>
+            <p className="mt-4 text-sm text-ink-2">Für dieses Semester stehen noch keine Abende fest.</p>
           )}
 
           {gruppe.tage.map((tag) => (
@@ -124,18 +124,18 @@ export function AnwesenheitAbschnitt({
                   return (
                     <div key={einheit.id} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
                       <div className="min-w-0 flex-1 basis-44">
-                        <p className="text-[15px] font-medium text-foreground lg:text-sm">
+                        <p className="text-[15px] font-medium text-ink lg:text-sm">
                           {[einheit.zeit, einheit.fach ?? "Unterricht"].join(" · ")}
                         </p>
-                        {unterzeile && <p className="text-[13px] text-muted-foreground">{unterzeile}</p>}
+                        {unterzeile && <p className="text-[13px] text-ink-2">{unterzeile}</p>}
                       </div>
                       {!einheit.istVergangen ? (
-                        <span className="shrink-0 text-[13px] text-muted-foreground">geplant</span>
+                        <span className="shrink-0 text-[13px] text-ink-2">geplant</span>
                       ) : zeigeKnoepfe ? (
                         <div
                           role="group"
                           aria-label={`Meine Anwesenheit am ${tag.titel}, ${einheit.zeit}`}
-                          className="flex w-full rounded-[10px] bg-feld p-0.5 sm:w-auto"
+                          className="flex w-full rounded-[10px] bg-neutral-soft p-0.5 sm:w-auto"
                         >
                           {OPTIONEN.map((o) => {
                             const aktiv = aktuell === o.wert;
@@ -148,8 +148,8 @@ export function AnwesenheitAbschnitt({
                                 aria-pressed={aktiv}
                                 className={`h-10 flex-1 rounded-lg px-3 text-sm font-medium disabled:opacity-60 sm:flex-none ${
                                   aktiv
-                                    ? "bg-background text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.1)]"
-                                    : "text-muted-foreground hover:text-foreground"
+                                    ? "bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/0.1)]"
+                                    : "text-ink-2 hover:text-ink"
                                 }`}
                               >
                                 {grossAnfang(o.label)}

@@ -40,7 +40,7 @@ export function BelegNachsendenKnopf({ pfad, rueckfrage }: { pfad: string; rueck
         {laeuft ? "Sende …" : "Beleg erneut senden"}
       </button>
       {fehler && (
-        <span role="alert" className="text-xs text-credo-rot">
+        <span role="alert" className="text-xs text-critical">
           {fehler}
         </span>
       )}

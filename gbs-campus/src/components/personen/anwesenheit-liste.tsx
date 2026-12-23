@@ -55,7 +55,7 @@ function Ziel({ q }: { q: QuoteModellA }) {
   const puffer = q.darfNochFehlen <= 0 ? "darf nicht mehr fehlen" : `darf noch ${q.darfNochFehlen}-mal fehlen`;
   return (
     <>
-      {ziel} · <span className={q.versaeumt > 0 ? "font-medium text-foreground" : undefined}>{puffer}</span>
+      {ziel} · <span className={q.versaeumt > 0 ? "font-medium text-ink" : undefined}>{puffer}</span>
     </>
   );
 }
@@ -72,10 +72,10 @@ function EinheitZeile({ einheit }: { einheit: Einheit }) {
   return (
     // Am Handy: Thema oben, darunter Datum und Stand; ab sm eine Zeile (Datum · Thema · Stand).
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2.5 sm:min-h-12 sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:gap-x-4">
-      <span className="col-span-2 text-sm font-medium text-foreground sm:order-2 sm:col-span-1 sm:truncate">
+      <span className="col-span-2 text-sm font-medium text-ink sm:order-2 sm:col-span-1 sm:truncate">
         {einheit.titel}
       </span>
-      <span className="text-[13px] tabular-nums text-muted-foreground sm:order-1 sm:text-sm">{wann}</span>
+      <span className="text-[13px] tabular-nums text-ink-2 sm:order-1 sm:text-sm">{wann}</span>
       <StatusPunkt ton={anwesenheitTon(einheit.status)} className="justify-self-end sm:order-3">
         {anwesenheitText(einheit.status, einheit.selbst)}
       </StatusPunkt>
@@ -95,7 +95,7 @@ export function AnwesenheitListe({
 }) {
   const dringend = istQuoteDringend(quote);
   const liste = (
-    <ul className="divide-y divide-linie">
+    <ul className="divide-y divide-hairline">
       {einheiten.map((einheit) => (
         <EinheitZeile key={einheit.id} einheit={einheit} />
       ))}
@@ -106,8 +106,8 @@ export function AnwesenheitListe({
     <Gruppe>
       <div className="px-4 pb-3.5 pt-4 sm:px-[18px]">
         <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-3">
-          <p className="text-[17px] font-semibold tracking-tight text-foreground">{standText(quote, einheiten.length)}</p>
-          <p className="text-[13px] text-muted-foreground sm:ml-auto sm:text-right">
+          <p className="text-[17px] font-semibold tracking-tight text-ink">{standText(quote, einheiten.length)}</p>
+          <p className="text-[13px] text-ink-2 sm:ml-auto sm:text-right">
             <Ziel q={quote} />
           </p>
         </div>
@@ -119,18 +119,18 @@ export function AnwesenheitListe({
           label={`Anwesenheit: ${quote.teilgenommen} von ${quote.gesamt} Einheiten besucht, nötig sind ${quote.benoetigt}`}
           className="mt-3"
         />
-        {dringend && <p className="mt-3 text-[13px] font-medium text-foreground">{quoteHinweis(quote, "verwaltung")}</p>}
+        {dringend && <p className="mt-3 text-[13px] font-medium text-ink">{quoteHinweis(quote, "verwaltung")}</p>}
       </div>
       {eingeklappt ? (
         <details className="group">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 px-4 text-[13px] font-medium text-primary hover:bg-muted/60 [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 px-4 text-[13px] font-medium text-action hover:bg-surface [&::-webkit-details-marker]:hidden">
             <Icon name="aufklappen" className="h-4 w-4 transition-transform group-open:rotate-180" />
             <span className="group-open:hidden">
               {einheiten.length} {einheitenWort(einheiten.length)} anzeigen
             </span>
             <span className="hidden group-open:inline">Einheiten ausblenden</span>
           </summary>
-          <div className="border-t border-linie">{liste}</div>
+          <div className="border-t border-hairline">{liste}</div>
         </details>
       ) : (
         liste

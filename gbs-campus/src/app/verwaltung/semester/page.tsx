@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { ladeMitRecht } from "@/lib/berechtigung";
+import { hatRecht, ladeMitRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { zahl } from "@/lib/einstellungen";
 import { alsTagText, deutscherTag, rueckmeldeFrist, rueckmeldeStand, semesterHatBegonnen } from "@/lib/semester";
@@ -12,7 +12,10 @@ import { einladungsZeitleiste, kalenderTagMonat, kurzZeitraum, ordneSemester } f
 import { Hinweis, LeererZustand } from "@/components/ui/hinweis";
 import { knopf } from "@/components/ui/knopf";
 import { Abschnitt, Gruppe } from "@/components/ui/liste";
-import { Seitenkopf } from "@/components/ui/seitenkopf";
+import { Prozessleiste } from "@/components/ui/prozessleiste";
+import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
+import { semesterWeg } from "@/lib/klarer-weg";
+import { ladeSemesterLage } from "@/lib/semester-lage-io";
 import { StatusPunkt, type StatusTon } from "@/components/ui/status-punkt";
 import { NeuesSemester, SemesterAktionen } from "./semester-aktionen";
 import { SemesterUmschalter } from "./semester-umschalter";
@@ -34,8 +37,8 @@ type SemesterZeile = {
 };
 
 /**
- * Semester (Oberflächenplan 09/2026): links die Semester — das laufende und das
- * nächste markiert —, rechts das gewählte (`?id=`) mit Rahmen und Fächern.
+ * Semester: links die Semester — das laufende und das nächste markiert —, rechts
+ * das gewählte (`?id=`) mit seinem Ablauf (Prozessleiste), Rahmen und Fächern.
  * Darunter der Weg ins nächste Semester als Zeitleiste mit den echten Daten.
  * „Neues Semester“ und „Bearbeiten“ öffnen das Formular im Blatt.
  *
@@ -63,18 +66,19 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
     return (
       <main>
         {kopf}
-        <div className="px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+        <Inhalt breite="lesen">
           <LeererZustand icon="ebenen" titel="Noch ist kein Semester angelegt">
             „Neues Semester“ oben rechts legt das erste an.
           </LeererZustand>
-        </div>
+        </Inhalt>
       </main>
     );
   }
 
   // Ein Blick auf das gewählte Semester: Teilnehmer (für das Semester Abgemeldete
   // zählen nicht), Abende und Fächer.
-  const [teilnahmen, termine, kurseinheiten] = await Promise.all([
+  const [lage, teilnahmen, termine, kurseinheiten] = await Promise.all([
+    ladeSemesterLage(gewaehlt.id, jetzt),
     prisma.teilnahme.groupBy({
       by: ["teilnahmeform"],
       where: { semesterId: gewaehlt.id, ...TEILNAHME_ZAEHLT },
@@ -129,27 +133,23 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
   return (
     <main>
       {kopf}
-      <div className="flex flex-col lg:grid lg:min-h-[calc(100dvh-64px)] lg:grid-cols-[300px_minmax(0,1fr)]">
-        <nav
-          aria-label="Semester"
-          className="order-2 border-t border-linie px-2.5 py-4 lg:order-none lg:border-r lg:border-t-0 lg:px-3"
-        >
-          <p className="px-3 pb-2 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-dezent lg:hidden">Alle Semester</p>
+      <Inhalt>
+      <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start">
+        <nav aria-label="Semester" className="order-2 lg:order-none">
+          <Abschnitt titel="Alle Semester" />
           <SemesterListe semester={aktuelle} gewaehltId={gewaehlt.id} zustand={zustand} />
           {fruehere.length > 0 && (
             <>
-              <p className="px-3 pb-1 pt-5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-dezent">
-                Frühere
-              </p>
+              <Abschnitt titel="Frühere" />
               <SemesterListe semester={fruehere} gewaehltId={gewaehlt.id} zustand={zustand} />
             </>
           )}
         </nav>
 
-        <section aria-labelledby="semester-titel" className="order-1 px-4 py-5 sm:px-6 lg:order-none lg:px-9 lg:py-7">
+        <section aria-labelledby="semester-titel" className="order-1 min-w-0 lg:order-none">
           <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
             <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 gap-y-1">
-              <h2 id="semester-titel" className="text-2xl font-semibold tracking-tight text-foreground lg:text-[26px]">
+              <h2 id="semester-titel" className="text-xl font-bold tracking-titel text-ink">
                 {gewaehlt.bezeichnung}
               </h2>
               <StatusPunkt ton={kopfZustand.ton}>{kopfZustand.text}</StatusPunkt>
@@ -174,14 +174,22 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
             />
           </div>
 
+          {lage && (
+            <Prozessleiste
+              className="mt-4"
+              label={`Ablauf ${gewaehlt.bezeichnung}`}
+              stand={semesterWeg(lage, { noten: hatRecht(benutzer, RECHT.NOTEN_VERWALTEN) })}
+            />
+          )}
+
           {!laufend && (
-            <Hinweis className="mt-4" titel="Zurzeit läuft kein Semester.">
+            <Hinweis ton="wait" className="mt-4" titel="Zurzeit läuft kein Semester.">
               Solange das so ist, bleibt die Teilnehmerliste leer und neue Anmeldungen bekommen keinen Semesterbezug. Ein
               Semester setzen Sie über „…“ neben „Bearbeiten“ als laufend.
             </Hinweis>
           )}
 
-          <div className="mt-4 grid gap-x-6 lg:grid-cols-2">
+          <div className="mt-7 grid gap-x-6 lg:grid-cols-2">
             <div>
               <Abschnitt titel="Rahmen" className="lg:mt-0" />
               <Gruppe>
@@ -207,7 +215,7 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
             <div className="mt-7 lg:mt-0">
               <Abschnitt titel="Fächer" className="lg:mt-0" />
               {kurseinheiten.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-linie px-4 py-6 text-center text-sm text-muted-foreground">
+                <p className="rounded-xl border border-dashed border-hairline px-4 py-6 text-center text-sm text-ink-2">
                   {gewaehlt.lehrjahr === null ? "Keinem Platz im Kursraster zugeordnet." : "Für diesen Platz im Kursraster sind keine Fächer hinterlegt."}
                 </p>
               ) : (
@@ -215,13 +223,13 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
                   {kurseinheiten.map((k) => (
                     <div key={k.id} className="flex min-h-12 items-center gap-3 px-4 py-2.5">
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-foreground">{k.fach.bezeichnung}</p>
+                        <p className="text-sm font-medium text-ink">{k.fach.bezeichnung}</p>
                         {kurzTitel(k.fach.bezeichnung, k.titel) && (
-                          <p className="text-[13px] text-muted-foreground">{kurzTitel(k.fach.bezeichnung, k.titel)}</p>
+                          <p className="text-[13px] text-ink-2">{kurzTitel(k.fach.bezeichnung, k.titel)}</p>
                         )}
                       </div>
                       {k.stunden !== null && (
-                        <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{`${k.stunden} Std.`}</span>
+                        <span className="shrink-0 text-sm tabular-nums text-ink-2">{`${k.stunden} Std.`}</span>
                       )}
                     </div>
                   ))}
@@ -233,6 +241,7 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
           {gewaehlt.istAktuell && <InsNaechsteSemester laufendId={gewaehlt.id} naechstes={naechstes} jetzt={jetzt} />}
         </section>
       </div>
+      </Inhalt>
     </main>
   );
 }
@@ -245,8 +254,8 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
 function Angabe({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-h-11 flex-col justify-center gap-0.5 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-start sm:gap-4">
-      <span className="shrink-0 text-[13px] text-muted-foreground sm:w-24">{label}</span>
-      <span className="min-w-0 text-sm text-foreground">{children}</span>
+      <span className="shrink-0 text-[13px] text-ink-2 sm:w-24">{label}</span>
+      <span className="min-w-0 text-sm text-ink">{children}</span>
     </div>
   );
 }
@@ -261,7 +270,7 @@ function SemesterListe({
   zustand: (s: SemesterZeile) => { ton: StatusTon; text: string } | null;
 }) {
   return (
-    <ul className="flex flex-col gap-0.5">
+    <ul className="divide-y divide-hairline overflow-hidden rounded-xl bg-card ring-1 ring-hairline">
       {semester.map((s) => {
         const z = zustand(s);
         const aktiv = s.id === gewaehltId;
@@ -270,16 +279,11 @@ function SemesterListe({
             <Link
               href={`/verwaltung/semester?id=${s.id}`}
               aria-current={aktiv ? "page" : undefined}
-              className={`block rounded-[10px] px-3 py-2.5 ${aktiv ? "bg-feld" : "hover:bg-muted"}`}
+              className={`block px-4 py-2.5 focus-visible:-outline-offset-2 ${aktiv ? "bg-action-soft" : "hover:bg-surface"}`}
             >
-              <span className={`block text-sm text-foreground ${z ? "font-semibold" : "font-medium"}`}>{s.bezeichnung}</span>
-              <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
-                {z && (
-                  <>
-                    <StatusPunkt ton={z.ton}>{z.text}</StatusPunkt>
-                    <span aria-hidden="true">·</span>
-                  </>
-                )}
+              <span className={`block text-sm text-ink ${z ? "font-semibold" : "font-medium"}`}>{s.bezeichnung}</span>
+              <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
+                {z && <StatusPunkt ton={z.ton}>{z.text}</StatusPunkt>}
                 {`${kurzZeitraum(s.start, s.ende)}${!z && s.lehrjahr !== null ? ` · Lehrjahr ${s.lehrjahr}` : ""}`}
               </span>
             </Link>
@@ -352,12 +356,16 @@ async function InsNaechsteSemester({
     else if (s === "abgemeldet") stand.abgemeldet++;
   }
 
+  const punkte = einladungsZeitleiste({ start: naechstes.start, offsetsTage: [o1, o2, o3], eingeladenAm, jetzt });
+  // Hervorgehoben wird der Knopf erst, wenn die Einladung wirklich dran ist.
+  const einladungDran = !eingeladenAm && einzuladen > 0 && punkte[0].wann === "jetzt";
+
   return (
     <>
       <Abschnitt titel="Ins nächste Semester" />
-      <div className="rounded-xl border border-linie bg-card px-5 py-4">
-        <p className="font-semibold text-foreground">{`Einladung ins ${naechstes.bezeichnung}`}</p>
-        <p className="text-[13px] text-muted-foreground">
+      <div className="rounded-xl bg-card px-4 py-4 ring-1 ring-hairline sm:px-5">
+        <p className="font-semibold text-ink">{`Einladung ins ${naechstes.bezeichnung}`}</p>
+        <p className="text-[13px] text-ink-2">
           {eingeladenAm
             ? `${eingeladene.length} eingeladen: ${stand.dabei} dabei · ${stand.offen} ohne Antwort · ${stand.abgemeldet} abgemeldet.` +
               (einzuladen > 0 ? ` ${einzuladen} ${einzuladen === 1 ? "ist" : "sind"} noch nicht eingeladen.` : "")
@@ -366,15 +374,13 @@ async function InsNaechsteSemester({
               : "Alle aus dem laufenden Semester haben dort schon eine Teilnahme."}
         </p>
         <div className="my-5">
-          <Zeitleiste
-            punkte={einladungsZeitleiste({ start: naechstes.start, offsetsTage: [o1, o2, o3], eingeladenAm, jetzt })}
-          />
+          <Zeitleiste punkte={punkte} />
         </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-          <Link href="/verwaltung/semesterueberleitung" className={`shrink-0 ${knopf(eingeladenAm ? "sekundaer" : "primaer")}`}>
+          <Link href="/verwaltung/semesterueberleitung" className={`shrink-0 ${knopf(einladungDran ? "primaer" : "sekundaer")}`}>
             {eingeladenAm ? "Rückmeldungen ansehen" : "Einladung vorbereiten …"}
           </Link>
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-[13px] text-ink-2">
             {eingeladenAm
               ? `Wer bis ${deutscherTag(rueckmeldeFrist(naechstes.start))} nicht antwortet, ist ab Semesterbeginn abgemeldet und lässt sich einzeln wieder aufnehmen.`
               : "Vor dem Versand kommt eine Rückfrage mit der Zahl der Empfänger. Wer nicht antwortet, ist ab Semesterbeginn abgemeldet und lässt sich einzeln wieder aufnehmen."}

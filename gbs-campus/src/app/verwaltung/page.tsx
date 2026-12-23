@@ -35,6 +35,10 @@ import { KalenderBlock } from "@/components/ui/anzeige";
 import { LeererZustand } from "@/components/ui/hinweis";
 import { knopf } from "@/components/ui/knopf";
 import { Abschnitt, Gruppe, Symbol, Zeile, type SymbolTon } from "@/components/ui/liste";
+import { JetztDranKasten, Prozessleiste } from "@/components/ui/prozessleiste";
+import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
+import { semesterWeg } from "@/lib/klarer-weg";
+import { ladeSemesterLage } from "@/lib/semester-lage-io";
 
 export const metadata = { title: "Heute" };
 export const dynamic = "force-dynamic";
@@ -57,9 +61,10 @@ const ANMELDUNG_SICHTBAR: Prisma.AnmeldungWhereInput = {
 };
 
 /**
- * „Heute“ (Oberflächenplan 09/2026): statt einer Kachelwand die Frage „Was ist
- * heute zu tun?“ — Aufgaben mit dem passenden Knopf daneben, darunter der
- * nächste Unterricht, rechts der Stand des Semesters.
+ * „Heute“ beantwortet eine Frage: Was ist jetzt zu tun? Oben die wichtigste
+ * Aufgabe als „Jetzt dran“ mit ihrem Knopf, darunter die übrigen, dann wo das
+ * laufende Semester steht (Prozessleiste) und der nächste Unterricht; rechts die
+ * Zahlen dazu.
  *
  * Alles kommt aus Daten, die es schon gibt, und jede Aufgabe, Zahl und Zeile
  * wird nur geladen und gezeigt, wenn das Konto das Recht dazu hat — wie früher
@@ -80,22 +85,17 @@ export default async function HeuteSeite() {
   }
 
   const jetzt = new Date();
-  const kopf = (
-    <>
-      <p className="text-sm font-medium text-muted-foreground">{tagLang(jetzt)}</p>
-      <h1 className="mt-0.5 text-[28px] font-semibold leading-tight tracking-tight">Heute</h1>
-    </>
-  );
+  const kopf = <Seitenkopf titel="Heute" untertitel={tagLang(jetzt)} />;
 
   if (!hatRecht(benutzer, RECHT.PERSON_LESEN_ALLE)) {
     return (
-      <main className="px-4 pb-10 pt-6 sm:px-6 lg:px-10 lg:pt-8">
+      <main>
         {kopf}
-        <div className="mt-6 max-w-xl">
+        <Inhalt breite="lesen">
           <LeererZustand icon="hinweis" titel="Noch kein Bereich freigeschaltet">
             Für Ihr Konto ist noch kein Verwaltungsbereich freigeschaltet.
           </LeererZustand>
-        </div>
+        </Inhalt>
       </main>
     );
   }
@@ -347,36 +347,64 @@ export default async function HeuteSeite() {
   const hoerer = teilnahmen.length - schueler;
   const letzterAbendVorbei = abende.letzterAbend !== null && terminVergangen(abende.letzterAbend, jetzt);
 
-  const zuletzt = darf.audit ? await ladeZuletzt(darf, jetzt) : [];
+  const [zuletzt, lage] = await Promise.all([
+    darf.audit ? ladeZuletzt(darf, jetzt) : Promise.resolve([]),
+    darf.semester && aktuelles ? ladeSemesterLage(aktuelles.id, jetzt) : Promise.resolve(null),
+  ]);
+
+  // Die erste Aufgabe ist „Jetzt dran“, alle weiteren stehen darunter — so ist
+  // auf einen Blick klar, womit es losgeht.
+  const [erste, ...weitere] = aufgaben;
 
   return (
-    <main className="px-4 pb-10 pt-6 sm:px-6 lg:px-10 lg:pt-8">
+    <main>
       {kopf}
-      <div className="mt-5 grid gap-x-9 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <Inhalt>
+      <div className="grid gap-x-8 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-          <Abschnitt titel="Zu erledigen" />
-          {aufgaben.length === 0 ? (
+          {!erste ? (
             <LeererZustand icon="bestaetigt" titel="Nichts zu erledigen">
               Alles auf dem aktuellen Stand.
             </LeererZustand>
           ) : (
+            <JetztDranKasten
+              dran={{
+                satz: erste.titel,
+                bei: "Sie",
+                unterzeile: erste.text,
+                dringlichkeit: erste.ton === "rot" ? "critical" : undefined,
+                ziel: erste.knopf,
+              }}
+            />
+          )}
+          {weitere.length > 0 && (
+            <>
+            <Abschnitt titel="Danach zu erledigen" className="mt-7" />
             <Gruppe>
-              {aufgaben.map((aufgabe, i) => (
+              {weitere.map((aufgabe) => (
                 // Knopf neben der Aufgabe, am Handy darunter — sonst bliebe dem Text kaum Platz.
                 <div key={aufgabe.schluessel} className="flex min-h-[66px] items-start gap-3 px-4 py-3 sm:items-center">
                   <Symbol icon={aufgabe.icon} ton={aufgabe.ton} />
                   <div className="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3">
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-foreground">{aufgabe.titel}</p>
-                      <p className="text-[13px] text-muted-foreground">{aufgabe.text}</p>
+                      <p className="text-sm font-semibold text-ink">{aufgabe.titel}</p>
+                      <p className="text-sm text-ink-2">{aufgabe.text}</p>
                     </div>
-                    <Link href={aufgabe.knopf.href} className={`${knopf(i === 0 ? "primaer" : "sekundaer")} w-fit shrink-0`}>
+                    <Link href={aufgabe.knopf.href} className={`${knopf("sekundaer")} w-fit shrink-0`}>
                       {aufgabe.knopf.text}
                     </Link>
                   </div>
                 </div>
               ))}
             </Gruppe>
+            </>
+          )}
+
+          {lage && (
+            <>
+              <Abschnitt titel={lage.bezeichnung} aktion={<Link href="/verwaltung/semester">Semester</Link>} />
+              <Prozessleiste label={`Ablauf ${lage.bezeichnung}`} stand={semesterWeg(lage, { noten: darf.noten })} />
+            </>
           )}
 
           {abend.length > 0 && (
@@ -390,13 +418,13 @@ export default async function HeuteSeite() {
                     <ul className="space-y-3">
                       {abend.map((t) => (
                         <li key={t.id} className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-2.5">
-                          <span className="text-sm font-semibold tabular-nums text-foreground">{uhrzeit(t.beginn)}</span>
+                          <span className="text-sm font-semibold tabular-nums text-ink">{uhrzeit(t.beginn)}</span>
                           <span className="min-w-0">
-                            <span className="block text-sm font-semibold text-foreground">
+                            <span className="block text-sm font-semibold text-ink">
                               {[t.kurseinheit?.fach.bezeichnung, t.thema ?? t.kurseinheit?.titel].filter(Boolean).join(" · ") ||
                                 "Unterricht"}
                             </span>
-                            <span className="block text-[13px] text-muted-foreground">
+                            <span className="block text-sm text-ink-2">
                               {[t.dozent ? `${t.dozent.vorname} ${t.dozent.nachname}` : null, t.ende ? `bis ${uhrzeit(t.ende)}` : null]
                                 .filter(Boolean)
                                 .join(" · ")}
@@ -405,11 +433,11 @@ export default async function HeuteSeite() {
                         </li>
                       ))}
                     </ul>
-                    <p className="mt-3 text-[13px] text-muted-foreground sm:hidden">
+                    <p className="mt-3 text-sm text-ink-2 sm:hidden">
                       {anzahl(abendTeilnehmer, "Teilnehmer", "Teilnehmer")}
                     </p>
                   </div>
-                  <span className="hidden shrink-0 text-[13px] text-muted-foreground sm:block">
+                  <span className="hidden shrink-0 text-sm text-ink-2 sm:block">
                     {anzahl(abendTeilnehmer, "Teilnehmer", "Teilnehmer")}
                   </span>
                 </div>
@@ -421,7 +449,7 @@ export default async function HeuteSeite() {
         <aside className="mt-7 min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0">
           {aktuelles && (
             <>
-              <Abschnitt titel={aktuelles.bezeichnung} />
+              <Abschnitt titel="Stand" />
               <Gruppe>
                 {darf.semester && (
                   <Zeile titel={abendText(abende)} untertitel={zeitraumText(aktuelles.start, aktuelles.ende, abende.wochentag)} />
@@ -462,8 +490,8 @@ export default async function HeuteSeite() {
               <Gruppe>
                 {folge ? (
                   <Zeile href="/verwaltung/semesterueberleitung">
-                    <p className="text-sm font-semibold text-foreground">{folge.bezeichnung}</p>
-                    <p className="text-[13px] text-muted-foreground">
+                    <p className="text-sm font-semibold text-ink">{folge.bezeichnung}</p>
+                    <p className="text-sm text-ink-2">
                       Beginnt am {kalendertag(folge.start, true)}.{" "}
                       {gestartet
                         ? `Eingeladen sind ${folge.teilnahmen.length}, zugesagt haben ${folge.teilnahmen.filter((t) => t.bestaetigtAm).length}.`
@@ -483,15 +511,16 @@ export default async function HeuteSeite() {
             <Abschnitt titel="Zuletzt" aktion={<Link href="/verwaltung/protokoll">Protokoll</Link>} />
             <Gruppe>
               {zuletzt.map((z, i) => (
-                <div key={`${z.am.getTime()}-${i}`} className="flex min-h-10 items-baseline gap-4 px-4 py-2.5 text-[13px]">
-                  <span className="w-12 shrink-0 tabular-nums text-muted-foreground">{tagMonat(z.am)}</span>
-                  <span className="min-w-0 text-foreground">{z.text}</span>
+                <div key={`${z.am.getTime()}-${i}`} className="flex min-h-10 items-baseline gap-4 px-4 py-2.5 text-sm">
+                  <span className="w-12 shrink-0 tabular-nums text-ink-2">{tagMonat(z.am)}</span>
+                  <span className="min-w-0 text-ink">{z.text}</span>
                 </div>
               ))}
             </Gruppe>
           </section>
         )}
       </div>
+      </Inhalt>
     </main>
   );
 }

@@ -210,8 +210,8 @@ export function AusbildungStatus({
     erfolg("status", { art: "ok", text: `Status auf „${antwort.daten.bezeichnung}“ geändert.` });
   }
 
-  const feld = "min-h-11 w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm";
-  const hinweis = "mt-2 text-[13px] text-muted-foreground";
+  const feld = "min-h-11 w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm";
+  const hinweis = "mt-2 text-[13px] text-ink-2";
 
   return (
     <section id={`ausbildung-${personId}`} aria-label="Status und Ausbildungsdaten" className="text-sm">
@@ -270,7 +270,7 @@ export function AusbildungStatus({
                   setGrund(e.target.value);
                   setMeldung(null);
                 }}
-                className="w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm"
+                className="w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm"
               />
             </div>
           </div>
@@ -290,7 +290,7 @@ export function AusbildungStatus({
         </>
       )}
 
-      <div className="mt-6 border-t border-linie pt-5">
+      <div className="mt-6 border-t border-hairline pt-5">
         <h3 className="font-semibold">Ausbildungsdaten</h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div>

@@ -48,7 +48,7 @@ export function SemesterWahl({
         <>
           <span className="sr-only">Semester: </span>
           {gewaehlt?.bezeichnung ?? "Semester"}
-          <Icon name="aufklappen" className="h-4 w-4 text-muted-foreground" />
+          <Icon name="aufklappen" className="h-4 w-4 text-ink-2" />
         </>
       }
     />

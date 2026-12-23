@@ -98,7 +98,7 @@ export function AuskunftAbrufen() {
 
   if (!token) {
     return (
-      <p className="mt-6 rounded-xl bg-credo-rot/10 px-4 py-3 text-sm text-foreground">
+      <p className="mt-6 rounded-xl bg-critical-soft px-4 py-3 text-sm text-ink">
         Der Link war unvollständig. Bitte öffnen Sie den Link aus der E-Mail vollständig, oder fordern Sie die
         Auskunft über die Schulverwaltung erneut an.
       </p>

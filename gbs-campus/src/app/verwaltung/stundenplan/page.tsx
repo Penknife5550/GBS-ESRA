@@ -177,22 +177,22 @@ export default async function StundenplanSeite({
         {abende.length > 0 && (
           <section aria-labelledby="quote-titel" className="mt-10">
             <Abschnitt titel={<span id="quote-titel">Anwesenheit je Teilnehmer</span>} />
-            <p className="mb-3 text-[13px] text-muted-foreground">
+            <p className="mb-3 text-[13px] text-ink-2">
               {`Nötig sind ${schwelle} % aller Abende. Anwesend und nachgearbeitet zählen, noch nicht erfasste und künftige Abende sind offen.`}
             </p>
             {quoten.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-linie px-4 py-6 text-center text-sm text-muted-foreground">
+              <p className="rounded-xl border border-dashed border-hairline px-4 py-6 text-center text-sm text-ink-2">
                 Für dieses Semester sind keine aktiven Teilnehmer eingetragen.
               </p>
             ) : (
-              <ul className="divide-y divide-linie overflow-hidden rounded-xl border border-linie bg-card">
+              <ul className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-card">
                 {quoten.map((z) => (
                   <li
                     key={z.teilnahmeId}
                     className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_220px_200px]"
                   >
-                    <span className="truncate text-sm text-foreground">{z.name}</span>
-                    <span className="col-start-1 row-start-2 text-[13px] text-muted-foreground sm:col-start-2 sm:row-start-1">
+                    <span className="truncate text-sm text-ink">{z.name}</span>
+                    <span className="col-start-1 row-start-2 text-[13px] text-ink-2 sm:col-start-2 sm:row-start-1">
                       {`${z.quote.teilgenommen} teilgenommen · ${z.quote.versaeumt} versäumt`}
                     </span>
                     <span className="col-start-2 row-span-2 row-start-1 flex items-center gap-2 sm:col-start-3 sm:row-span-1">
@@ -200,7 +200,7 @@ export default async function StundenplanSeite({
                           (kein Rot auf Rot); das Wort dahinter wiederholt den Zustand
                           für Sehende — der Chip nennt ihn Screenreadern schon. */}
                       <QuoteChip quote={z.quote} />
-                      <span aria-hidden="true" className="hidden text-xs text-muted-foreground sm:inline">
+                      <span aria-hidden="true" className="hidden text-xs text-ink-2 sm:inline">
                         {QUOTE_STIL[z.quote.zustand].label}
                       </span>
                     </span>

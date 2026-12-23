@@ -21,14 +21,14 @@ export function Bankverbindung({ personId, hinterlegt }: { personId: string; hin
   const [fehler, setFehler] = useState<string | null>(null);
 
   if (!hinterlegt) {
-    return <span className="text-muted-foreground">keine hinterlegt</span>;
+    return <span className="text-ink-2">keine hinterlegt</span>;
   }
 
   if (iban) {
     return (
       <span className="inline-flex flex-wrap items-baseline gap-x-2">
         <span className="font-mono">{iban}</span>
-        {inhaber && <span className="text-xs text-muted-foreground">({inhaber})</span>}
+        {inhaber && <span className="text-xs text-ink-2">({inhaber})</span>}
         <button
           type="button"
           onClick={() => {
@@ -75,7 +75,7 @@ export function Bankverbindung({ personId, hinterlegt }: { personId: string; hin
       >
         {laeuft ? "wird geladen …" : "vollständig anzeigen"}
       </button>
-      {fehler && <span className="text-xs text-credo-rot">{fehler}</span>}
+      {fehler && <span className="text-xs text-critical">{fehler}</span>}
     </span>
   );
 }

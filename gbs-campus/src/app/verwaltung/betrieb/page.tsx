@@ -11,7 +11,9 @@ import { SCHLUESSEL_EINGANG } from "@/lib/anmelde-schutz";
 import { ladeGesamtgrenzen, zaehlstand } from "@/lib/anmelde-schutz-io";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
 import { Abschnitt, Gruppe, Zeile } from "@/components/ui/liste";
+import { JetztDranKasten } from "@/components/ui/prozessleiste";
 import { StatusPunkt } from "@/components/ui/status-punkt";
+import { betriebJetzt } from "@/lib/klarer-weg";
 import { Hinweis } from "@/components/ui/hinweis";
 import { knopf } from "@/components/ui/knopf";
 
@@ -184,6 +186,19 @@ export default async function BetriebSeite() {
     <main>
       <Seitenkopf titel="Betrieb" />
       <Inhalt breite="lesen">
+        <JetztDranKasten
+          className="mb-7 rounded-xl bg-card ring-1 ring-hairline"
+          dran={betriebJetzt({
+            ohneEmpfaenger: empfaengerVerwaltung === 0,
+            workerAusgefallen,
+            nichtZugestellt: anzahlFehler,
+            wartend: wartend.length,
+            dmsFehlt: !dmsEingerichtet,
+            dmsOffen,
+            anmeldegrenze: gesamtgrenzeGegriffen,
+          })}
+        />
+
         <Abschnitt titel="E-Mail" />
         <Gruppe>
           <LageZeile titel="Nicht zugestellte E-Mails" text="insgesamt">
@@ -197,7 +212,7 @@ export default async function BetriebSeite() {
             )}
           </LageZeile>
           <LageZeile titel="Zuletzt erfolgreich versendet">
-            <span className="text-[13px] tabular-nums text-muted-foreground">
+            <span className="text-[13px] tabular-nums text-ink-2">
               {letzte?.gesendetAm ? datumZeit(letzte.gesendetAm) : "noch keine"}
             </span>
           </LageZeile>
@@ -215,13 +230,13 @@ export default async function BetriebSeite() {
           </LageZeile>
         </Gruppe>
         {(anzahlFehler > 0 || wartend.length > 0) && (
-          <Hinweis className="mt-3">
+          <Hinweis ton="wait" className="mt-3">
             Für alle ohne Passwort ist der Anmeldelink per E-Mail der einzige Weg ins Portal. Wenn hier
             Fehler stehen, kommen die betroffenen Personen nicht hinein — und merken es selbst nicht.
           </Hinweis>
         )}
         {empfaengerVerwaltung === 0 && (
-          <Hinweis className="mt-3">
+          <Hinweis ton="wait" className="mt-3">
             Niemand bekommt Verwaltungsmeldungen. Wer sich über „Ich komme nicht mehr rein“ meldet, erreicht damit
             keinen Menschen — die Meldung landet nur als Fehlerzeile unten in dieser Liste. Bitte jemandem die Rolle
             Schulleiter oder Verwaltung geben und darauf achten, dass sein Status nicht Automatik-Mails abschaltet
@@ -243,14 +258,14 @@ export default async function BetriebSeite() {
           </LageZeile>
         </Gruppe>
         {workerAusgefallen && (
-          <Hinweis className="mt-3">
+          <Hinweis ton="wait" className="mt-3">
             Seit über 26 Stunden kein Lebenszeichen des Workers. Ohne ihn gehen keine Erinnerungen zur
             Semesterüberleitung raus, und abgelaufene Anmeldeentwürfe werden nicht gelöscht. Bitte den
             Dienst „worker“ auf dem Server prüfen (Container-Log unter „[WORKER]“).
           </Hinweis>
         )}
         {workerFehlerFrisch && letzterWorkerFehler && (
-          <Hinweis className="mt-3">
+          <Hinweis ton="wait" className="mt-3">
             Am {datumZeit(letzterWorkerFehler.erstelltAm)} ist ein Lauf gescheitert (
             {letzterWorkerFehler.objektId === "CRON" ? "Cron-Endpunkt" : "Worker"}
             {fehlerTeillaeufe ? `, Teilläufe: ${fehlerTeillaeufe}` : ""}). Einzelheiten stehen im
@@ -258,7 +273,7 @@ export default async function BetriebSeite() {
           </Hinweis>
         )}
         {aufraeumenUeberfaellig && (
-          <Hinweis className="mt-3">
+          <Hinweis ton="wait" className="mt-3">
             Der Aufräumlauf ist die einzige Stelle, die abgelaufene Anmeldeentwürfe mit ihren
             personenbezogenen Angaben löscht (Art. 5 Abs. 1 lit. e DSGVO). Er läuft stündlich im Worker
             und steht im Protokoll, wenn er etwas gelöscht hat, sonst spätestens alle 12 Stunden je
@@ -284,7 +299,7 @@ export default async function BetriebSeite() {
           </LageZeile>
         </Gruppe>
         {!dmsEingerichtet && (
-          <Hinweis className="mt-3">
+          <Hinweis ton="wait" className="mt-3">
             Es ist keine DMS-Adresse eingerichtet (DMS_EMAIL). Honorar-Belege und Zeugnis-Archivkopien
             werden erzeugt, aber nicht zugestellt, und bleiben hier als offen stehen. Eintragen lässt sich
             die Adresse unter Einstellungen → E-Mail-Versand (Administrator), ohne Neustart — danach
@@ -292,7 +307,7 @@ export default async function BetriebSeite() {
           </Hinweis>
         )}
         {dmsEingerichtet && dmsOffen > 0 && (
-          <Hinweis className="mt-3">
+          <Hinweis ton="wait" className="mt-3">
             Nachsenden können die jeweils Berechtigten: Honorarsatz-Belege unter Honorar → Sätze,
             Zahlungsbelege in der einzelnen Abrechnung (Honorar → Abrechnungen), Zeugnisse unter Noten &amp;
             Zeugnisse („An das DMS nachsenden“). Warum der Versand gescheitert ist, steht unten unter
@@ -391,8 +406,8 @@ export default async function BetriebSeite() {
 function LageZeile({ titel, text, children }: { titel: string; text?: ReactNode; children?: ReactNode }) {
   return (
     <Zeile rechts={children}>
-      <p className="text-sm font-semibold text-foreground">{titel}</p>
-      {text && <p className="text-[13px] text-muted-foreground">{text}</p>}
+      <p className="text-sm font-semibold text-ink">{titel}</p>
+      {text && <p className="text-[13px] text-ink-2">{text}</p>}
     </Zeile>
   );
 }
@@ -411,11 +426,11 @@ function VersandZeile({
 }) {
   return (
     <div className="flex flex-col gap-0.5 px-4 py-2.5 sm:flex-row sm:gap-4">
-      <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground sm:w-36 sm:pt-px">{datumZeit(am)}</span>
+      <span className="shrink-0 text-[13px] tabular-nums text-ink-2 sm:w-36 sm:pt-px">{datumZeit(am)}</span>
       <div className="min-w-0 flex-1">
-        <p className="break-words text-sm font-medium text-foreground">{empfaenger}</p>
-        <p className="break-words text-[13px] text-muted-foreground">{betreff}</p>
-        {fehler && <p className="break-words text-[13px] text-muted-foreground">Fehler: {fehler}</p>}
+        <p className="break-words text-sm font-medium text-ink">{empfaenger}</p>
+        <p className="break-words text-[13px] text-ink-2">{betreff}</p>
+        {fehler && <p className="break-words text-[13px] text-ink-2">Fehler: {fehler}</p>}
       </div>
     </div>
   );

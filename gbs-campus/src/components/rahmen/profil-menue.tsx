@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * GBS Campus — Profil unten in der Leiste
+ * GBS Campus — Profil rechts im Kopf
  *
- * Name, Rolle und dahinter „Meine Daten“ und „Abmelden“ — statt eines
- * Abmelde-Knopfs oben auf jeder Seite. Abgemeldet wird wie bisher erst, wenn der
- * Server es bestätigt hat (siehe `abmelden-knopf.tsx`); scheitert es, steht die
- * Meldung unter dem Namen.
+ * Name, Rolle und dahinter die eigenen Seiten und „Abmelden“ — statt eines
+ * Abmelde-Knopfs oben auf jeder Seite. Abgemeldet wird erst, wenn der Server es
+ * bestätigt hat; scheitert es, steht die Meldung unter dem Kopf. Sonst sähe die
+ * Seite abgemeldet aus, während das Konto auf dem Gerät noch offen ist.
  */
 
 import { useRouter } from "next/navigation";
@@ -14,9 +14,9 @@ import { useState } from "react";
 import { Icon } from "@/components/icons";
 import { Menue } from "@/components/ui/menue";
 import { sendeAnfrage } from "@/lib/api-client";
-import { EIGENE_DATEN_PFAD } from "@/lib/navigation";
+import type { NavPunkt } from "@/lib/navigation";
 
-export function ProfilMenue({ name, initialen, rolle }: { name: string; initialen: string; rolle: string }) {
+export function useAbmelden() {
   const router = useRouter();
   const [fehler, setFehler] = useState<string | null>(null);
 
@@ -31,34 +31,54 @@ export function ProfilMenue({ name, initialen, rolle }: { name: string; initiale
     router.refresh();
   }
 
+  return { abmelden, fehler };
+}
+
+export function ProfilMenue({
+  name,
+  initialen,
+  rolle,
+  persoenlich,
+  mitNamen,
+  abmelden,
+}: {
+  name: string;
+  initialen: string;
+  rolle: string;
+  persoenlich: NavPunkt[];
+  /** Name und Rolle neben dem Zeichen, wo im Kopf Platz ist. */
+  mitNamen: boolean;
+  abmelden: () => void;
+}) {
   return (
-    <div>
-      <Menue
-        label="Profil"
-        ausrichtung="oben"
-        ausloeserKlasse="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-feld/70"
-        ausloeser={
-          <>
-            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
-              {initialen}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-semibold leading-tight text-foreground">{name}</span>
-              <span className="block truncate text-[11.5px] text-muted-foreground">{rolle}</span>
-            </span>
-            <Icon name="auswahl" className="h-4 w-4 shrink-0 text-dezent" />
-          </>
-        }
-        punkte={[
-          { text: "Meine Daten", icon: "profil", href: EIGENE_DATEN_PFAD },
-          { text: "Abmelden", icon: "abmelden", aktion: abmelden, trenner: true },
-        ]}
-      />
-      {fehler && (
-        <p role="alert" className="mt-1 px-2 text-xs text-credo-rot">
-          {fehler}
-        </p>
-      )}
-    </div>
+    <Menue
+      label="Profil"
+      kopf={
+        <>
+          <span className="block truncate text-sm font-semibold text-ink">{name}</span>
+          <span className="block truncate text-xs text-ink-2">{rolle}</span>
+        </>
+      }
+      ausloeserKlasse="flex h-11 items-center gap-2.5 rounded-lg px-1.5 text-left hover:bg-neutral-soft lg:h-10"
+      ausloeser={
+        <>
+          <span className={mitNamen ? "sr-only sm:not-sr-only sm:block sm:text-right" : "sr-only"}>
+            <span className="block text-sm font-medium leading-tight text-ink">{name}</span>
+            <span className="block text-xs text-ink-2">{rolle}</span>
+          </span>
+          <span
+            aria-hidden="true"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-action text-2xs font-bold text-action-foreground"
+          >
+            {initialen}
+          </span>
+          <Icon name="aufklappen" className="h-3.5 w-3.5 shrink-0 text-ink-2" />
+        </>
+      }
+      punkte={[
+        ...persoenlich.map((p) => ({ text: p.titel, icon: p.icon, href: p.pfad })),
+        { text: "Abmelden", icon: "abmelden" as const, aktion: abmelden, trenner: persoenlich.length > 0 },
+      ]}
+    />
   );
 }

@@ -52,7 +52,7 @@ type Kurs = {
 
 type Entwurf = { ergebnis: string; punkte: string; note: string };
 
-const feldKlasse = "min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm lg:min-h-10";
+const feldKlasse = "min-h-11 w-full rounded-lg border border-ink-2 bg-card px-3 py-2 text-sm lg:min-h-10";
 /** Spalten ab sm: Fach · Ergebnis · Punkte · Note (Kopfzeile und Zeilen teilen sie). */
 const spalten = "sm:grid-cols-[minmax(0,1fr)_12rem_5.5rem_8rem]";
 
@@ -228,7 +228,7 @@ export function NotenInline({
       <button
         type="button"
         onClick={() => setOffen(true)}
-        className="-my-3 inline-flex min-h-11 items-center rounded-md px-1.5 hover:bg-muted lg:-my-1.5 lg:min-h-8"
+        className="-my-3 inline-flex min-h-11 items-center rounded-md px-1.5 hover:bg-neutral-soft lg:-my-1.5 lg:min-h-8"
       >
         Noten eintragen
       </button>
@@ -254,21 +254,21 @@ export function NotenInline({
         }
       >
         {/* Das Blatt steht im Kopf des Abschnitts — Schrift hier ausdrücklich zurücksetzen. */}
-        <div className="text-sm font-normal text-foreground">
-          <p id={hinweisId} className="text-[13px] text-muted-foreground">
+        <div className="text-sm font-normal text-ink">
+          <p id={hinweisId} className="text-[13px] text-ink-2">
             Pflicht ist nur das Ergebnis; Punkte und Note sind optional (nur wo benotet wird). Eine gesetzte Bewertung
             lässt sich ändern, aber nicht entfernen.
           </p>
           <div
             aria-hidden="true"
-            className={`mt-4 hidden gap-3 border-b border-linie pb-2 text-xs font-medium text-muted-foreground sm:grid ${spalten}`}
+            className={`mt-4 hidden gap-3 border-b border-hairline pb-2 text-xs font-medium text-ink-2 sm:grid ${spalten}`}
           >
             <span>Fach</span>
             <span>Ergebnis</span>
             <span>Punkte</span>
             <span>Note</span>
           </div>
-          <ul className="divide-y divide-linie">
+          <ul className="divide-y divide-hairline">
             {kurseinheiten.map((k) => {
               const jetzt = angezeigt(k, entwurf);
               const geaendert = jetzt.ergebnis !== "" && !gleich(jetzt, ausWert(k.wert));
@@ -277,15 +277,15 @@ export function NotenInline({
                 <li key={k.kurseinheitId} className={`grid gap-3 py-3.5 sm:items-center ${spalten}`}>
                   <div className="min-w-0">
                     <p className="font-medium">{k.fach}</p>
-                    <p className="text-[13px] text-muted-foreground">{k.titel}</p>
+                    <p className="text-[13px] text-ink-2">{k.titel}</p>
                     {geaendert && (
-                      <span className="mt-1 inline-flex rounded-full bg-credo-gelb/25 px-2 py-0.5 text-xs font-medium text-foreground">
+                      <span className="mt-1 inline-flex rounded-full bg-wait-soft px-2 py-0.5 text-xs font-medium text-ink">
                         ungespeichert
                       </span>
                     )}
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-muted-foreground sm:sr-only" htmlFor={`erg-${k.kurseinheitId}`}>
+                    <label className="mb-1 block text-xs font-medium text-ink-2 sm:sr-only" htmlFor={`erg-${k.kurseinheitId}`}>
                       Ergebnis<span className="sr-only"> {k.fach}</span>
                     </label>
                     <select
@@ -310,7 +310,7 @@ export function NotenInline({
                   {/* Am Handy Punkte und Note nebeneinander, ab sm eigene Spalten. */}
                   <div className="grid grid-cols-2 gap-3 sm:contents">
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-muted-foreground sm:sr-only" htmlFor={`pkt-${k.kurseinheitId}`}>
+                      <label className="mb-1 block text-xs font-medium text-ink-2 sm:sr-only" htmlFor={`pkt-${k.kurseinheitId}`}>
                         Punkte<span className="sr-only"> {k.fach}</span>
                       </label>
                       <input
@@ -326,7 +326,7 @@ export function NotenInline({
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-muted-foreground sm:sr-only" htmlFor={`note-${k.kurseinheitId}`}>
+                      <label className="mb-1 block text-xs font-medium text-ink-2 sm:sr-only" htmlFor={`note-${k.kurseinheitId}`}>
                         Note<span className="sr-only"> {k.fach}</span>
                       </label>
                       <input

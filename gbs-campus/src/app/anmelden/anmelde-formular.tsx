@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { sendeAnfrage } from "@/lib/api-client";
 import { knopf } from "@/components/ui/knopf";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
-import { FELD, FELD_TITEL } from "./oeffentlich";
+import { FELD, FELD_TITEL, Wegweiser } from "./oeffentlich";
 
 export function AnmeldeFormular({ linkFehler }: { linkFehler: string | null }) {
   const [email, setEmail] = useState("");
@@ -59,7 +59,7 @@ export function AnmeldeFormular({ linkFehler }: { linkFehler: string | null }) {
 
   return (
     <>
-      {linkFehler && <p className="mt-6 rounded-xl bg-credo-rot/10 px-4 py-3 text-sm text-foreground">{linkFehler}</p>}
+      {linkFehler && <p className="mt-6 rounded-xl bg-critical-soft px-4 py-3 text-sm text-ink">{linkFehler}</p>}
 
       <form onSubmit={absenden} className="mt-7">
         <label htmlFor="email" className={FELD_TITEL}>
@@ -75,7 +75,7 @@ export function AnmeldeFormular({ linkFehler }: { linkFehler: string | null }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           disabled={zustand !== "bereit"}
-          className={`${FELD} h-12 border-input`}
+          className={`${FELD} h-12 border-ink-2`}
         />
 
         <button type="submit" disabled={zustand !== "bereit"} className={`${knopf("primaer", "gross")} mt-3.5`}>
@@ -86,11 +86,23 @@ export function AnmeldeFormular({ linkFehler }: { linkFehler: string | null }) {
       <MeldungsBox meldung={meldung} className="mt-4" />
 
       {zustand === "gesendet" && (
+        <Wegweiser
+          className="mt-6"
+          titel="So geht es weiter"
+          schritte={[
+            { titel: "Link angefordert", erledigt: true },
+            { titel: "E-Mail öffnen", text: "Nichts da? Bitte auch im Spam-Ordner nachsehen." },
+            { titel: "Auf den Link klicken", text: "Dann sind Sie im Portal. Dieses Fenster können Sie schließen." },
+          ]}
+        />
+      )}
+
+      {zustand === "gesendet" && (
         <button
           ref={andereAdresseKnopf}
           type="button"
           onClick={andereAdresse}
-          className={`${knopf("sekundaer", "gross")} mt-3`}
+          className={`${knopf("sekundaer", "gross")} mt-6`}
         >
           Andere Adresse eingeben
         </button>

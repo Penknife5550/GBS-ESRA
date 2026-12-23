@@ -32,7 +32,7 @@ export function SemesterWahl({
         <>
           <span className="sr-only">Semester: </span>
           <span className="truncate">{gewaehlt?.bezeichnung ?? "Semester"}</span>
-          <Icon name="aufklappen" className="h-4 w-4 shrink-0 text-dezent" />
+          <Icon name="aufklappen" className="h-4 w-4 shrink-0 text-ink-2" />
         </>
       }
       punkte={semesters.map((s) => ({

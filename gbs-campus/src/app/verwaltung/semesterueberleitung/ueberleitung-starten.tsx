@@ -97,11 +97,11 @@ export function UeberleitungStarten({ ziele, laufend }: { ziele: Ziel[]; laufend
   }
 
   return (
-    <section aria-labelledby="ueberleitung-titel" className="rounded-xl border border-linie bg-card px-5 py-4">
-      <h2 id="ueberleitung-titel" className="text-[15px] font-semibold text-foreground">
+    <section aria-labelledby="ueberleitung-titel" className="rounded-xl border border-hairline bg-card px-5 py-4">
+      <h2 id="ueberleitung-titel" className="text-[15px] font-semibold text-ink">
         {`Einladung ins ${ziel.bezeichnung}`}
       </h2>
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-[13px] text-ink-2">
         {ziel.einzuladen > 0
           ? `Alle ${ziel.einzuladen} aus dem ${laufend} bekommen eine Mail mit „Ich bin dabei“ oder „Ich bin raus“.`
           : `Aus dem ${laufend} ist niemand mehr einzuladen — alle haben dort schon eine Teilnahme.`}
@@ -116,7 +116,7 @@ export function UeberleitungStarten({ ziele, laufend }: { ziele: Ziel[]; laufend
             id="zielsemester"
             value={ziel.id}
             onChange={(e) => setZielId(e.target.value)}
-            className="mt-1.5 h-11 w-full rounded-lg border border-input bg-background px-4 text-sm lg:h-10"
+            className="mt-1.5 h-11 w-full rounded-lg border border-ink-2 bg-card px-4 text-sm lg:h-10"
           >
             {ziele.map((z) => (
               <option key={z.id} value={z.id}>
@@ -132,7 +132,7 @@ export function UeberleitungStarten({ ziele, laufend }: { ziele: Ziel[]; laufend
       </div>
 
       {ziel?.keineErinnerungMehr && (
-        <p id="ueberleitung-keine-erinnerung" className="mb-4 rounded-xl bg-credo-gelb/15 px-4 py-3 text-sm">
+        <p id="ueberleitung-keine-erinnerung" className="mb-4 rounded-xl bg-wait-soft px-4 py-3 text-sm">
           Für dieses Semester folgt keine Erinnerung mehr — alle Stichtage sind erreicht. Eine nicht zugestellte
           Einladung wird deshalb nicht von selbst wiederholt: Bitte prüfen Sie nach dem Start unten unter „Stand der
           Rückmeldungen“, ob alle Einladungen zugestellt wurden, und senden Sie sie dort bei Bedarf erneut.
@@ -149,7 +149,7 @@ export function UeberleitungStarten({ ziele, laufend }: { ziele: Ziel[]; laufend
         >
           {laeuft ? "Wird gestartet …" : "Überleitung starten …"}
         </button>
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-[13px] text-ink-2">
           Vor dem Versand kommt eine Rückfrage mit der Zahl der Empfänger. Ein zweiter Start lädt niemanden doppelt ein.
         </p>
       </div>

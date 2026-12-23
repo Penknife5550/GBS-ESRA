@@ -1,62 +1,76 @@
 /**
  * GBS Campus — Seitenkopf
  *
- * Die Werkzeugleiste oben auf jeder Seite (Oberflächenplan 09/2026): links der
- * Titel, daneben Umschalter oder Filter, rechts die Aktionen, darunter eine
- * feine Linie. Am Handy steht der Titel groß über allem. Ein Rückweg
- * („‹ Personen“) ersetzt auf Unterseiten die frühere Zurück-Leiste; auf den
- * Hauptseiten braucht es keinen, dort führt die Leiste links.
- *
- * Ohne `titel` zeigt der Kopf nur Rückweg und Aktionen — für Seiten, die ihren
- * Namen groß im Inhalt tragen (etwa die Personenakte).
+ * Auf jeder Seite derselbe Kopf wie im CREDO HR-Portal („Klarer Weg“): auf
+ * Unterseiten der Pfad darüber („Personen › Akte“), der Titel in 28 px, daneben
+ * der Zustand als Statuspille, darunter eine Zeile Zusammenhang, rechts genau
+ * EINE Hauptaktion und dahinter „…“ für alles Seltene. Umschalter und Filter
+ * stehen darunter in einer eigenen Zeile.
  */
 
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/icons";
+import { LadeHinweis } from "./lade-hinweis";
+
+/** Gemeinsame Breite und Ränder von Kopf, Seitenkopf und Inhalt. */
+export const SEITENBREITE = "mx-auto w-full max-w-7xl px-4 sm:px-6";
 
 export function Seitenkopf({
   titel,
   untertitel,
   zurueck,
+  pfad,
+  status,
   aktionen,
   children,
 }: {
-  titel?: ReactNode;
+  titel: ReactNode;
   untertitel?: ReactNode;
+  /** Die Ebene darüber; steht als Pfad über dem Titel. */
   zurueck?: { href: string; text: string };
+  /** Letzter Eintrag des Pfads, wenn er anders heißen soll als der Titel. */
+  pfad?: ReactNode;
+  /** Zustand neben dem Titel, z. B. eine `Badge`. */
+  status?: ReactNode;
   aktionen?: ReactNode;
-  /** Umschalter oder Filter neben dem Titel, z. B. ein `Segment`. */
+  /** Umschalter oder Filter unter dem Titel, z. B. ein `Segment`. */
   children?: ReactNode;
 }) {
   return (
-    <header className="border-b border-linie bg-background px-4 pb-3 pt-4 sm:px-6 lg:px-8 lg:py-0">
-      <div className="flex flex-col gap-3 lg:min-h-14 lg:flex-row lg:items-center lg:gap-4 lg:py-2.5">
-        {(zurueck || titel) && (
-          <div className="flex min-w-0 flex-col gap-1 lg:flex-row lg:items-center lg:gap-4">
-            {zurueck && (
+    <header className={`${SEITENBREITE} pt-5 lg:pt-7`}>
+      {zurueck && (
+        <nav aria-label="Pfad" className="mb-1.5">
+          <ol className="flex flex-wrap items-center gap-x-1.5 text-sm text-ink-2">
+            <li>
               <Link
                 href={zurueck.href}
-                className="-ml-1 inline-flex w-fit items-center gap-0.5 rounded-md px-1 text-sm font-medium text-primary hover:bg-muted"
+                className="inline-flex min-h-8 items-center rounded-md font-medium text-ink-2 underline-offset-2 hover:text-ink hover:underline"
               >
-                <Icon name="zurueck" className="h-4 w-4" />
                 {zurueck.text}
+                <LadeHinweis className="ml-1.5" />
               </Link>
-            )}
-            {titel && (
-              <div className="min-w-0">
-                <h1 className="text-[28px] font-bold leading-tight tracking-tight text-foreground lg:text-lg lg:font-semibold">
-                  {titel}
-                </h1>
-                {untertitel && <p className="text-sm text-muted-foreground lg:hidden">{untertitel}</p>}
-              </div>
-            )}
-            {titel && untertitel && <span className="hidden text-sm text-muted-foreground lg:inline">{untertitel}</span>}
+            </li>
+            <li aria-hidden="true">
+              <Icon name="weiter" className="h-3.5 w-3.5 text-ink-3" />
+            </li>
+            <li aria-current="page" className="min-w-0 truncate">
+              {pfad ?? titel}
+            </li>
+          </ol>
+        </nav>
+      )}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <h1 className="min-w-0 hyphens-auto text-titel font-bold tracking-titel text-ink wrap-break-word">{titel}</h1>
+            {status}
           </div>
-        )}
-        {children && <div className="min-w-0 lg:flex-1">{children}</div>}
-        {aktionen && <div className="flex flex-wrap items-center gap-2 lg:ml-auto lg:flex-nowrap">{aktionen}</div>}
+          {untertitel && <div className="mt-1 text-sm text-ink-2">{untertitel}</div>}
+        </div>
+        {aktionen && <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{aktionen}</div>}
       </div>
+      {children && <div className="mt-4 min-w-0">{children}</div>}
     </header>
   );
 }
@@ -64,17 +78,22 @@ export function Seitenkopf({
 /**
  * Der Inhaltsbereich unter dem Seitenkopf mit den gemeinsamen Rändern. `breite`
  * begrenzt Lesetexte („lesen“, etwa eine Anmeldung) oder lässt Listen und
- * Tabellen die ganze Breite nutzen („voll“).
+ * Tabellen die ganze Breite nutzen („voll“) — immer linksbündig zum Titel.
  */
 export function Inhalt({
   children,
   breite = "voll",
+  innen = "",
   className = "",
 }: {
   children: ReactNode;
   breite?: "voll" | "mittel" | "lesen";
+  /** Klassen für den begrenzten Bereich, etwa der Abstand zwischen Karten. */
+  innen?: string;
   className?: string;
 }) {
   const max = breite === "lesen" ? "max-w-3xl" : breite === "mittel" ? "max-w-5xl" : "";
-  return <div className={`px-4 py-5 sm:px-6 lg:px-8 lg:py-6 ${max} ${className}`}>{children}</div>;
+  return (
+    <div className={`${SEITENBREITE} py-5 lg:py-6 ${className}`}>{max || innen ? <div className={`${max} ${innen}`}>{children}</div> : children}</div>
+  );
 }

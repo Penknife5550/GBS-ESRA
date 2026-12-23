@@ -54,27 +54,27 @@ export function Blatt({
         // Klick auf den abgedunkelten Rand (das Dialog-Element selbst) schließt.
         if (ereignis.target === ref.current) onSchliessen();
       }}
-      className={`blatt fixed inset-x-0 bottom-0 m-0 mt-auto flex max-h-[92dvh] w-full max-w-none flex-col rounded-t-2xl bg-background p-0 text-foreground shadow-xl sm:inset-0 sm:m-auto sm:h-fit sm:rounded-2xl ${
+      className={`blatt fixed inset-x-0 bottom-0 m-0 mt-auto flex max-h-[92dvh] w-full max-w-none flex-col rounded-t-xl bg-card p-0 text-ink shadow-overlay sm:inset-0 sm:m-auto sm:h-fit sm:rounded-xl ${
         breit ? "sm:max-w-3xl" : "sm:max-w-lg"
       } [&:not([open])]:hidden`}
     >
-      <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-input sm:hidden" aria-hidden="true" />
-      <div className="flex items-center gap-3 border-b border-linie px-5 py-3.5">
-        <h2 id={titelId} className="text-base font-semibold">
+      <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-ink-3 sm:hidden" aria-hidden="true" />
+      <div className="flex items-center gap-3 border-b border-hairline px-5 py-3.5">
+        <h2 id={titelId} className="text-base font-bold">
           {titel}
         </h2>
         <button
           type="button"
           onClick={onSchliessen}
           aria-label="Schließen"
-          className="-mr-2 ml-auto grid h-11 w-11 place-items-center rounded-full text-muted-foreground hover:bg-muted lg:h-9 lg:w-9"
+          className="-mr-2 ml-auto grid h-11 w-11 place-items-center rounded-lg text-ink-2 hover:bg-neutral-soft lg:h-9 lg:w-9"
         >
           <Icon name="schliessen" className="h-5 w-5" />
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
       {fuss && (
-        <div className="flex flex-wrap justify-end gap-2 border-t border-linie px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-hairline px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {fuss}
         </div>
       )}

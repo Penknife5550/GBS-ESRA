@@ -5,7 +5,7 @@
  * Projekt nicht installiert, und der Tech-Stack wird nicht im Vorbeigehen
  * erweitert. Alle Icons teilen denselben ruhigen CREDO-Strich (einfarbig
  * `currentColor`, dünn, runde Enden) — die Farbe steuert der Aufrufer über die
- * Textfarbe (z. B. `text-primary`). Rein dekorativ, deshalb `aria-hidden`.
+ * Textfarbe (z. B. `text-action`). Rein dekorativ, deshalb `aria-hidden`.
  *
  * Die Symbole für Rahmen und Bedienelemente (ab „heute“) sind die Pfade der
  * Lucide-Icons (ISC-Lizenz, lucide.dev) — übernommen statt nachgebaut, damit sie

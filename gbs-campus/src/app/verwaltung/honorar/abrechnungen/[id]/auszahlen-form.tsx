@@ -61,10 +61,10 @@ export function AuszahlenForm({ abrechnungId, heute }: { abrechnungId: string; h
               setDatum(e.target.value);
               setFehler(null);
             }}
-            className="mt-1.5 rounded-lg border border-input bg-background px-4 py-2.5 text-sm"
+            className="mt-1.5 rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm"
           />
           {fehler && (
-            <span role="alert" className="mt-2 block text-xs text-credo-rot">
+            <span role="alert" className="mt-2 block text-xs text-critical">
               {fehler}
             </span>
           )}

@@ -17,7 +17,7 @@
  * der Seite, ein Fehler bleibt im Blatt neben dem Knopf.
  */
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
 import { ADMIN_ROLLE, entziehtAdmin, rollenDiff } from "@/lib/benutzerverwaltung";
@@ -25,7 +25,7 @@ import { Blatt } from "@/components/ui/blatt";
 import { knopf } from "@/components/ui/knopf";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
 import { Menue, type MenuePunkt } from "@/components/ui/menue";
-import { Seitenkopf } from "@/components/ui/seitenkopf";
+import { SEITENBREITE, Seitenkopf } from "@/components/ui/seitenkopf";
 import { AusbildungStatus, type AusbildungStatusDaten } from "./ausbildung-status";
 
 type Rolle = { code: string; bezeichnung: string };
@@ -49,13 +49,8 @@ export type PersonAktionenDaten = {
 type BlattArt = "stammdaten" | "email" | "rollen" | "status";
 type Laeuft = null | "email" | "link" | "auskunft" | "anonym" | "rollen" | "stammdaten";
 
-const feld = "min-h-11 w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm";
-// Eigener Auslöser für „…“: Im Standard von `Menue` gewinnt am Rechner `lg:px-3.5`
-// aus `knopf()` gegen `lg:px-0`, und das Symbol wird auf wenige Pixel gequetscht.
-const menueKnopf =
-  "inline-flex h-11 w-11 items-center justify-center rounded-lg border border-input bg-muted text-foreground " +
-  "transition-colors hover:bg-feld lg:h-9 lg:w-9";
-const hinweis = "mt-3 text-[13px] text-muted-foreground";
+const feld = "min-h-11 w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm";
+const hinweis = "mt-3 text-[13px] text-ink-2";
 
 export function PersonAktionen({
   person,
@@ -66,6 +61,8 @@ export function PersonAktionen({
   alleRollen,
   istEigeneAkte,
   ausbildung,
+  statusAnzeige,
+  untertitel,
 }: {
   person: PersonAktionenDaten;
   darfAendern: boolean;
@@ -77,6 +74,9 @@ export function PersonAktionen({
   istEigeneAkte: boolean;
   /** Ausbildungsdaten & Status (nur Schulleitung, nicht bei Anonymisierten) — sonst null. */
   ausbildung: AusbildungStatusDaten | null;
+  /** Statuspille und Zeile unter dem Namen — zeichnet die Seite (Server). */
+  statusAnzeige: ReactNode;
+  untertitel: ReactNode;
 }) {
   const router = useRouter();
   const formId = useId();
@@ -373,13 +373,16 @@ export function PersonAktionen({
   return (
     <>
       <Seitenkopf
+        titel={person.name}
+        status={statusAnzeige}
+        untertitel={untertitel}
         zurueck={{ href: "/verwaltung/personen", text: "Personen" }}
         aktionen={
           darfStammdaten || punkte.length > 0 ? (
             // Auch am Handy rechtsbündig: Das Menü „…“ öffnet sich zum Knopf hin nach
             // links und bliebe links ausgerichtet teilweise außerhalb des Bildschirms.
             <div className="ml-auto flex items-center gap-2">
-              <span role="status" className={laeuftText ? "text-[13px] text-muted-foreground" : "sr-only"}>
+              <span role="status" className={laeuftText ? "text-[13px] text-ink-2" : "sr-only"}>
                 {laeuftText}
               </span>
               {darfStammdaten && (
@@ -395,7 +398,7 @@ export function PersonAktionen({
               )}
               {punkte.length > 0 && (
                 <div ref={menueRef}>
-                  <Menue punkte={punkte} label="Weitere Aktionen" ausloeserKlasse={menueKnopf} />
+                  <Menue punkte={punkte} label="Weitere Aktionen" />
                 </div>
               )}
             </div>
@@ -403,7 +406,7 @@ export function PersonAktionen({
         }
       />
       {/* Die Meldung der letzten Aktion; leer bleibt nur die (unsichtbare) Live-Region. */}
-      <div className={meldung || (blatt === null && blattMeldung) ? "px-4 pt-4 sm:px-6 lg:px-8" : ""}>
+      <div className={meldung || (blatt === null && blattMeldung) ? `${SEITENBREITE} pt-4` : ""}>
         {/* Endet eine Anfrage erst nach dem Schließen ihres Blatts, erscheint ihr Fehler hier. */}
         <MeldungsBox meldung={meldung ?? (blatt === null ? blattMeldung : null)} className="max-w-3xl break-words" />
       </div>
@@ -498,8 +501,8 @@ export function PersonAktionen({
               if (!beschaeftigt && neueEmail.trim().length > 0) void adresseAendern();
             }}
           >
-            <p className="text-sm text-muted-foreground">
-              Bisher: <span className="break-all text-foreground">{person.email}</span>
+            <p className="text-sm text-ink-2">
+              Bisher: <span className="break-all text-ink">{person.email}</span>
             </p>
             <label htmlFor={`email-${person.id}`} className="mb-1.5 mt-4 block text-sm font-medium">
               Neue Anmeldeadresse
@@ -551,14 +554,14 @@ export function PersonAktionen({
         >
           <fieldset>
             <legend className="text-sm font-medium">Rollen von {person.name}</legend>
-            <div className="mt-2 divide-y divide-linie overflow-hidden rounded-xl border border-linie">
+            <div className="mt-2 divide-y divide-hairline overflow-hidden rounded-xl border border-hairline">
               {alleRollen.map((rolle) => (
-                <label key={rolle.code} className="flex min-h-11 cursor-pointer items-center gap-3 px-4 text-sm hover:bg-muted/60">
+                <label key={rolle.code} className="flex min-h-11 cursor-pointer items-center gap-3 px-4 text-sm hover:bg-surface">
                   <input
                     type="checkbox"
                     checked={gewaehlt.includes(rolle.code)}
                     onChange={() => rolleUmschalten(rolle.code)}
-                    className="h-4 w-4 rounded border-input accent-primary"
+                    className="h-4 w-4 rounded border-ink-2 accent-action"
                   />
                   {rolle.bezeichnung}
                 </label>

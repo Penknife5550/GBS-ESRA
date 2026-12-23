@@ -1,29 +1,33 @@
 /**
- * GBS Campus — Suchfeld in der Leiste
+ * GBS Campus — Personensuche im Kopf
  *
  * Findet Personen von jeder Seite aus: ein schlichtes GET-Formular auf die
  * Personenliste, über alle Personen (`ansicht=alle`), damit auch Interessenten
- * und Ehemalige gefunden werden. Funktioniert ohne JavaScript.
+ * und Ehemalige gefunden werden.
  */
 
-import { Icon } from "@/components/icons";
+import { knopf } from "@/components/ui/knopf";
 
-export function Suchfeld({ id = "leisten-suche" }: { id?: string }) {
+export function Suchfeld({ id = "kopf-suche" }: { id?: string }) {
   return (
-    <form action="/verwaltung/personen" method="get" role="search" className="relative">
+    <form action="/verwaltung/personen" method="get" role="search">
       <input type="hidden" name="ansicht" value="alle" />
-      <label htmlFor={id} className="sr-only">
-        Personen suchen
+      <label htmlFor={id} className="block text-sm font-semibold text-ink">
+        Name, E-Mail oder Ort
       </label>
-      <Icon name="suche" className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-dezent" />
-      <input
-        id={id}
-        name="suche"
-        type="search"
-        placeholder="Suchen"
-        autoComplete="off"
-        className="h-10 w-full rounded-lg bg-feld pl-8 pr-2.5 text-sm text-foreground placeholder:text-dezent focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 lg:h-8 lg:text-[13px]"
-      />
+      <div className="mt-1.5 flex gap-2">
+        <input
+          id={id}
+          name="suche"
+          type="search"
+          autoComplete="off"
+          autoFocus
+          className="h-11 w-full min-w-0 rounded-lg border border-ink-2 bg-card px-3 text-base text-ink lg:h-10 lg:text-sm"
+        />
+        <button type="submit" className={knopf("primaer")}>
+          Suchen
+        </button>
+      </div>
     </form>
   );
 }

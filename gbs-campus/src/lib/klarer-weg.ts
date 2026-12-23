@@ -1,0 +1,869 @@
+/**
+ * GBS Campus — „Klarer Weg“: wo steht ein Vorgang, und wer macht was als Nächstes?
+ *
+ * Übernommen aus dem CREDO HR-Portal: Jeder Vorgang (Anmeldung, Ausbildung,
+ * Semester, Zeugnisse, Honorar, Formular, Mailversand) hat eine Reihe von
+ * Schritten und höchstens EINEN Satz „Jetzt dran“ — mit dem, bei dem er liegt,
+ * und dem Weg dorthin. Je Vorgang ein Adapter, ohne Datenbank und ohne Uhr
+ * (`jetzt` kommt vom Aufrufer), damit `scripts/pruefe-klarer-weg.ts` die Regeln
+ * prüft. Gezeichnet wird in `src/components/ui/prozessleiste.tsx`.
+ *
+ * Zwei Regeln für alle Adapter:
+ *   - Liegt der nächste Schritt beim Betrachter, heißt es „Sie“ und es gibt ein
+ *     Ziel. Liegt er bei jemand anderem, steht dort dessen Rolle und kein Knopf.
+ *   - Ist gerade nichts zu tun, sagt der Kasten das — und wann es weitergeht.
+ *     Leer bleibt er nie.
+ */
+
+import { datum, tagLang } from "@/lib/datum";
+import { abendText, anzahl, kalendertag, namensListe, tagMonat, wartetSeit, type AbendStand } from "@/lib/heute";
+
+export type SchrittStatus = "erledigt" | "aktiv" | "kommend" | "uebersprungen";
+
+export type ProzessSchritt = {
+  schluessel: string;
+  /** Kurz, ein bis zwei Wörter: „Entscheidung“. */
+  titel: string;
+  status: SchrittStatus;
+  /** Eine Zeile darunter: wer, wann oder wie weit („Schulleitung“, „12.09.2026“, „7 von 10“). */
+  zusatz?: string;
+};
+
+export type JetztDran = {
+  /** Was als Nächstes geschieht, ein Satz ohne Punkt am Ende. */
+  satz: string;
+  /** Bei wem es liegt: „Sie“, „Schulleitung“, „Teilnehmer“ … */
+  bei: string;
+  /** Zusammenhang in einem Satz: was dann passiert oder warum es wichtig ist. */
+  unterzeile?: string;
+  /** Frist oder Wartezeit: „wartet seit 3 Tagen“. */
+  frist?: string;
+  dringlichkeit?: "critical" | "wait";
+  /** Wohin der eine Knopf führt. Fehlt, wenn der Betrachter hier nichts tun kann. */
+  ziel?: { text: string; href: string };
+};
+
+export type ProzessStand = {
+  schritte: ProzessSchritt[];
+  /** null nur, wenn der Vorgang zu Ende ist (dann `ende`). */
+  jetztDran: JetztDran | null;
+  ende?: { art: "abgeschlossen" | "abgebrochen"; wort: string; satz?: string };
+};
+
+/** Wer hier handelt: „Sie“, wenn der Betrachter darf, sonst die zuständige Rolle. */
+export function zustaendig(darf: boolean, rolle: string): string {
+  return darf ? "Sie" : rolle;
+}
+
+/** „Schritt 2 von 4 · Entscheidung“ — die Kurzform am Handy. Am Ende das Wort des Endes. */
+export function schrittKurzform(stand: ProzessStand): string {
+  const i = stand.schritte.findIndex((s) => s.status === "aktiv");
+  if (i >= 0) return `Schritt ${i + 1} von ${stand.schritte.length} · ${stand.schritte[i].titel}`;
+  return stand.ende?.wort ?? "";
+}
+
+/**
+ * Baut die Reihe aus „der wievielte Schritt läuft“: davor erledigt, danach
+ * kommend. `aktiv` hinter dem letzten Schritt heißt: alles erledigt.
+ */
+function reihe(schritte: Omit<ProzessSchritt, "status">[], aktiv: number): ProzessSchritt[] {
+  return schritte.map((s, i) => ({ ...s, status: i < aktiv ? "erledigt" : i === aktiv ? "aktiv" : "kommend" }));
+}
+
+// ---------------------------------------------------------------------------
+// Anmeldung: Eingang → Entscheidung → Zusage → Semesterbeginn
+// ---------------------------------------------------------------------------
+
+export function anmeldungsWeg(e: {
+  status: "EINGEREICHT" | "ANGENOMMEN" | "ABGELEHNT";
+  eingereichtAm: Date | null;
+  entschiedenAm: Date | null;
+  /** Hat die Anmeldung noch eine Akte? Ohne sie lässt sich nicht entscheiden. */
+  mitAkte: boolean;
+  /** Personenstatus der Akte, etwa „ANGENOMMEN“ oder „AKTIV“. */
+  personStatus: string | null;
+  semester: { bezeichnung: string; start: Date } | null;
+  darfEntscheiden: boolean;
+  jetzt: Date;
+}): ProzessStand {
+  const schritte = [
+    { schluessel: "eingang", titel: "Eingang", zusatz: e.eingereichtAm ? datum(e.eingereichtAm) : undefined },
+    { schluessel: "entscheidung", titel: "Entscheidung", zusatz: e.entschiedenAm ? datum(e.entschiedenAm) : "Schulleitung" },
+    { schluessel: "zusage", titel: "Zusage", zusatz: "per E-Mail" },
+    { schluessel: "beginn", titel: "Beginn", zusatz: e.semester ? kalendertag(e.semester.start, true) : undefined },
+  ];
+
+  if (e.status === "EINGEREICHT") {
+    const tage = e.eingereichtAm ? (e.jetzt.getTime() - e.eingereichtAm.getTime()) / 86_400_000 : 0;
+    return {
+      schritte: reihe(schritte, 1),
+      jetztDran: e.mitAkte
+        ? {
+            satz: "Anmeldung lesen und über die Aufnahme entscheiden",
+            bei: zustaendig(e.darfEntscheiden, "Schulleitung"),
+            unterzeile: "Mit der Aufnahme geht die Bestätigung sofort per E-Mail raus.",
+            frist: e.eingereichtAm ? wartetSeit(e.eingereichtAm, e.jetzt) : undefined,
+            dringlichkeit: tage >= 7 ? "wait" : undefined,
+          }
+        : {
+            satz: "Zu dieser Anmeldung gibt es keine Akte mehr — sie lässt sich nicht entscheiden",
+            bei: "Niemand",
+          },
+    };
+  }
+
+  if (e.status === "ABGELEHNT") {
+    const reihen = reihe(schritte, 2);
+    return {
+      schritte: reihen.map((s, i) => (i >= 2 ? { ...s, status: "uebersprungen", zusatz: undefined } : s)),
+      jetztDran: null,
+      ende: {
+        art: "abgebrochen",
+        wort: "Abgelehnt",
+        satz: "Eine Absage geht nicht automatisch raus — falls noch nicht geschehen, bitte persönlich Bescheid geben.",
+      },
+    };
+  }
+
+  if (e.personStatus === "ANGENOMMEN") {
+    return {
+      schritte: reihe(schritte, 3),
+      jetztDran: e.semester
+        ? {
+            satz: `Nichts zu tun — der Unterricht beginnt am ${kalendertag(e.semester.start, true)}`,
+            bei: "Automatisch",
+            unterzeile: `Mit dem Beginn des Semesters (${e.semester.bezeichnung}) wird aus „Angenommen“ von selbst „Aktiv“.`,
+          }
+        : {
+            satz: "Einem Semester zuordnen",
+            bei: zustaendig(e.darfEntscheiden, "Schulleitung"),
+            unterzeile: "Ohne Semester steht die Person auf keiner Teilnehmerliste.",
+            dringlichkeit: "wait",
+            ziel: e.darfEntscheiden ? { text: "Zur Teilnehmerliste", href: "/verwaltung/teilnehmer" } : undefined,
+          },
+    };
+  }
+  return {
+    schritte: reihe(schritte, 4),
+    jetztDran: null,
+    ende: { art: "abgeschlossen", wort: "Aufgenommen", satz: "Alles Weitere steht in der Akte." },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Ausbildung einer Person: Anmeldung → Aufnahme → Ausbildung → Abschluss
+// ---------------------------------------------------------------------------
+
+export function ausbildungsWeg(e: {
+  statusCode: string;
+  statusName: string;
+  istTerminal: boolean;
+  offeneAnmeldungId: string | null;
+  /** Das laufende Semester und ob die Person darin mitzählt. */
+  laufend: { bezeichnung: string; start: Date; dabei: boolean; lehrjahr: number | null } | null;
+  /** „Darf nur noch einmal fehlen …“, wenn die Anwesenheit knapp ist. */
+  gefaehrdung: string | null;
+  /** Fächer ohne Note, sobald der letzte Abend vorbei ist; sonst 0. */
+  notenOffen: number;
+  darf: { anmeldung: boolean; status: boolean; noten: boolean };
+}): ProzessStand {
+  const lehrjahr = e.laufend?.dabei && e.laufend.lehrjahr ? `Lehrjahr ${e.laufend.lehrjahr}` : undefined;
+  const schritte = [
+    { schluessel: "anmeldung", titel: "Anmeldung" },
+    { schluessel: "aufnahme", titel: "Aufnahme" },
+    { schluessel: "ausbildung", titel: "Ausbildung", zusatz: lehrjahr },
+    { schluessel: "abschluss", titel: "Abschluss" },
+  ];
+
+  if (e.statusCode === "ABSOLVENT") {
+    return { schritte: reihe(schritte, 4), jetztDran: null, ende: { art: "abgeschlossen", wort: "Ausbildung abgeschlossen" } };
+  }
+  if (e.istTerminal) {
+    return {
+      schritte: reihe(schritte, 2).map((s, i) => (i >= 2 ? { ...s, status: "uebersprungen" } : s)),
+      jetztDran: null,
+      ende: { art: "abgebrochen", wort: e.statusName },
+    };
+  }
+  if (e.offeneAnmeldungId) {
+    return {
+      schritte: reihe(schritte, 1),
+      jetztDran: {
+        satz: "Über die Anmeldung entscheiden",
+        bei: zustaendig(e.darf.status, "Schulleitung"),
+        unterzeile: "Bis dahin gibt es keinen Zugang und keinen Platz im Semester.",
+        ziel: e.darf.anmeldung ? { text: "Anmeldung öffnen", href: `/verwaltung/anmeldungen/${e.offeneAnmeldungId}` } : undefined,
+      },
+    };
+  }
+  if (e.statusCode === "INTERESSENT") {
+    return {
+      schritte: reihe(schritte, 0),
+      jetztDran: { satz: "Wartet auf die Anmeldung über das Formular", bei: "Interessent" },
+    };
+  }
+  if (e.statusCode === "BEURLAUBT") {
+    return {
+      schritte: reihe(schritte, 2),
+      jetztDran: {
+        satz: "Beurlaubt — bei der Rückkehr den Status wieder auf „Aktiv“ setzen",
+        bei: zustaendig(e.darf.status, "Schulleitung"),
+        unterzeile: "Im Menü „…“ oben rechts unter „Status ändern …“.",
+      },
+    };
+  }
+  if (e.laufend && !e.laufend.dabei) {
+    return {
+      schritte: reihe(schritte, 2),
+      jetztDran: {
+        satz: `Nicht im ${e.laufend.bezeichnung} eingeschrieben`,
+        bei: zustaendig(e.darf.status, "Schulleitung"),
+        unterzeile: "Wer mitmacht, wird auf der Teilnehmerliste ins laufende Semester übernommen.",
+        dringlichkeit: "wait",
+        ziel: e.darf.status ? { text: "Zur Teilnehmerliste", href: "/verwaltung/teilnehmer" } : undefined,
+      },
+    };
+  }
+  if (e.statusCode === "ANGENOMMEN") {
+    return {
+      schritte: reihe(schritte, 2).map((s) => (s.schluessel === "ausbildung" && !s.zusatz ? { ...s, zusatz: "beginnt bald" } : s)),
+      jetztDran: {
+        satz: "Nichts zu tun — mit dem Semesterbeginn wird die Person von selbst aktiv",
+        bei: "Automatisch",
+      },
+    };
+  }
+  if (e.gefaehrdung) {
+    return {
+      schritte: reihe(schritte, 2),
+      jetztDran: {
+        satz: "Die Anwesenheit ansprechen",
+        bei: zustaendig(e.darf.status, "Schulleitung"),
+        unterzeile: `${e.gefaehrdung}.`,
+        dringlichkeit: "critical",
+      },
+    };
+  }
+  if (e.notenOffen > 0) {
+    return {
+      schritte: reihe(schritte, 2),
+      jetztDran: {
+        satz: `${anzahl(e.notenOffen, "Note fehlt", "Noten fehlen")} noch für das Zeugnis`,
+        bei: zustaendig(e.darf.noten, "Dozent"),
+        dringlichkeit: "wait",
+      },
+    };
+  }
+  return {
+    schritte: reihe(schritte, 2),
+    jetztDran: {
+      satz: e.laufend ? `Nimmt am ${e.laufend.bezeichnung} teil` : "Wartet auf den Beginn des nächsten Semesters",
+      bei: "Teilnehmer",
+      unterzeile: "Für Sie ist hier gerade nichts zu tun.",
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Semester: Stundenplan → Teilnehmer → Unterricht → Noten → Zeugnisse
+// ---------------------------------------------------------------------------
+
+export type SemesterLage = {
+  id: string;
+  bezeichnung: string;
+  start: Date;
+  istAktuell: boolean;
+  begonnen: boolean;
+  vorbei: boolean;
+  abende: AbendStand;
+  /** Kommende Einheiten ohne Dozent. */
+  ohneDozent: number;
+  teilnehmer: number;
+  /** Einladung aus dem Vorsemester: eingeladen und noch ohne Antwort. */
+  eingeladen: number;
+  ohneAntwort: number;
+  /** Vergangene Einheiten ohne vollständige Anwesenheit. */
+  anwesenheitOffen: number;
+  schueler: number;
+  /** Schüler, denen noch mindestens eine Note fehlt. */
+  schuelerOhneNoten: number;
+  /** Personen, die noch kein Zeugnis bzw. keine Bescheinigung haben. */
+  zeugnisseOffen: number;
+};
+
+export function semesterWeg(s: SemesterLage, darf: { noten: boolean }): ProzessStand {
+  const unterrichtFertig = s.abende.gesamt > 0 && s.abende.gehalten >= s.abende.gesamt;
+  const q = `?semester=${s.id}`;
+  const schritte = [
+    {
+      schluessel: "stundenplan",
+      titel: "Stundenplan",
+      zusatz: s.abende.gesamt > 0 ? anzahl(s.abende.gesamt, "Abend", "Abende") : undefined,
+    },
+    { schluessel: "teilnehmer", titel: "Teilnehmer", zusatz: s.teilnehmer > 0 ? `${s.teilnehmer} dabei` : undefined },
+    {
+      schluessel: "unterricht",
+      titel: "Unterricht",
+      zusatz: s.abende.gehalten > 0 ? `${s.abende.gehalten} von ${s.abende.gesamt}` : `ab ${kalendertag(s.start, false)}`,
+    },
+    {
+      schluessel: "noten",
+      titel: "Noten",
+      zusatz: s.schueler > 0 && s.schuelerOhneNoten < s.schueler ? `${s.schueler - s.schuelerOhneNoten} von ${s.schueler}` : undefined,
+    },
+    { schluessel: "zeugnisse", titel: "Zeugnisse" },
+  ];
+  const stand = (aktiv: number, jetztDran: JetztDran): ProzessStand => ({ schritte: reihe(schritte, aktiv), jetztDran });
+
+  if (s.abende.gesamt === 0 && s.vorbei) {
+    return {
+      schritte: reihe(schritte, 0).map((x) => ({ ...x, status: "uebersprungen", zusatz: undefined })),
+      jetztDran: null,
+      ende: { art: "abgeschlossen", wort: "Vorbei", satz: "Für dieses Semester ist kein Stundenplan erfasst." },
+    };
+  }
+  if (s.abende.gesamt === 0) {
+    return stand(0, {
+      satz: "Den Stundenplan anlegen",
+      bei: "Sie",
+      unterzeile: "Ohne Abende sehen Dozenten und Teilnehmer noch keine Termine.",
+      dringlichkeit: s.begonnen && !s.vorbei ? "critical" : undefined,
+      ziel: { text: "Stundenplan öffnen", href: `/verwaltung/stundenplan${q}` },
+    });
+  }
+  if (s.ohneDozent > 0) {
+    return stand(s.begonnen ? 2 : 0, {
+      satz: `${anzahl(s.ohneDozent, "Einheit hat", "Einheiten haben")} noch keinen Dozenten`,
+      bei: "Sie",
+      unterzeile: "Ohne Dozent kann niemand die Anwesenheit erfassen.",
+      dringlichkeit: "wait",
+      ziel: { text: "Dozenten eintragen", href: `/verwaltung/stundenplan${q}` },
+    });
+  }
+  if (!s.begonnen) {
+    if (s.eingeladen > 0 && s.ohneAntwort > 0) {
+      return stand(1, {
+        satz: `${s.ohneAntwort} von ${s.eingeladen} haben noch nicht geantwortet`,
+        bei: "Teilnehmer",
+        unterzeile: `Sie werden von selbst erinnert. Beginn ist am ${kalendertag(s.start, true)}.`,
+        ziel: { text: "Rückmeldungen ansehen", href: "/verwaltung/semesterueberleitung" },
+      });
+    }
+    if (s.teilnehmer === 0) {
+      return stand(1, {
+        satz: "Den Jahrgang ins Semester einladen",
+        bei: "Sie",
+        unterzeile: "Jeder bekommt eine Mail mit „Ich bin dabei“ oder „Ich bin raus“.",
+        ziel: { text: "Einladung vorbereiten", href: "/verwaltung/semesterueberleitung" },
+      });
+    }
+    return stand(2, {
+      satz: `Alles vorbereitet — der Unterricht beginnt am ${kalendertag(s.start, true)}`,
+      bei: "Niemand",
+      unterzeile: "Bis dahin ist hier nichts zu tun.",
+    });
+  }
+  if (s.anwesenheitOffen > 0) {
+    return stand(2, {
+      satz: `Anwesenheit fehlt noch für ${anzahl(s.anwesenheitOffen, "Einheit", "Einheiten")}`,
+      bei: "Dozent",
+      unterzeile: "Dozenten erfassen sie unter „Unterricht“; im Stundenplan können Sie es auch selbst nachtragen.",
+      dringlichkeit: "wait",
+      ziel: { text: "Stundenplan öffnen", href: `/verwaltung/stundenplan${q}` },
+    });
+  }
+  if (!unterrichtFertig) {
+    return stand(2, {
+      satz: `Der Unterricht läuft — ${abendText(s.abende)}`,
+      bei: "Dozent",
+      unterzeile: s.abende.letzterAbend
+        ? `Noten und Zeugnisse sind nach dem letzten Abend am ${tagMonat(s.abende.letzterAbend)} dran.`
+        : undefined,
+    });
+  }
+  if (s.schuelerOhneNoten > 0) {
+    return stand(3, {
+      satz: `Noten fehlen noch bei ${s.schuelerOhneNoten} von ${s.schueler} Schülern`,
+      bei: zustaendig(darf.noten, "Schulleitung"),
+      unterzeile: "Fächer ohne Note stehen sonst nicht im Zeugnis.",
+      dringlichkeit: "wait",
+      ziel: darf.noten ? { text: "Noten eintragen", href: `/verwaltung/noten${q}` } : undefined,
+    });
+  }
+  if (s.zeugnisseOffen > 0) {
+    return stand(4, {
+      satz: `${anzahl(s.zeugnisseOffen, "Zeugnis", "Zeugnisse")} ausstellen`,
+      bei: zustaendig(darf.noten, "Schulleitung"),
+      ziel: darf.noten ? { text: "Zu den Zeugnissen", href: `/verwaltung/zeugnisse${q}` } : undefined,
+    });
+  }
+  return { schritte: reihe(schritte, 5), jetztDran: null, ende: { art: "abgeschlossen", wort: "Semester abgeschlossen" } };
+}
+
+// ---------------------------------------------------------------------------
+// Zeugnisse eines Semesters: Unterricht → Noten → Ausstellen → Archiv
+// ---------------------------------------------------------------------------
+
+export function zeugnisWeg(e: {
+  semesterId: string;
+  letzterAbend: Date | null;
+  letzterAbendVorbei: boolean;
+  schueler: number;
+  vollstaendig: number;
+  /** Dokumente, die jetzt ausgestellt werden könnten bzw. schon gültig vorliegen. */
+  auszustellen: number;
+  ausgestellt: number;
+  /** Ausgestellt, aber noch nicht im DMS. */
+  dmsOffen: number;
+  /** Der Sammellauf ist gesperrt (Abschluss vor dem 6. Semester …). */
+  sperre: string | null;
+  /** Warum es nichts auszustellen gibt, etwa weil niemand einen Abend besucht hat. */
+  nichtsMehr: string | null;
+}): ProzessStand {
+  const schritte = [
+    {
+      schluessel: "unterricht",
+      titel: "Unterricht",
+      zusatz: e.letzterAbend ? `${e.letzterAbendVorbei ? "beendet" : "bis"} ${tagMonat(e.letzterAbend)}` : undefined,
+    },
+    { schluessel: "noten", titel: "Noten", zusatz: e.schueler > 0 ? `${e.vollstaendig} von ${e.schueler} vollständig` : undefined },
+    { schluessel: "ausstellen", titel: "Ausstellen", zusatz: e.ausgestellt > 0 ? `${e.ausgestellt} ausgestellt` : undefined },
+    { schluessel: "archiv", titel: "Archiv", zusatz: "DMS" },
+  ];
+  const notenFehlen = e.vollstaendig < e.schueler;
+  const stand = (aktiv: number, jetztDran: JetztDran): ProzessStand => ({ schritte: reihe(schritte, aktiv), jetztDran });
+  const noten = { text: "Noten eintragen", href: `/verwaltung/noten?semester=${e.semesterId}` };
+
+  if (e.sperre) return stand(e.letzterAbendVorbei ? 2 : 0, { satz: e.sperre.replace(/\.$/, ""), bei: "Niemand" });
+  if (e.auszustellen > 0 && !e.letzterAbendVorbei && e.letzterAbend) {
+    return stand(0, {
+      satz: `Zeugnisse sind ab dem letzten Abend am ${tagMonat(e.letzterAbend)} dran`,
+      bei: "Dozent",
+      unterzeile: notenFehlen
+        ? `Bis dahin fehlen noch Noten: ${e.vollstaendig} von ${e.schueler} Schülern sind vollständig bewertet.`
+        : "Die Noten sind schon vollständig.",
+      ziel: notenFehlen ? noten : undefined,
+    });
+  }
+  if (e.auszustellen > 0 && notenFehlen) {
+    return stand(1, {
+      satz: `Noten eintragen — ${e.vollstaendig} von ${e.schueler} Schülern sind vollständig bewertet`,
+      bei: "Sie",
+      unterzeile: "Fächer ohne Note stehen sonst nicht im Zeugnis.",
+      dringlichkeit: "wait",
+      ziel: noten,
+    });
+  }
+  if (e.auszustellen > 0) {
+    return stand(2, {
+      satz: `${anzahl(e.auszustellen, "Dokument", "Dokumente")} ausstellen — die Noten sind vollständig`,
+      bei: "Sie",
+      unterzeile: "„Alle ausstellen …“ zeigt vorher, was entsteht. Hörer bekommen eine Teilnahmebescheinigung.",
+    });
+  }
+  if (e.dmsOffen > 0) {
+    return stand(3, {
+      satz: `${anzahl(e.dmsOffen, "Dokument liegt", "Dokumente liegen")} noch nicht im DMS`,
+      bei: "Sie",
+      unterzeile: "Direkt darunter lassen sie sich erneut senden.",
+      dringlichkeit: "wait",
+    });
+  }
+  if (e.ausgestellt > 0) {
+    return { schritte: reihe(schritte, 4), jetztDran: null, ende: { art: "abgeschlossen", wort: "Alle Dokumente ausgestellt" } };
+  }
+  return stand(e.letzterAbendVorbei ? 2 : 0, { satz: (e.nichtsMehr ?? "Noch nichts auszustellen").replace(/\.$/, ""), bei: "Niemand" });
+}
+
+/** Noten eines Semesters: welches Fach noch fehlt, danach die Zeugnisse. */
+export function notenJetzt(e: {
+  faecher: readonly { name: string; schueler: number; bewertet: number }[];
+  /** Zur Zeugnisseite; fehlt für Dozenten, die keine Zeugnisse ausstellen. */
+  zeugnisse: string | null;
+}): JetztDran {
+  const mitSchuelern = e.faecher.filter((f) => f.schueler > 0);
+  const offen = mitSchuelern.filter((f) => f.bewertet < f.schueler);
+  if (mitSchuelern.length === 0) {
+    return { satz: "Noch keine Schüler zu benoten", bei: "Niemand", unterzeile: "Hörer werden nicht benotet." };
+  }
+  if (offen.length > 0) {
+    const namen = [...new Set(offen.map((f) => f.name))];
+    return {
+      satz: offen.length === mitSchuelern.length ? "Noten eintragen" : `Noten fehlen noch in ${anzahl(offen.length, "Fach", "Fächern")}`,
+      bei: "Sie",
+      unterzeile: `Offen: ${namensListe(namen)}. Ein Klick auf das Fach öffnet die Liste.`,
+    };
+  }
+  return {
+    satz: "Alle Noten sind eingetragen",
+    bei: e.zeugnisse ? "Sie" : "Schulleitung",
+    unterzeile: "Als Nächstes kommen die Zeugnisse.",
+    ziel: e.zeugnisse ? { text: "Zu den Zeugnissen", href: e.zeugnisse } : undefined,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Honorar: Abgerechnet → Freigegeben → Ausgezahlt
+// ---------------------------------------------------------------------------
+
+export function honorarWeg(e: {
+  status: "OFFEN" | "FREIGEGEBEN" | "AUSGEZAHLT";
+  erstelltAm: Date;
+  freigegebenAm: Date | null;
+  ausgezahltAm: Date | null;
+  belegImDms: boolean;
+  hatBankverbindung: boolean;
+  darfFreigeben: boolean;
+  /** Akte des Dozenten, wenn der Betrachter sie öffnen darf. */
+  akteHref: string | null;
+}): ProzessStand {
+  const schritte = [
+    { schluessel: "abgerechnet", titel: "Abgerechnet", zusatz: datum(e.erstelltAm) },
+    { schluessel: "freigabe", titel: "Freigabe", zusatz: e.freigegebenAm ? datum(e.freigegebenAm) : "Verwaltung" },
+    { schluessel: "beleg", titel: "Zahlungsbeleg", zusatz: e.belegImDms ? "im DMS" : undefined },
+    { schluessel: "auszahlung", titel: "Auszahlung", zusatz: e.ausgezahltAm ? datum(e.ausgezahltAm) : "Buchhaltung" },
+  ];
+  if (e.status === "OFFEN") {
+    return {
+      schritte: reihe(schritte, 1),
+      jetztDran: !e.hatBankverbindung
+        ? {
+            satz: "Der Dozent muss zuerst seine Bankverbindung eintragen",
+            bei: "Dozent",
+            unterzeile: "Gesperrt: keine Bankverbindung hinterlegt. Eintragen kann sie nur der Dozent selbst unter „Meine Daten“.",
+            dringlichkeit: "wait",
+            ziel: e.akteHref ? { text: "Akte öffnen", href: e.akteHref } : undefined,
+          }
+        : {
+            satz: "Prüfen und zur Auszahlung freigeben",
+            bei: zustaendig(e.darfFreigeben, "Verwaltung"),
+            unterzeile: "Mit der Freigabe geht der Zahlungsbeleg mit IBAN an das DMS. Danach ändert sich der Betrag nicht mehr.",
+          },
+    };
+  }
+  if (e.status === "FREIGEGEBEN") {
+    return e.belegImDms
+      ? {
+          schritte: reihe(schritte, 3),
+          jetztDran: {
+            satz: "Überweisen und danach als ausgezahlt markieren",
+            bei: "Buchhaltung",
+            unterzeile: "Der Zahlungsbeleg liegt im DMS.",
+          },
+        }
+      : {
+          schritte: reihe(schritte, 2),
+          jetztDran: {
+            satz: "Den Zahlungsbeleg nachsenden — er ist noch nicht im DMS",
+            bei: zustaendig(e.darfFreigeben, "Verwaltung"),
+            unterzeile: "Die Buchhaltung überweist auf Grundlage dieses Belegs. Erneut senden geht rechts bei „DMS-Beleg“.",
+            dringlichkeit: "critical",
+          },
+        };
+  }
+  return { schritte: reihe(schritte, 4), jetztDran: null, ende: { art: "abgeschlossen", wort: "Ausgezahlt" } };
+}
+
+/** Zählt die Abrechnungsliste eines Semesters so zusammen, wie `honorarJetzt` sie braucht. */
+export function honorarStand(
+  semesterId: string,
+  zeilen: readonly { offenAbende: number; abrechnungen: readonly { id: string; status: string }[] }[],
+  darfAbrechnen: boolean,
+) {
+  const alle = zeilen.flatMap((z) => z.abrechnungen);
+  const mit = (status: string) => alle.filter((a) => a.status === status);
+  return {
+    semesterId,
+    offeneDozenten: zeilen.filter((z) => z.offenAbende > 0).length,
+    offeneAbende: zeilen.reduce((summe, z) => summe + z.offenAbende, 0),
+    zurFreigabe: { anzahl: mit("OFFEN").length, ersteId: mit("OFFEN")[0]?.id ?? null },
+    zurAuszahlung: { anzahl: mit("FREIGEGEBEN").length, ersteId: mit("FREIGEGEBEN")[0]?.id ?? null },
+    abgerechnet: alle.length,
+    darfAbrechnen,
+  };
+}
+
+/** Honorar eines Semesters als Ganzes: der erste Handgriff, der ansteht. */
+export function honorarJetzt(e: {
+  semesterId: string;
+  /** Dozenten mit gehaltenen, noch nicht abgerechneten Abenden. */
+  offeneDozenten: number;
+  offeneAbende: number;
+  zurFreigabe: { anzahl: number; ersteId: string | null };
+  zurAuszahlung: { anzahl: number; ersteId: string | null };
+  abgerechnet: number;
+  darfAbrechnen: boolean;
+  /** Auf der Abrechnungsliste selbst führt kein Knopf noch einmal dorthin. */
+  aufDerListe?: boolean;
+}): JetztDran {
+  const liste = `/verwaltung/honorar/abrechnungen?semester=${e.semesterId}`;
+  const einzeln = (x: { anzahl: number; ersteId: string | null }) =>
+    x.anzahl === 1 && x.ersteId ? `/verwaltung/honorar/abrechnungen/${x.ersteId}` : liste;
+  const bei = zustaendig(e.darfAbrechnen, "Verwaltung");
+  const ziel = (text: string, href: string) => (e.darfAbrechnen && !(e.aufDerListe && href === liste) ? { text, href } : undefined);
+  if (e.zurFreigabe.anzahl > 0) {
+    return {
+      satz: `${anzahl(e.zurFreigabe.anzahl, "Abrechnung", "Abrechnungen")} freigeben`,
+      bei,
+      unterzeile: "Mit der Freigabe geht der Zahlungsbeleg an das DMS.",
+      ziel: ziel("Öffnen", einzeln(e.zurFreigabe)),
+    };
+  }
+  if (e.zurAuszahlung.anzahl > 0) {
+    return {
+      satz: `${anzahl(e.zurAuszahlung.anzahl, "freigegebene Abrechnung", "freigegebene Abrechnungen")} überweisen und als ausgezahlt markieren`,
+      bei: "Buchhaltung",
+      ziel: ziel("Öffnen", einzeln(e.zurAuszahlung)),
+    };
+  }
+  if (e.offeneAbende > 0) {
+    return {
+      satz: `${anzahl(e.offeneAbende, "gehaltener Abend ist", "gehaltene Abende sind")} noch nicht abgerechnet`,
+      bei,
+      unterzeile: `Betrifft ${anzahl(e.offeneDozenten, "Dozent", "Dozenten")}. Abgerechnet wird je Dozent, meist am Ende des Semesters.`,
+      ziel: ziel("Zu den Abrechnungen", liste),
+    };
+  }
+  return {
+    satz: e.abgerechnet > 0 ? "Alles abgerechnet und ausgezahlt" : "Noch nichts abzurechnen",
+    bei: "Niemand",
+    unterzeile: e.abgerechnet > 0 ? undefined : "Sobald ein Abend gehalten ist, erscheint er hier.",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Formularfassung: Entwurf → Prüfen → Veröffentlicht
+// ---------------------------------------------------------------------------
+
+export function formularWeg(e: {
+  status: "ENTWURF" | "VEROEFFENTLICHT" | "ARCHIVIERT";
+  version: number;
+  felder: number;
+  veroeffentlichtAm: Date | null;
+}): ProzessStand {
+  const schritte = [
+    { schluessel: "entwurf", titel: "Entwurf", zusatz: anzahl(e.felder, "Feld", "Felder") },
+    { schluessel: "veroeffentlicht", titel: "Veröffentlicht", zusatz: e.veroeffentlichtAm ? datum(e.veroeffentlichtAm) : undefined },
+    { schluessel: "archiviert", titel: "Archiviert", zusatz: "bei der nächsten Fassung" },
+  ];
+  if (e.status === "ENTWURF") {
+    return {
+      schritte: reihe(schritte, 0),
+      jetztDran: {
+        satz: "Fragen anpassen, speichern und dann veröffentlichen",
+        bei: "Sie",
+        unterzeile: "Die Knöpfe stehen unten. Solange die Fassung ein Entwurf ist, sehen Interessenten weiter die bisherige.",
+      },
+    };
+  }
+  if (e.status === "VEROEFFENTLICHT") {
+    return {
+      schritte: reihe(schritte, 1),
+      jetztDran: {
+        satz: "Diese Fassung ist online — hier ist nichts zu tun",
+        bei: "Niemand",
+        unterzeile: "Für Änderungen öffnen Sie unter „Formulare“ mit „Formular bearbeiten“ einen neuen Entwurf.",
+      },
+    };
+  }
+  return {
+    schritte: reihe(schritte, 3).map((s) => (s.schluessel === "archiviert" ? { ...s, zusatz: undefined } : s)),
+    jetztDran: null,
+    ende: { art: "abgeschlossen", wort: "Archiviert", satz: "Diese Fassung bleibt zum Nachlesen für alte Anmeldungen." },
+  };
+}
+
+/** Ein Formular mit allen Fassungen: gibt es einen Entwurf, ist er dran. */
+export function formularJetzt(fassungen: readonly { version: number; status: string }[]): JetztDran {
+  const entwurf = fassungen.find((f) => f.status === "ENTWURF");
+  const online = fassungen.find((f) => f.status === "VEROEFFENTLICHT");
+  if (entwurf) {
+    return {
+      satz: `Fassung ${entwurf.version} fertigstellen und veröffentlichen`,
+      bei: "Sie",
+      unterzeile: online
+        ? `Bis dahin bleibt Fassung ${online.version} online.`
+        : "Bis dahin ist die Online-Anmeldung geschlossen.",
+      dringlichkeit: online ? undefined : "critical",
+    };
+  }
+  if (online) {
+    return {
+      satz: `Fassung ${online.version} ist online — hier ist nichts zu tun`,
+      bei: "Niemand",
+      unterzeile: "„Formular bearbeiten“ legt einen neuen Entwurf an. Die Fassung bleibt online, bis Sie ihn veröffentlichen.",
+    };
+  }
+  return {
+    satz: "Einen Entwurf anlegen und veröffentlichen",
+    bei: "Sie",
+    unterzeile: "Zurzeit ist keine Fassung online — niemand kann sich anmelden.",
+    dringlichkeit: "critical",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Mailversand: Zugang → Geprüft → Erste Mail
+// ---------------------------------------------------------------------------
+
+export function mailversandWeg(e: {
+  art: "AKTIV" | "ENV" | "NICHT_EINGERICHTET" | "STOERUNG";
+  gespeichertAm: Date | null;
+  letzterErfolgAm: Date | null;
+}): ProzessStand {
+  // Beim Speichern prüft der Server die Verbindung — „Geprüft“ kommt mit dem Zugang.
+  const ersteMail = e.gespeichertAm && e.letzterErfolgAm && e.letzterErfolgAm >= e.gespeichertAm ? e.letzterErfolgAm : null;
+  const schritte = [
+    { schluessel: "zugang", titel: "Zugang", zusatz: e.art === "AKTIV" && e.gespeichertAm ? datum(e.gespeichertAm) : undefined },
+    { schluessel: "geprueft", titel: "Geprüft", zusatz: "beim Speichern" },
+    { schluessel: "mail", titel: "Erste Mail", zusatz: ersteMail ? datum(ersteMail) : undefined },
+  ];
+  if (e.art !== "AKTIV") {
+    return {
+      schritte: reihe(schritte, 0),
+      jetztDran: {
+        satz:
+          e.art === "STOERUNG"
+            ? "Den Zugang neu eintragen — der gespeicherte gilt nicht"
+            : e.art === "ENV"
+              ? "Den Zugang hier eintragen"
+              : "Den Zugang zum Mailserver eintragen",
+        bei: "Sie",
+        unterzeile:
+          e.art === "ENV"
+            ? "Mails gehen schon hinaus, aber über die Werte auf dem Server. Hier eingetragen lassen sie sich ohne Serverzugang ändern."
+            : "Bis dahin gehen keine Mails hinaus, auch keine Anmeldelinks.",
+        dringlichkeit: e.art === "ENV" ? undefined : "critical",
+      },
+    };
+  }
+  if (!ersteMail) {
+    return {
+      schritte: reihe(schritte, 2),
+      jetztDran: {
+        satz: "Eine Testmail an sich selbst senden",
+        bei: "Sie",
+        unterzeile: "Seit der letzten Änderung ist noch keine Mail hinausgegangen. So sehen Sie sofort, ob sie ankommt.",
+        dringlichkeit: "wait",
+      },
+    };
+  }
+  return {
+    schritte: reihe(schritte, 3),
+    jetztDran: null,
+    ende: { art: "abgeschlossen", wort: "Eingerichtet", satz: "Mails gehen hinaus. Hier ist nichts zu tun." },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Betrieb: die dringendste Störung zuerst
+// ---------------------------------------------------------------------------
+
+export type BetriebsLage = {
+  ohneEmpfaenger: boolean;
+  workerAusgefallen: boolean;
+  nichtZugestellt: number;
+  wartend: number;
+  dmsFehlt: boolean;
+  dmsOffen: number;
+  anmeldegrenze: boolean;
+};
+
+export function betriebJetzt(l: BetriebsLage): JetztDran {
+  const punkte: JetztDran[] = [];
+  if (l.workerAusgefallen) {
+    punkte.push({
+      satz: "Den Hintergrunddienst auf dem Server prüfen — er meldet sich nicht",
+      bei: "Administrator",
+      unterzeile: "Ohne ihn gehen keine Erinnerungen raus, und alte Entwürfe werden nicht gelöscht.",
+      dringlichkeit: "critical",
+    });
+  }
+  if (l.ohneEmpfaenger) {
+    punkte.push({
+      satz: "Jemandem die Rolle Schulleiter oder Verwaltung geben",
+      bei: "Sie",
+      unterzeile: "Zurzeit bekommt niemand die Meldungen des Portals.",
+      dringlichkeit: "critical",
+      ziel: { text: "Zu den Personen", href: "/verwaltung/personen" },
+    });
+  }
+  if (l.dmsFehlt) {
+    punkte.push({
+      satz: "Die DMS-Adresse eintragen",
+      bei: "Sie",
+      unterzeile: "Ohne sie bleiben Honorar-Belege und Zeugniskopien liegen.",
+      dringlichkeit: "wait",
+      ziel: { text: "Zum E-Mail-Versand", href: "/verwaltung/einstellungen/mailversand" },
+    });
+  }
+  if (l.nichtZugestellt + l.wartend > 0) {
+    punkte.push({
+      satz: `${anzahl(l.nichtZugestellt + l.wartend, "E-Mail ist", "E-Mails sind")} nicht angekommen — Betroffene ansprechen`,
+      bei: "Sie",
+      unterzeile: "Wer betroffen ist und warum, steht unten.",
+      dringlichkeit: "wait",
+    });
+  }
+  if (l.dmsOffen > 0 && !l.dmsFehlt) {
+    punkte.push({
+      satz: `${anzahl(l.dmsOffen, "Beleg", "Belege")} an das DMS nachsenden`,
+      bei: "Sie",
+      unterzeile: "Wo das geht, steht unten bei „DMS“.",
+      dringlichkeit: "wait",
+    });
+  }
+  if (l.anmeldegrenze) {
+    punkte.push({
+      satz: "Neue Anmeldungen prüfen — die Gesamtgrenze hat gegriffen",
+      bei: "Sie",
+      dringlichkeit: "wait",
+      ziel: { text: "Anmeldungen öffnen", href: "/verwaltung/anmeldungen" },
+    });
+  }
+  const [erster, ...rest] = punkte;
+  if (!erster) return { satz: "Alles läuft — hier ist nichts zu tun", bei: "Niemand" };
+  return rest.length > 0
+    ? { ...erster, frist: `Danach ${rest.length === 1 ? "wartet noch 1 Punkt" : `warten noch ${rest.length} Punkte`}: ${rest.map((p) => p.satz.split(" — ")[0]).join(" · ")}` }
+    : erster;
+}
+
+// ---------------------------------------------------------------------------
+// Teilnehmer: der eigene nächste Schritt
+// ---------------------------------------------------------------------------
+
+export function teilnehmerJetzt(e: {
+  statusCode: string;
+  /** Offene Frage „Waren Sie am … dabei?“ — wird auf derselben Seite beantwortet. */
+  offeneAbende: number;
+  /** Angaben, die noch fehlen, etwa „Telefon“ oder „Bankverbindung“. */
+  fehlend: readonly string[];
+  naechsterAbend: { beginn: Date; titel: string } | null;
+}): JetztDran {
+  if (e.offeneAbende > 0) {
+    return {
+      satz: e.offeneAbende === 1 ? "Bestätigen Sie den letzten Abend" : `Bestätigen Sie ${e.offeneAbende} vergangene Einheiten`,
+      bei: "Sie",
+      unterzeile: "Waren Sie da? Ein Tipp genügt, dann ist Ihre Anwesenheit festgehalten.",
+    };
+  }
+  if (e.fehlend.length > 0) {
+    return {
+      satz: `Ergänzen Sie Ihre Angaben: ${e.fehlend.join(", ")}`,
+      bei: "Sie",
+      ziel: { text: "Meine Daten öffnen", href: "/meine-daten/ich" },
+    };
+  }
+  if (e.naechsterAbend) {
+    return {
+      satz: `Nächster Abend: ${tagLang(e.naechsterAbend.beginn)}`,
+      bei: "Sie",
+      unterzeile: e.naechsterAbend.titel,
+    };
+  }
+  return {
+    satz: e.statusCode === "ANGENOMMEN" ? "Sie sind aufgenommen — die Termine erscheinen hier" : "Zurzeit ist nichts zu tun",
+    bei: "Niemand",
+    unterzeile: "Sobald es weitergeht, steht es hier.",
+  };
+}

@@ -4,7 +4,10 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
-import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
+import { FormularStatusBadge } from "@/components/ui/badges";
+import { Prozessleiste } from "@/components/ui/prozessleiste";
+import { Inhalt, SEITENBREITE, Seitenkopf } from "@/components/ui/seitenkopf";
+import { formularWeg } from "@/lib/klarer-weg";
 import { knopf } from "@/components/ui/knopf";
 import {
   aktenfeldVerlangtArt9,
@@ -164,16 +167,20 @@ function zumSenden(abschnitte: BuilderAbschnitt[]): Abschnitt[] {
 export function FormularBuilder({
   versionId,
   version,
-  bearbeitbar,
+  status,
+  veroeffentlichtAm,
   einleitungStart,
   abschnitteStart,
 }: {
   versionId: string;
   version: number;
-  bearbeitbar: boolean;
+  status: "ENTWURF" | "VEROEFFENTLICHT" | "ARCHIVIERT";
+  /** ISO-Zeitpunkt, wenn die Fassung schon online war. */
+  veroeffentlichtAm: string | null;
   einleitungStart: string;
   abschnitteStart: Abschnitt[];
 }) {
+  const bearbeitbar = status === "ENTWURF";
   const router = useRouter();
   const [einleitung, setEinleitung] = useState(einleitungStart);
   const [abschnitte, setAbschnitte] = useState<BuilderAbschnitt[]>(() => mitUids(abschnitteStart));
@@ -266,37 +273,28 @@ export function FormularBuilder({
 
   return (
     <>
-      <div className="z-20 md:sticky md:top-14 lg:top-0">
-        <Seitenkopf
-          zurueck={{ href: "/verwaltung/formulare", text: "Formulare" }}
-          titel="Anmeldeformular"
-          untertitel={`Fassung ${version} · ${abschnitte.length} Abschnitte · ${anzahlFelder} Felder${
-            bearbeitbar ? "" : " · veröffentlicht, nur lesbar"
-          }`}
-          aktionen={
-            <>
-              <button type="button" onClick={() => setVorschau((v) => !v)} className={knopf("sekundaer")}>
-                {vorschau ? "Bearbeiten" : "Vorschau"}
-              </button>
-              {bearbeitbar && (
-                <>
-                  <button type="button" onClick={speichern} disabled={laeuft} className={knopf("sekundaer")}>
-                    Entwurf speichern
-                  </button>
-                  <button type="button" onClick={veroeffentlichen} disabled={laeuft} className={knopf("primaer")}>
-                    Veröffentlichen
-                  </button>
-                </>
-              )}
-            </>
-          }
-        />
-      </div>
+      <Seitenkopf
+        zurueck={{ href: "/verwaltung/formulare", text: "Formulare" }}
+        titel="Anmeldeformular"
+        status={<FormularStatusBadge status={status} />}
+        untertitel={`Fassung ${version} · ${abschnitte.length} Abschnitte · ${anzahlFelder} Felder${
+          bearbeitbar ? "" : " · nur lesbar"
+        }`}
+        aktionen={
+          <button type="button" onClick={() => setVorschau((v) => !v)} className={knopf("sekundaer")}>
+            {vorschau ? "Zurück zum Bearbeiten" : "Vorschau"}
+          </button>
+        }
+      />
 
-      <Inhalt breite="mittel" className="space-y-6">
+      <Inhalt breite="mittel" innen="space-y-6">
+        <Prozessleiste
+          label="Weg der Formularfassung"
+          stand={formularWeg({ status, version, felder: anzahlFelder, veroeffentlichtAm: veroeffentlichtAm ? new Date(veroeffentlichtAm) : null })}
+        />
         <MeldungsBox meldung={meldung} className="font-medium">
           {meldung?.punkte && meldung.punkte.length > 0 && (
-            <ul className="mt-2 list-disc space-y-1 pl-5 font-normal text-muted-foreground">
+            <ul className="mt-2 list-disc space-y-1 pl-5 font-normal text-ink-2">
               {/* Index als Key: Zwei Felder können dieselbe Meldung tragen. */}
               {meldung.punkte.map((punkt, i) => (
                 <li key={i}>{punkt}</li>
@@ -309,7 +307,7 @@ export function FormularBuilder({
           <Vorschau einleitung={einleitung} abschnitte={abschnitte} />
         ) : (
           <>
-            <section className="rounded-xl border border-linie bg-card p-5">
+            <section className="rounded-xl bg-card p-4 ring-1 ring-hairline sm:p-5">
               <label htmlFor="einleitung" className="mb-1.5 block text-sm font-medium">
                 Einleitung über dem Formular
               </label>
@@ -319,17 +317,17 @@ export function FormularBuilder({
                 value={einleitung}
                 disabled={!bearbeitbar}
                 onChange={(e) => setEinleitung(e.target.value)}
-                className="w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm disabled:opacity-60"
+                className="w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm disabled:opacity-60"
               />
             </section>
 
             {abschnitte.map((abschnitt, abschnittIndex) => (
-              <section key={abschnitt.uid} className="rounded-xl border border-linie bg-card p-5">
+              <section key={abschnitt.uid} className="rounded-xl bg-card p-4 ring-1 ring-hairline sm:p-5">
                 <div className="flex items-start gap-3">
                   <div className="flex-1">
                     <label
                       htmlFor={`builder-${abschnitt.uid}-titel`}
-                      className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+                      className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink-2"
                     >
                       Abschnitt {abschnittIndex + 1}
                       <span className="sr-only">, Überschrift</span>
@@ -339,7 +337,7 @@ export function FormularBuilder({
                       value={abschnitt.titel}
                       disabled={!bearbeitbar}
                       onChange={(e) => aendereAbschnitt(abschnittIndex, { titel: e.target.value })}
-                      className="w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm font-medium disabled:opacity-60"
+                      className="w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm font-medium disabled:opacity-60"
                     />
                     <input
                       id={`builder-${abschnitt.uid}-beschreibung`}
@@ -348,7 +346,7 @@ export function FormularBuilder({
                       disabled={!bearbeitbar}
                       placeholder="Erklärender Text unter der Überschrift (optional)"
                       onChange={(e) => aendereAbschnitt(abschnittIndex, { beschreibung: e.target.value || null })}
-                      className="mt-2 w-full rounded-lg border border-input bg-background px-4 py-2 text-sm disabled:opacity-60"
+                      className="mt-2 w-full rounded-lg border border-ink-2 bg-card px-4 py-2 text-sm disabled:opacity-60"
                     />
                   </div>
                   {bearbeitbar && (
@@ -374,7 +372,7 @@ export function FormularBuilder({
                             setAbschnitte((alt) => alt.filter((_, i) => i !== abschnittIndex));
                           }
                         }}
-                        className="mt-2 flex h-11 w-11 items-center justify-center rounded border border-input text-sm text-credo-rot"
+                        className="mt-2 flex h-11 w-11 items-center justify-center rounded-lg text-critical ring-1 ring-inset ring-ink-3/60 hover:bg-critical-soft"
                       >
                         ✕
                       </button>
@@ -432,7 +430,7 @@ export function FormularBuilder({
                         ],
                       })
                     }
-                    className="mt-4 rounded-lg border border-dashed border-input px-4 py-2 text-sm font-medium text-muted-foreground"
+                    className="mt-4 rounded-lg border border-dashed border-ink-2 px-4 py-2 text-sm font-medium text-ink-2"
                   >
                     + Frage hinzufügen
                   </button>
@@ -449,7 +447,7 @@ export function FormularBuilder({
                   const uid = neueUid();
                   setAbschnitte((alt) => [...alt, { uid, titel: "Neuer Abschnitt", beschreibung: null, felder: [] }]);
                 }}
-                className="w-full rounded-lg border border-dashed border-input px-4 py-3 text-sm font-medium text-muted-foreground"
+                className="w-full rounded-lg border border-dashed border-ink-2 px-4 py-3 text-sm font-medium text-ink-2"
               >
                 + Abschnitt hinzufügen
               </button>
@@ -457,6 +455,20 @@ export function FormularBuilder({
           </>
         )}
       </Inhalt>
+
+      {/* Immer erreichbar: Das Formular ist lang, und gespeichert wird von Hand. */}
+      {bearbeitbar && (
+        <div className="sticky bottom-0 z-20 border-t border-hairline bg-card max-sm:bottom-[calc(3.5rem+env(safe-area-inset-bottom))]">
+          <div className={`${SEITENBREITE} flex flex-wrap items-center justify-end gap-2 py-3`}>
+            <button type="button" onClick={speichern} disabled={laeuft} className={knopf("sekundaer")}>
+              Entwurf speichern
+            </button>
+            <button type="button" onClick={veroeffentlichen} disabled={laeuft} className={knopf("primaer")}>
+              Veröffentlichen
+            </button>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -479,7 +491,7 @@ function SchiebeKnopf({
       aria-label={titel}
       disabled={aus}
       onClick={onClick}
-      className="flex h-11 w-11 items-center justify-center rounded border border-input text-sm disabled:opacity-30"
+      className="flex h-11 w-11 items-center justify-center rounded-lg text-sm ring-1 ring-inset ring-ink-3/60 hover:bg-surface disabled:opacity-40"
     >
       {richtung === "hoch" ? "↑" : "↓"}
     </button>
@@ -519,11 +531,11 @@ function FeldZeile({
   const basis = `builder-${feld.uid}`;
 
   return (
-    <div className="rounded-lg border border-border bg-background p-4">
+    <div className="rounded-lg border border-hairline bg-card p-4">
       <div className="flex gap-3">
         <div className="grid flex-1 gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <label htmlFor={`${basis}-label`} className="mb-1 block text-xs font-medium text-muted-foreground">
+            <label htmlFor={`${basis}-label`} className="mb-1 block text-xs font-medium text-ink-2">
               Beschriftung
             </label>
             <input
@@ -531,12 +543,12 @@ function FeldZeile({
               value={feld.label}
               disabled={!bearbeitbar}
               onChange={(e) => onAendern({ label: e.target.value })}
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm disabled:opacity-60"
+              className="w-full rounded-lg border border-ink-2 bg-card px-3 py-2 text-sm disabled:opacity-60"
             />
           </div>
 
           <div>
-            <label htmlFor={`${basis}-typ`} className="mb-1 block text-xs font-medium text-muted-foreground">
+            <label htmlFor={`${basis}-typ`} className="mb-1 block text-xs font-medium text-ink-2">
               Art der Frage
             </label>
             <select
@@ -551,7 +563,7 @@ function FeldZeile({
                   ...(typ === "HINWEIS" ? { pflicht: false, personFeld: "NICHTS" as PersonFeldWert } : {}),
                 });
               }}
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm disabled:opacity-60"
+              className="w-full rounded-lg border border-ink-2 bg-card px-3 py-2 text-sm disabled:opacity-60"
             >
               {FELDTYPEN.map((t) => (
                 <option key={t.wert} value={t.wert}>
@@ -562,7 +574,7 @@ function FeldZeile({
           </div>
 
           <div>
-            <label htmlFor={`${basis}-akte`} className="mb-1 block text-xs font-medium text-muted-foreground">
+            <label htmlFor={`${basis}-akte`} className="mb-1 block text-xs font-medium text-ink-2">
               In die Akte übernehmen als
             </label>
             <select
@@ -575,7 +587,7 @@ function FeldZeile({
                 // (und unten gesperrt), der Server prüft es ebenso.
                 onAendern(aktenfeldVerlangtArt9(personFeld) ? { personFeld, istArt9: true } : { personFeld });
               }}
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm disabled:opacity-60"
+              className="w-full rounded-lg border border-ink-2 bg-card px-3 py-2 text-sm disabled:opacity-60"
             >
               {AKTENFELDER.map((f) => (
                 <option key={f.wert} value={f.wert}>
@@ -586,7 +598,7 @@ function FeldZeile({
           </div>
 
           <div className="sm:col-span-2">
-            <label htmlFor={`${basis}-hilfe`} className="mb-1 block text-xs font-medium text-muted-foreground">
+            <label htmlFor={`${basis}-hilfe`} className="mb-1 block text-xs font-medium text-ink-2">
               Hilfetext (optional)
             </label>
             <input
@@ -594,13 +606,13 @@ function FeldZeile({
               value={feld.hilfetext ?? ""}
               disabled={!bearbeitbar}
               onChange={(e) => onAendern({ hilfetext: e.target.value || null })}
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm disabled:opacity-60"
+              className="w-full rounded-lg border border-ink-2 bg-card px-3 py-2 text-sm disabled:opacity-60"
             />
           </div>
 
           {brauchtOptionen && (
             <div className="sm:col-span-2">
-              <label htmlFor={`${basis}-optionen`} className="mb-1 block text-xs font-medium text-muted-foreground">
+              <label htmlFor={`${basis}-optionen`} className="mb-1 block text-xs font-medium text-ink-2">
                 Antwortmöglichkeiten — eine je Zeile, mindestens zwei
               </label>
               <OptionenEingabe
@@ -620,9 +632,9 @@ function FeldZeile({
           )}
 
           {istTeilnahmeform && (
-            <fieldset className="sm:col-span-2 rounded border border-credo-blau/40 bg-credo-blau/5 p-3">
+            <fieldset className="sm:col-span-2 rounded border border-info bg-info-soft p-3">
               <legend className="px-1 text-xs font-medium">Was bedeutet welche Antwort?</legend>
-              <p className="mb-2 text-xs text-muted-foreground">
+              <p className="mb-2 text-xs text-ink-2">
                 Daran hängen Prüfungspflicht und Zeugnis. Früher wurde das aus dem Text geraten — „Gast-Schüler
                 mit Prüfung“ ergab dabei Hörer. Deshalb bitte ausdrücklich zuordnen.
               </p>
@@ -654,7 +666,7 @@ function FeldZeile({
                           },
                         })
                       }
-                      className="rounded-lg border border-input bg-background px-3 py-2 text-sm disabled:opacity-60"
+                      className="rounded-lg border border-ink-2 bg-card px-3 py-2 text-sm disabled:opacity-60"
                     >
                       <option value="">— bitte wählen —</option>
                       <option value="SCHUELER">Schüler (mit Prüfung, mit Zeugnis)</option>
@@ -690,13 +702,13 @@ function FeldZeile({
               Besonders geschützt (Art. 9 DSGVO)
             </label>
             {art9Pflicht && (
-              <span id={`${basis}-art9-pflicht`} className="text-xs text-muted-foreground">
+              <span id={`${basis}-art9-pflicht`} className="text-xs text-ink-2">
                 Bei der Gemeindezugehörigkeit immer gesetzt.
               </span>
             )}
 
             <div className="ml-auto">
-              <label htmlFor={`${basis}-code`} className="mr-2 text-xs text-muted-foreground">
+              <label htmlFor={`${basis}-code`} className="mr-2 text-xs text-ink-2">
                 Schlüssel
               </label>
               <input
@@ -705,13 +717,13 @@ function FeldZeile({
                 disabled={!bearbeitbar}
                 onChange={(e) => onAendern({ code: e.target.value })}
                 title="Schlüssel in den gespeicherten Antworten — nur Kleinbuchstaben, Ziffern und Unterstriche"
-                className="w-32 rounded border border-input bg-background px-2 py-1 font-mono text-xs disabled:opacity-60"
+                className="w-32 rounded border border-ink-2 bg-card px-2 py-1 font-mono text-xs disabled:opacity-60"
               />
             </div>
           </div>
 
           {feld.istArt9 && (
-            <p className="sm:col-span-2 rounded border border-credo-gelb/50 bg-credo-gelb/10 px-3 py-2 text-xs">
+            <p className="sm:col-span-2 rounded border border-wait bg-wait-soft px-3 py-2 text-xs">
               Diese Antwort wird nur gespeichert, wenn der Teilnehmer der Verarbeitung besonderer Daten gesondert
               zugestimmt hat — beim Absenden wie beim Zwischenspeichern. Ohne diese Zustimmung bleibt das Feld leer.
             </p>
@@ -727,7 +739,7 @@ function FeldZeile({
               title="Frage löschen"
               aria-label="Frage löschen"
               onClick={onLoeschen}
-              className="mt-2 flex h-11 w-11 items-center justify-center rounded border border-input text-sm text-credo-rot"
+              className="mt-2 flex h-11 w-11 items-center justify-center rounded-lg text-critical ring-1 ring-inset ring-ink-3/60 hover:bg-critical-soft"
             >
               ✕
             </button>
@@ -776,7 +788,7 @@ function OptionenEingabe({
         setText(normalisiert.join("\n"));
         onUebernehmen(normalisiert);
       }}
-      className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm disabled:opacity-60"
+      className="w-full rounded-lg border border-ink-2 bg-card px-3 py-2 text-sm disabled:opacity-60"
     />
   );
 }
@@ -784,26 +796,26 @@ function OptionenEingabe({
 /** Zeigt das Formular so, wie es der Anmeldende sehen wird. */
 function Vorschau({ einleitung, abschnitte }: { einleitung: string; abschnitte: BuilderAbschnitt[] }) {
   return (
-    <div className="rounded-xl border border-linie bg-card p-6">
-      {einleitung && <p className="mb-8 max-w-prose text-sm text-muted-foreground">{einleitung}</p>}
+    <div className="rounded-xl border border-hairline bg-card p-6">
+      {einleitung && <p className="mb-8 max-w-prose text-sm text-ink-2">{einleitung}</p>}
 
       {abschnitte.map((abschnitt) => (
         <section key={abschnitt.uid} className="mb-10">
           <h2 className="text-lg font-semibold">{abschnitt.titel}</h2>
-          {abschnitt.beschreibung && <p className="mt-1 text-sm text-muted-foreground">{abschnitt.beschreibung}</p>}
+          {abschnitt.beschreibung && <p className="mt-1 text-sm text-ink-2">{abschnitt.beschreibung}</p>}
 
           <div className="mt-5 space-y-5">
             {abschnitt.felder.map((feld) => (
               <div key={feld.uid}>
                 {feld.typ === "HINWEIS" ? (
-                  <p className="rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground">{feld.label}</p>
+                  <p className="rounded-lg bg-neutral-soft px-4 py-3 text-sm text-ink-2">{feld.label}</p>
                 ) : (
                   <>
                     <label className="mb-1.5 block text-sm font-medium">
                       {feld.label}
-                      {feld.pflicht && <span className="ml-1 text-credo-rot">*</span>}
+                      {feld.pflicht && <span className="ml-1 text-critical">*</span>}
                     </label>
-                    {feld.hilfetext && <p className="mb-1.5 text-xs text-muted-foreground">{feld.hilfetext}</p>}
+                    {feld.hilfetext && <p className="mb-1.5 text-xs text-ink-2">{feld.hilfetext}</p>}
                     <VorschauEingabe feld={feld} />
                   </>
                 )}
@@ -817,7 +829,7 @@ function Vorschau({ einleitung, abschnitte }: { einleitung: string; abschnitte: 
 }
 
 function VorschauEingabe({ feld }: { feld: Feld }) {
-  const stil = "w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm";
+  const stil = "w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm";
 
   switch (feld.typ) {
     case "MEHRZEILIG":

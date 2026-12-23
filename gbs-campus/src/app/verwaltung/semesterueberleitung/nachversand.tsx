@@ -75,16 +75,16 @@ export function Nachversand({
   }
 
   return (
-    <div className="rounded-xl bg-credo-gelb/15 px-4 py-3 text-sm">
+    <div className="rounded-xl bg-wait-soft px-4 py-3 text-sm">
       {laeuft ? (
         <p className="flex gap-3">
-          <Icon name="uhr" className="mt-0.5 h-[18px] w-[18px] shrink-0 text-foreground" />
+          <Icon name="uhr" className="mt-0.5 h-[18px] w-[18px] shrink-0 text-ink" />
           Die Einladungen für dieses Semester werden gerade verschickt. Laden Sie die Seite in einer Minute neu —
           dann steht hier, ob alle zugestellt wurden.
         </p>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="flex items-center gap-3 font-semibold text-foreground">
+          <p className="flex items-center gap-3 font-semibold text-ink">
             <Icon name="hinweis" className="h-[18px] w-[18px] shrink-0" />
             {`Einladung nicht zugestellt: ${anzahl}`}
           </p>

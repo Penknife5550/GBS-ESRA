@@ -20,20 +20,20 @@ export type SegmentEintrag = {
 export function Segment({ eintraege, label }: { eintraege: SegmentEintrag[]; label: string }) {
   return (
     <nav aria-label={label} className="max-w-full overflow-x-auto">
-      <ul className="inline-flex gap-0.5 rounded-[10px] bg-feld p-0.5">
+      <ul className="inline-flex gap-0.5 rounded-lg bg-neutral-soft p-0.5">
         {eintraege.map((eintrag) => (
           <li key={eintrag.href}>
             <Link
               href={eintrag.href}
               aria-current={eintrag.aktiv ? "page" : undefined}
-              className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium lg:h-7 ${
+              className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm focus-visible:-outline-offset-2 lg:h-8 ${
                 eintrag.aktiv
-                  ? "bg-background text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08)]"
-                  : "text-muted-foreground hover:text-foreground"
+                  ? "bg-card font-semibold text-ink"
+                  : "font-medium text-ink-2 hover:text-ink"
               }`}
             >
               {eintrag.text}
-              {eintrag.zahl !== undefined && <span className="tabular-nums text-dezent">{eintrag.zahl}</span>}
+              {eintrag.zahl !== undefined && <span className="tabular-nums">{eintrag.zahl}</span>}
             </Link>
           </li>
         ))}

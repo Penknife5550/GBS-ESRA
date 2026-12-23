@@ -37,7 +37,7 @@ export function EntwurfOeffnen({ formularCode }: { formularCode: string }) {
       <button type="button" onClick={oeffnen} disabled={laeuft} className={knopf("primaer")}>
         {laeuft ? "Wird geöffnet …" : "Formular bearbeiten"}
       </button>
-      {fehler && <p className="max-w-xs text-xs text-credo-rot sm:text-right">{fehler}</p>}
+      {fehler && <p className="max-w-xs text-xs text-critical sm:text-right">{fehler}</p>}
     </div>
   );
 }

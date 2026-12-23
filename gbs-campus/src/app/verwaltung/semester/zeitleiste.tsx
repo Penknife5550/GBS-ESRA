@@ -1,10 +1,10 @@
 import type { ZeitleistenPunkt } from "@/lib/semesterplan";
 
 const PUNKT: Record<ZeitleistenPunkt["stand"], string> = {
-  erledigt: "bg-primary",
-  naechster: "bg-primary ring-4 ring-primary/15",
-  spaeter: "border-2 border-input bg-background",
-  entfaellt: "border-2 border-dashed border-input bg-background",
+  erledigt: "bg-ok",
+  naechster: "border-2 border-ink bg-card ring-4 ring-action-soft",
+  spaeter: "border-2 border-ink-3 bg-card",
+  entfaellt: "border-2 border-dashed border-ink-2 bg-card",
 };
 
 const VORLESEN: Record<ZeitleistenPunkt["stand"], string> = {
@@ -28,16 +28,16 @@ export function Zeitleiste({ punkte }: { punkte: ZeitleistenPunkt[] }) {
           key={p.was}
           className={`relative flex items-start gap-3 sm:flex-col sm:items-center sm:gap-2 sm:text-center ${
             i < punkte.length - 1
-              ? "after:absolute after:bottom-[-14px] after:left-[6px] after:top-[18px] after:w-0.5 after:bg-linie sm:after:bottom-auto sm:after:left-[calc(50%+11px)] sm:after:right-[calc(-50%+11px)] sm:after:top-[6px] sm:after:h-0.5 sm:after:w-auto"
+              ? "after:absolute after:bottom-[-14px] after:left-[6px] after:top-[18px] after:w-0.5 after:bg-hairline sm:after:bottom-auto sm:after:left-[calc(50%+11px)] sm:after:right-[calc(-50%+11px)] sm:after:top-[6px] sm:after:h-0.5 sm:after:w-auto"
               : ""
           }`}
         >
           <span aria-hidden="true" className={`mt-0.5 h-3.5 w-3.5 shrink-0 rounded-full sm:mt-0 ${PUNKT[p.stand]}`} />
-          <span className="min-w-0 text-[13px] leading-snug">
-            <span className={`block font-semibold ${p.stand === "entfaellt" ? "text-muted-foreground" : "text-foreground"}`}>
+          <span className="min-w-0 text-sm leading-snug">
+            <span className={`block font-semibold ${p.stand === "entfaellt" ? "text-ink-2" : "text-ink"}`}>
               {p.wann}
             </span>
-            <span className="block text-muted-foreground">
+            <span className="block text-ink-2">
               {p.stand === "entfaellt" ? `${p.was} · entfällt` : p.was}
               {VORLESEN[p.stand] && <span className="sr-only">{VORLESEN[p.stand]}</span>}
             </span>

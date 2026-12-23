@@ -69,12 +69,12 @@ export function DmsNachversand({ offen, dmsEingerichtet }: { offen: number; dmsE
   // Gelb als Signal: Archivkopien fehlen im DMS. Aufbau wie ein Hinweis (Symbol,
   // Satz, Knopf rechts), damit die Seite nur eine Form für „hier ist etwas zu tun“ kennt.
   return (
-    <div className={zeigeKasten ? "mb-4 rounded-xl bg-credo-gelb/15 px-4 py-3 text-sm" : undefined}>
+    <div className={zeigeKasten ? "mb-4 rounded-xl bg-wait-soft px-4 py-3 text-sm" : undefined}>
       {offen > 0 && (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="flex min-w-0 flex-1 gap-3">
-            <Icon name="hinweis" className="mt-0.5 h-[18px] w-[18px] shrink-0 text-foreground" />
-            <p id="zeugnis-dms-hinweis" className="min-w-0 text-foreground">
+            <Icon name="hinweis" className="mt-0.5 h-[18px] w-[18px] shrink-0 text-ink" />
+            <p id="zeugnis-dms-hinweis" className="min-w-0 text-ink">
               {offen} {offen === 1 ? "Zeugnis ist" : "Zeugnisse sind"} noch nicht im DMS archiviert.
               {!dmsEingerichtet && " Es ist keine DMS-Adresse eingerichtet (Einstellungen → E-Mail-Versand, Administrator) — der Nachversand ist erst danach möglich."}
             </p>

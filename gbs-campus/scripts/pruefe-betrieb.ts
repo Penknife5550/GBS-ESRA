@@ -914,8 +914,8 @@ pruefe(
   // Auch die Links in die schweren Seiten (Detailakte aus der Personenliste,
   // Abrechnung, Teilnehmer, Formular, /dozent → /meine-daten) melden sich.
   const mitHinweis = [
-    "src/components/ui/kachel.tsx",
-    "src/components/ui/zurueck-leiste.tsx",
+    "src/components/ui/liste.tsx",
+    "src/components/ui/seitenkopf.tsx",
     "src/app/verwaltung/personen/page.tsx",
     "src/app/verwaltung/honorar/abrechnungen/page.tsx",
     "src/app/verwaltung/teilnehmer/page.tsx",
@@ -923,14 +923,14 @@ pruefe(
     "src/app/dozent/page.tsx",
   ].filter((pfad) => !lies(pfad).includes("<LadeHinweis"));
   pruefe(
-    "Rückmeldung beim Seitenwechsel: Kachel, Zurück-Leiste und die Listen-Links tragen den Lade-Hinweis (useLinkStatus)",
+    "Rückmeldung beim Seitenwechsel: Listenzeile, Pfad und die Listen-Links tragen den Lade-Hinweis (useLinkStatus)",
     lies("src/components/ui/lade-hinweis.tsx").includes("useLinkStatus()") && mitHinweis.length === 0,
     mitHinweis,
   );
   const ladeHinweis = lies("src/components/ui/lade-hinweis.tsx");
   pruefe(
     "der Lade-Hinweis pulsiert nicht als Text (Kontrast unter 4,5:1), nur ein dekorativer Punkt während des Ladens",
-    /<span role="status" className=\{`inline-block text-xs font-normal text-muted-foreground \$\{className\}`\}>/.test(ladeHinweis) &&
+    /<span role="status" className=\{`inline-block text-xs font-normal text-ink-2 \$\{className\}`\}>/.test(ladeHinweis) &&
       /\{pending && \(\s*<>\s*<span aria-hidden="true" className="motion-safe:animate-pulse">/.test(ladeHinweis),
   );
 }

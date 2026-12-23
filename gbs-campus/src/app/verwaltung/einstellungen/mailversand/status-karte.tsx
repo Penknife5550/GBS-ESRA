@@ -9,6 +9,7 @@
 
 import Link from "next/link";
 import { Badge } from "@/components/ui/badges";
+import { knopf } from "@/components/ui/knopf";
 import {
   absenderZeile,
   envHinweis,
@@ -30,9 +31,7 @@ export function MailStatusKarte({ ansicht, variante }: { ansicht: MailversandAns
 
   return (
     <div
-      className={`rounded-lg border bg-card p-5 ${
-        status.art === "STOERUNG" ? "border-credo-rot/40" : status.art === "ENV" ? "border-credo-gelb/60" : "border-border"
-      }`}
+      className="rounded-xl bg-card px-4 py-4 ring-1 ring-hairline sm:px-5"
     >
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-base font-semibold">{variante === "einstieg" ? "E-Mail-Versand" : "Stand"}</h2>
@@ -40,9 +39,7 @@ export function MailStatusKarte({ ansicht, variante }: { ansicht: MailversandAns
         {variante === "einstieg" && (
           <Link
             href={MAILVERSAND_PFAD}
-            className={`ml-auto inline-flex min-h-11 items-center rounded-lg px-4 py-2 text-sm font-medium ${
-              status.art === "AKTIV" ? "border border-border" : "bg-primary text-primary-foreground"
-            }`}
+            className={`${knopf(status.art === "AKTIV" ? "sekundaer" : "primaer")} ml-auto`}
           >
             {status.knopf}
           </Link>
@@ -54,7 +51,7 @@ export function MailStatusKarte({ ansicht, variante }: { ansicht: MailversandAns
       <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
         {variante === "seite" && smtp && (
           <>
-            <dt className="text-muted-foreground">Herkunft</dt>
+            <dt className="text-ink-2">Herkunft</dt>
             <dd className="mb-1 sm:mb-0">
               {quelleText(smtp.quelle)}
               {smtp.quelle === "OBERFLAECHE" && g
@@ -65,25 +62,25 @@ export function MailStatusKarte({ ansicht, variante }: { ansicht: MailversandAns
         )}
         {smtp && (
           <>
-            <dt className="text-muted-foreground">Mailserver</dt>
+            <dt className="text-ink-2">Mailserver</dt>
             <dd className="mb-1 break-words sm:mb-0">{serverZeile(smtp)}</dd>
             {variante === "einstieg" && (
               <>
-                <dt className="text-muted-foreground">Absender</dt>
+                <dt className="text-ink-2">Absender</dt>
                 <dd className="mb-1 break-words sm:mb-0">{absenderZeile(smtp)}</dd>
               </>
             )}
           </>
         )}
-        <dt className="text-muted-foreground">Letzte Mail</dt>
+        <dt className="text-ink-2">Letzte Mail</dt>
         <dd className="mb-1 sm:mb-0">{zeitText(ansicht.versand.letzterErfolgAm)}</dd>
-        <dt className="text-muted-foreground">Fehlversände</dt>
+        <dt className="text-ink-2">Fehlversände</dt>
         <dd>
           {fehlversandText(ansicht.versand.fehlerLetzte7Tage)}
           {ansicht.versand.fehlerLetzte7Tage > 0 && (
             <>
               {" · "}
-              <Link href="/verwaltung/betrieb" className="underline underline-offset-4">
+              <Link href="/verwaltung/betrieb" className="font-medium text-ink underline underline-offset-2 hover:no-underline">
                 Betrieb
               </Link>
             </>

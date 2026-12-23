@@ -5,7 +5,9 @@ import { ladeMitRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { euro } from "@/lib/honorar";
 import { ladeAbrechnungsUebersicht, abrechnungStatusText } from "@/lib/honorar-abrechnung-io";
+import { JetztDranKasten } from "@/components/ui/prozessleiste";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
+import { honorarJetzt, honorarStand } from "@/lib/klarer-weg";
 import { LeererZustand } from "@/components/ui/hinweis";
 import { LadeHinweis } from "@/components/ui/lade-hinweis";
 import { AbrechnungStatusPunkt } from "../abrechnungs-status";
@@ -46,6 +48,10 @@ export default async function AbrechnungenSeite({ searchParams }: { searchParams
         <SemesterWahl semesters={semesters} gewaehltId={semester.id} pfad="/verwaltung/honorar/abrechnungen" />
       </Seitenkopf>
       <Inhalt breite="mittel">
+        <JetztDranKasten
+          className="mb-7 rounded-xl bg-card ring-1 ring-hairline"
+          dran={honorarJetzt({ ...honorarStand(semester.id, zeilen, true), aufDerListe: true })}
+        />
         {zeilen.length === 0 ? (
           <LeererZustand icon="honorar" titel="Noch kein gehaltener Abend">
             In diesem Semester hat noch kein Dozent einen Abend gehalten.
@@ -53,14 +59,15 @@ export default async function AbrechnungenSeite({ searchParams }: { searchParams
         ) : (
           // Am Rechner eine Tabelle, am Handy wird jede Zeile ein Block mit Beschriftungen — so bleibt
           // „Abrechnen …“ im Bild, statt seitlich aus der Tabelle zu scrollen.
+          <div className="overflow-hidden rounded-xl bg-card ring-1 ring-hairline">
           <table className="block w-full text-sm lg:table">
             <thead className="hidden lg:table-header-group">
-              <tr className="border-b border-linie text-left text-[11.5px] uppercase tracking-[0.06em] text-dezent">
-                <th scope="col" className="pb-2 pr-3 font-semibold">Dozent</th>
-                <th scope="col" className="px-3 pb-2 text-right font-semibold">Gehalten</th>
-                <th scope="col" className="px-3 pb-2 font-semibold">Offen</th>
-                <th scope="col" className="px-3 pb-2 font-semibold">Abrechnungen</th>
-                <th scope="col" className="pb-2 pl-3 font-semibold">
+              <tr className="border-b border-hairline bg-surface text-left text-2xs uppercase tracking-label text-ink-2">
+                <th scope="col" className="px-4 py-2 font-semibold">Dozent</th>
+                <th scope="col" className="px-3 py-2 text-right font-semibold">Gehalten</th>
+                <th scope="col" className="px-3 py-2 font-semibold">Offen</th>
+                <th scope="col" className="px-3 py-2 font-semibold">Abrechnungen</th>
+                <th scope="col" className="px-4 py-2 font-semibold">
                   <span className="sr-only">Aktion</span>
                 </th>
               </tr>
@@ -69,27 +76,27 @@ export default async function AbrechnungenSeite({ searchParams }: { searchParams
               {zeilen.map((z) => (
                 <tr
                   key={z.dozentId}
-                  className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 border-b border-linie py-3 first:pt-0 lg:table-row lg:py-0"
+                  className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 border-b border-hairline px-4 py-3 last:border-b-0 lg:table-row lg:px-0 lg:py-0"
                 >
-                  <td className="w-full font-semibold lg:w-auto lg:py-3 lg:pr-3 lg:font-medium">{z.name}</td>
-                  <td className="text-muted-foreground lg:px-3 lg:py-3 lg:text-right lg:tabular-nums">
+                  <td className="w-full font-semibold lg:w-auto lg:px-4 lg:py-3">{z.name}</td>
+                  <td className="text-ink-2 lg:px-3 lg:py-3 lg:text-right lg:tabular-nums">
                     {z.gehalten}
                     <span className="lg:hidden"> gehalten</span>
                   </td>
                   <td className="lg:px-3 lg:py-3">
-                    <span className="text-muted-foreground lg:hidden">· offen: </span>
+                    <span className="text-ink-2 lg:hidden">· offen: </span>
                     {z.offenAbende > 0 ? (
                       <span className="whitespace-nowrap">
                         {z.offenAbende === 1 ? "1 Abend" : `${z.offenAbende} Abende`} ·{" "}
                         <span className="font-medium tabular-nums">{euro(z.offenBetrag)}</span>
                       </span>
                     ) : (
-                      <span className="text-muted-foreground">—</span>
+                      <span className="text-ink-2">—</span>
                     )}
                   </td>
                   <td className={`w-full lg:w-auto lg:px-3 lg:py-3 ${z.abrechnungen.length === 0 ? "hidden lg:table-cell" : ""}`}>
                     {z.abrechnungen.length === 0 ? (
-                      <span className="text-muted-foreground">—</span>
+                      <span className="text-ink-2">—</span>
                     ) : (
                       <ul className="flex flex-col gap-1.5">
                         {z.abrechnungen.map((a) => (
@@ -108,7 +115,7 @@ export default async function AbrechnungenSeite({ searchParams }: { searchParams
                       </ul>
                     )}
                   </td>
-                  <td className={`w-full lg:w-auto lg:py-2 lg:pl-3 lg:text-right ${z.offenAbende > 0 ? "" : "hidden lg:table-cell"}`}>
+                  <td className={`w-full lg:w-auto lg:px-4 lg:py-2 lg:text-right ${z.offenAbende > 0 ? "" : "hidden lg:table-cell"}`}>
                     {z.offenAbende > 0 && (
                       <AbrechnenKnopf
                         dozentId={z.dozentId}
@@ -124,6 +131,7 @@ export default async function AbrechnungenSeite({ searchParams }: { searchParams
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </Inhalt>
     </main>

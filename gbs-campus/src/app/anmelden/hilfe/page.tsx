@@ -5,7 +5,7 @@ import { HilfeFormular } from "./hilfe-formular";
 
 export const metadata = { title: "Ich komme nicht mehr ins Portal" };
 
-const LINK = "font-medium text-primary underline underline-offset-2";
+const LINK = "font-medium text-ink underline underline-offset-2 hover:no-underline";
 
 export default function HilfeSeite() {
   return (

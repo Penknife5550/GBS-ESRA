@@ -57,7 +57,7 @@ function passtInUmschalter(optionen: string[]): boolean {
 export function Pflichtstern() {
   return (
     <>
-      <span className="ml-1 text-credo-rot" aria-hidden="true">
+      <span className="ml-1 text-critical" aria-hidden="true">
         *
       </span>
       <span className="sr-only"> (Pflichtangabe)</span>
@@ -97,7 +97,7 @@ export function EinwilligungsHaken({
       <input
         id={id}
         type="checkbox"
-        className="mt-px h-[22px] w-[22px] shrink-0 cursor-pointer accent-primary"
+        className="mt-px h-[22px] w-[22px] shrink-0 cursor-pointer accent-action"
         checked={erteilt}
         required={einwilligung.pflicht}
         aria-required={einwilligung.pflicht}
@@ -106,12 +106,12 @@ export function EinwilligungsHaken({
         onChange={(ereignis) => onAendern(ereignis.target.checked)}
       />
       <div className="min-w-0 flex-1">
-        <label htmlFor={id} className="block cursor-pointer text-[15px] font-medium leading-snug text-foreground">
+        <label htmlFor={id} className="block cursor-pointer text-base font-medium leading-snug text-ink">
           {einwilligung.titel}
           {einwilligung.pflicht && <Pflichtstern />}
         </label>
         {mitSchalter && (
-          <p className="mt-0.5 text-[13px] text-muted-foreground">
+          <p className="mt-0.5 text-sm text-ink-2">
             {einwilligung.istArt9
               ? "Besonders geschützt (Art. 9 DSGVO)"
               : einwilligung.pflicht
@@ -123,17 +123,17 @@ export function EinwilligungsHaken({
               aria-expanded={textOffen}
               aria-controls={textId}
               onClick={() => setTextOffen((offen) => !offen)}
-              className="inline-flex min-h-6 items-center font-medium text-primary underline-offset-2 hover:underline"
+              className="inline-flex min-h-6 items-center font-medium text-ink underline underline-offset-2 hover:no-underline"
             >
               {textOffen ? "Text ausblenden" : "Text lesen"}
             </button>
           </p>
         )}
-        <p id={textId} hidden={!textOffen} className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+        <p id={textId} hidden={!textOffen} className="mt-1 text-sm leading-relaxed text-ink-2">
           {einwilligung.text}
         </p>
         {fehler && (
-          <p id={fehlerId} className="mt-1.5 text-[13px] text-credo-rot">
+          <p id={fehlerId} className="mt-1.5 text-sm text-critical">
             {fehler}
           </p>
         )}
@@ -208,7 +208,7 @@ function IbanEingabe({
 
   // Grün allein trägt den Zustand nicht (Rahmen und Grün auf Weiß liegen unter
   // 3:1): Häkchen und Hinweistext stehen in Textfarbe daneben.
-  const rahmen = liveFehler ? "border-credo-rot" : gueltig ? "border-credo-gruen" : "border-input";
+  const rahmen = liveFehler ? "border-critical" : gueltig ? "border-ok" : "border-ink-2";
 
   return (
     <div>
@@ -231,7 +231,7 @@ function IbanEingabe({
         />
         {gueltig && (
           <span
-            className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-base font-semibold text-foreground"
+            className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-base font-semibold text-ink"
             aria-hidden
           >
             ✓
@@ -239,12 +239,12 @@ function IbanEingabe({
         )}
       </div>
       {gueltig ? (
-        <p id={statusId} className="mt-1.5 inline-block rounded bg-credo-gruen/15 px-2 py-0.5 text-[13px] text-foreground">
+        <p id={statusId} className="mt-1.5 inline-block rounded bg-ok-soft px-2 py-0.5 text-sm text-ink">
           <span aria-hidden="true">✓ </span>
           IBAN geprüft — die Prüfziffer stimmt.
         </p>
       ) : liveFehler ? (
-        <p id={statusId} className="mt-1.5 text-[13px] text-credo-rot" role="alert">
+        <p id={statusId} className="mt-1.5 text-sm text-critical" role="alert">
           {fehler ?? "Diese IBAN stimmt nicht. Bitte Länderkürzel und Ziffern prüfen."}
         </p>
       ) : null}
@@ -274,12 +274,12 @@ function Umschalter({
 }) {
   return (
     <div
-      className={`grid auto-cols-fr grid-flow-col gap-0.5 rounded-xl bg-feld p-[3px] ${fehler ? "ring-1 ring-credo-rot" : ""}`}
+      className={`grid auto-cols-fr grid-flow-col gap-0.5 rounded-lg bg-neutral-soft p-[3px] ${fehler ? "ring-1 ring-critical" : ""}`}
     >
       {optionen.map((option) => (
         <label
           key={option.text}
-          className="relative flex min-h-11 cursor-pointer items-center justify-center rounded-[9px] px-3 py-1.5 text-center text-[15px] font-medium leading-tight text-muted-foreground transition-colors hover:text-foreground has-[:checked]:bg-background has-[:checked]:text-foreground has-[:checked]:shadow-[0_1px_2px_rgb(0_0_0/0.08)] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary"
+          className="relative flex min-h-11 cursor-pointer items-center justify-center rounded-md px-3 py-1.5 text-center text-base font-medium leading-tight text-ink-2 transition-colors hover:text-ink has-[:checked]:bg-card has-[:checked]:text-ink has-[:checked]:shadow-[0_1px_2px_rgb(0_0_0/0.08)] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-action"
         >
           <input
             type="radio"
@@ -324,7 +324,7 @@ export function Feld({
   const hilfeId = feld.hilfetext ? `${id}-hilfe` : undefined;
   const fehlerId = fehler ? `${id}-fehler` : undefined;
   const beschreibung = [hilfeId, fehlerId].filter(Boolean).join(" ") || undefined;
-  const rahmen = fehler ? "border-credo-rot" : "border-input";
+  const rahmen = fehler ? "border-critical" : "border-ink-2";
   const text = typeof wert === "string" ? wert : typeof wert === "number" ? String(wert) : "";
 
   const beschriftung = (
@@ -335,13 +335,13 @@ export function Feld({
   );
 
   const hilfe = feld.hilfetext ? (
-    <p id={hilfeId} className="-mt-0.5 mb-2 text-[13px] leading-snug text-muted-foreground">
+    <p id={hilfeId} className="-mt-0.5 mb-2 text-sm leading-snug text-ink-2">
       {feld.hilfetext}
     </p>
   ) : null;
 
   const fehlermeldung = fehler ? (
-    <p id={fehlerId} className="mt-1.5 text-[13px] text-credo-rot">
+    <p id={fehlerId} className="mt-1.5 text-sm text-critical">
       {fehler}
     </p>
   ) : null;
@@ -377,16 +377,16 @@ export function Feld({
             onAendern={onAendern}
           />
         ) : (
-          <div className={`divide-y divide-linie overflow-hidden rounded-xl border bg-background ${rahmen}`}>
+          <div className={`divide-y divide-hairline overflow-hidden rounded-lg border bg-card ${rahmen}`}>
             {optionen.map((option) => (
               <label
                 key={option}
-                className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2.5 text-[15px] leading-snug text-foreground"
+                className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2.5 text-base leading-snug text-ink"
               >
                 {feld.typ === "AUSWAHL_MEHRFACH" ? (
                   <input
                     type="checkbox"
-                    className="h-5 w-5 shrink-0 accent-primary"
+                    className="h-5 w-5 shrink-0 accent-action"
                     checked={gewaehlt.includes(option)}
                     onChange={(e) =>
                       onAendern(e.target.checked ? [...gewaehlt, option] : gewaehlt.filter((g) => g !== option))
@@ -396,7 +396,7 @@ export function Feld({
                   <input
                     type="radio"
                     name={id}
-                    className="h-5 w-5 shrink-0 accent-primary"
+                    className="h-5 w-5 shrink-0 accent-action"
                     required={feld.pflicht}
                     checked={wert === option}
                     onChange={() => onAendern(option)}
@@ -412,7 +412,7 @@ export function Feld({
           <button
             type="button"
             onClick={() => onAendern(null)}
-            className="mt-1 inline-flex min-h-9 items-center text-[13px] text-muted-foreground underline underline-offset-2"
+            className="mt-1 inline-flex min-h-9 items-center text-sm text-ink-2 underline underline-offset-2"
           >
             Auswahl aufheben
           </button>

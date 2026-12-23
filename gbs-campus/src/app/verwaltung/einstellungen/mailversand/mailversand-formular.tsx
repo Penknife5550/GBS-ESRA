@@ -18,11 +18,17 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { sendeAnfrage } from "@/lib/api-client";
+import { Hinweis } from "@/components/ui/hinweis";
+import { knopf } from "@/components/ui/knopf";
+import { Abschnitt } from "@/components/ui/liste";
 import { MeldungsBox } from "@/components/ui/meldung";
+import { Prozessleiste } from "@/components/ui/prozessleiste";
+import { mailversandWeg } from "@/lib/klarer-weg";
 import {
   FELD_NAMEN,
   PORT_OPTIONEN,
   formularStart,
+  mailStatus,
   meldungAusFehler,
   meldungNachPruefen,
   meldungNachSpeichern,
@@ -65,8 +71,8 @@ const FELD_REIHENFOLGE: (keyof MailFormular)[] = [
 ];
 
 const EINGABE =
-  "mt-1.5 min-h-11 w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm aria-[invalid=true]:border-credo-rot/60";
-const ABSCHNITT = "mb-4 mt-10 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground";
+  "mt-1.5 min-h-11 w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm aria-[invalid=true]:border-critical";
+const KARTE = "rounded-xl bg-card px-4 py-5 ring-1 ring-hairline sm:px-5";
 
 export function MailversandFormular({
   ansicht: ansichtAnfang,
@@ -178,16 +184,27 @@ export function MailversandFormular({
 
   return (
     <>
-      <div className="mt-8">
+      <Prozessleiste
+        label="Einrichtung des E-Mail-Versands"
+        stand={mailversandWeg({
+          art: mailStatus(ansicht).art,
+          gespeichertAm: ansicht.gespeichert ? new Date(ansicht.gespeichert.aktualisiertAm) : null,
+          letzterErfolgAm: ansicht.versand.letzterErfolgAm ? new Date(ansicht.versand.letzterErfolgAm) : null,
+        })}
+      />
+      <div className="mt-7">
         <MailStatusKarte ansicht={ansicht} variante="seite" />
       </div>
 
       <form onSubmit={speichern} noValidate aria-busy={gesperrt}>
         {start.hinweis && (
-          <p className="mt-6 rounded-lg bg-credo-gelb/15 px-3 py-2 text-sm">{start.hinweis}</p>
+          <Hinweis ton="wait" className="mt-6">
+            {start.hinweis}
+          </Hinweis>
         )}
 
-        <h2 className={ABSCHNITT}>Verbindung</h2>
+        <Abschnitt titel="Verbindung" className="mt-7 first:mt-7" />
+        <div className={KARTE}>
         <Feld feld="host" fehler={feldfehler.host} hinweis="Nur der Name, etwa smtp.ihr-anbieter.de — ohne https://, Port oder Pfad.">
           <input
             id="mail-host"
@@ -226,7 +243,7 @@ export function MailversandFormular({
           </Feld>
 
           <fieldset aria-describedby={feldfehler.verschluesselung ? "mail-verschluesselung-hinweis" : undefined}>
-            <legend className="block text-sm font-medium">{FELD_NAMEN.verschluesselung}</legend>
+            <legend className="block text-sm font-semibold">{FELD_NAMEN.verschluesselung}</legend>
             <div className="mt-1.5 flex flex-wrap gap-2">
               {(
                 [
@@ -237,7 +254,7 @@ export function MailversandFormular({
                 <label
                   key={wert}
                   className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm ${
-                    werte.verschluesselung === wert ? "border-primary ring-1 ring-primary" : "border-input"
+                    werte.verschluesselung === wert ? "border-action ring-1 ring-action" : "border-ink-2"
                   }`}
                 >
                   <input
@@ -247,20 +264,20 @@ export function MailversandFormular({
                     value={wert}
                     checked={werte.verschluesselung === wert}
                     onChange={() => setze("verschluesselung", wert)}
-                    className="accent-primary"
+                    className="accent-action"
                   />
                   {text}
                 </label>
               ))}
             </div>
             {feldfehler.verschluesselung && (
-              <p id="mail-verschluesselung-hinweis" className="mt-1 text-xs text-credo-rot">
+              <p id="mail-verschluesselung-hinweis" className="mt-1 text-xs text-critical">
                 {feldfehler.verschluesselung}
               </p>
             )}
           </fieldset>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p className="mt-2 text-xs text-ink-2">
           Unverschlüsselt geht es nicht: Ohne Verschlüsselung gingen Passwort und Mails offen über die Leitung.
         </p>
 
@@ -290,21 +307,21 @@ export function MailversandFormular({
           <div className="mt-4">
             {zustand === "GESPEICHERT" ? (
               <div>
-                <span className="block text-sm font-medium" id="mail-passwort-label">
+                <span className="block text-sm font-semibold" id="mail-passwort-label">
                   {FELD_NAMEN.passwort}
                 </span>
                 <div
-                  className="mt-1.5 flex min-h-11 items-center gap-3 rounded-lg border border-dashed border-input py-1.5 pl-4 pr-1.5 text-sm"
+                  className="mt-1.5 flex min-h-11 items-center gap-3 rounded-lg border border-dashed border-ink-2 py-1.5 pl-4 pr-1.5 text-sm"
                   aria-labelledby="mail-passwort-label"
                 >
-                  <span aria-hidden="true" className="tracking-widest text-muted-foreground">
+                  <span aria-hidden="true" className="tracking-widest text-ink-2">
                     ●●●●●●●●
                   </span>
-                  <span className="text-muted-foreground">gespeichert</span>
+                  <span className="text-ink-2">gespeichert</span>
                   <button
                     type="button"
                     onClick={() => setAendern(true)}
-                    className="ml-auto min-h-9 rounded-lg border border-border px-3 py-1 text-sm font-medium"
+                    className={`${knopf("leise", "klein")} ml-auto`}
                   >
                     Ändern
                   </button>
@@ -340,7 +357,7 @@ export function MailversandFormular({
                         setAendern(false);
                         setze("passwort", "");
                       }}
-                      className="mt-1.5 min-h-11 shrink-0 rounded-lg border border-border px-3 py-2 text-sm font-medium"
+                      className={`${knopf("sekundaer")} mt-1.5 shrink-0`}
                     >
                       Nicht ändern
                     </button>
@@ -351,7 +368,10 @@ export function MailversandFormular({
           </div>
         )}
 
-        <h2 className={ABSCHNITT}>Absender</h2>
+        </div>
+
+        <Abschnitt titel="Absender" />
+        <div className={KARTE}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Feld feld="absenderName" fehler={feldfehler.absenderName}>
             <input
@@ -393,7 +413,10 @@ export function MailversandFormular({
           </Feld>
         </div>
 
-        <h2 className={ABSCHNITT}>Dokumentenmanagement</h2>
+        </div>
+
+        <Abschnitt titel="Dokumentenmanagement" />
+        <div className={KARTE}>
         <Feld
           feld="dmsEmail"
           zusatz="(optional)"
@@ -423,12 +446,18 @@ export function MailversandFormular({
           />
         </Feld>
 
-        <p className="mt-6 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+        </div>
+
+        <Hinweis className="mt-6">
           Damit Mails nicht im Spam landen, müssen SPF, DKIM und DMARC der Absender-Domain zu diesem Mailserver passen.
           Das richtet der IT-Dienstleister ein.
-        </p>
+        </Hinweis>
 
-        <div className="mt-8 border-t border-border pt-5">
+        <div className={`mt-6 ${KARTE}`}>
+          <p className="mb-4 text-sm text-ink-2">
+            Gespeichert wird nur, was die Verbindungsprüfung besteht. Jede Änderung steht im Protokoll, und
+            Administratoren und Schulleitung bekommen einen Hinweis.
+          </p>
           <MeldungsBox meldung={meldung ? { art: meldung.art, text: meldung.text } : null} className="mb-4">
             {meldung && <MeldungsZusatz meldung={meldung} />}
           </MeldungsBox>
@@ -437,7 +466,7 @@ export function MailversandFormular({
             <button
               type="submit"
               disabled={gesperrt}
-              className="min-h-11 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60 sm:order-last sm:ml-auto"
+              className={`${knopf("primaer")} sm:order-last sm:ml-auto`}
             >
               {laeuft === "speichern" ? "Prüft und speichert …" : "Prüfen und speichern"}
             </button>
@@ -445,7 +474,7 @@ export function MailversandFormular({
               type="button"
               onClick={pruefen}
               disabled={gesperrt}
-              className="min-h-11 rounded-lg border border-border px-4 py-2 text-sm font-medium disabled:opacity-60"
+              className={knopf("sekundaer")}
             >
               {laeuft === "pruefen" ? "Prüft …" : "Verbindung prüfen"}
             </button>
@@ -454,17 +483,17 @@ export function MailversandFormular({
               onClick={testmail}
               disabled={gesperrt || !ansicht.aktiv.smtp}
               aria-describedby="mail-testmail-hinweis"
-              className="min-h-11 rounded-lg border border-border px-4 py-2 text-sm font-medium disabled:opacity-60"
+              className={knopf("sekundaer")}
             >
               {laeuft === "testmail" ? "Sendet …" : "Testmail an mich"}
             </button>
           </div>
-          <p id="mail-testmail-hinweis" className="mt-3 text-xs text-muted-foreground">
+          <p id="mail-testmail-hinweis" className="mt-3 text-xs text-ink-2">
             {ansicht.aktiv.smtp
               ? `Die Testmail geht an ${eigeneAdresse}, über den Zugang, der gerade gilt — nicht über ungespeicherte Änderungen.`
               : "Eine Testmail geht erst, wenn ein Zugang gilt."}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground" aria-live="polite">
+          <p className="mt-1 text-xs text-ink-2" aria-live="polite">
             {gesperrt ? "Der Mailserver wird gefragt. Das kann bis zu einer Minute dauern." : ""}
           </p>
         </div>
@@ -490,13 +519,13 @@ function Feld({
   const text = fehler ?? hinweis;
   return (
     <div>
-      <label htmlFor={`mail-${feld}`} className="block text-sm font-medium">
+      <label htmlFor={`mail-${feld}`} className="block text-sm font-semibold">
         {FELD_NAMEN[feld]}
-        {zusatz && <span className="font-normal text-muted-foreground"> {zusatz}</span>}
+        {zusatz && <span className="font-normal text-ink-2"> {zusatz}</span>}
       </label>
       {children}
       {text && (
-        <p id={`mail-${feld}-hinweis`} className={`mt-1 text-xs ${fehler ? "text-credo-rot" : "text-muted-foreground"}`}>
+        <p id={`mail-${feld}-hinweis`} className={`mt-1 text-xs ${fehler ? "text-critical" : "text-ink-2"}`}>
           {text}
         </p>
       )}
@@ -515,7 +544,7 @@ function MeldungsZusatz({ meldung }: { meldung: MailMeldung }) {
         </ul>
       )}
       {meldung.technisch.map((t) => (
-        <span key={t} className="mt-1 block break-words font-mono text-xs text-muted-foreground">
+        <span key={t} className="mt-1 block break-words font-mono text-xs text-ink-2">
           {t}
         </span>
       ))}

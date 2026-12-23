@@ -214,11 +214,11 @@ export function StundenplanDozent({
               const kannErfassen = darfErfassen && abend.istVergangen;
               const inhalt = (
                 <>
-                  <span className="min-w-0 flex-1 truncate text-[15px] text-foreground lg:text-sm">
+                  <span className="min-w-0 flex-1 truncate text-[15px] text-ink lg:text-sm">
                     {abend.tag} · {abend.kurzThema ?? abend.fach ?? "Unterricht"}
                   </span>
                   {!abend.istVergangen ? (
-                    <span className="shrink-0 text-[13px] text-muted-foreground">geplant</span>
+                    <span className="shrink-0 text-[13px] text-ink-2">geplant</span>
                   ) : ungesichert(gruppe, abend.id) ? (
                     <StatusPunkt ton="gelb">nicht gesichert</StatusPunkt>
                   ) : abend.gesamt === 0 ? (
@@ -237,11 +237,11 @@ export function StundenplanDozent({
                   id={`termin-${abend.id}`}
                   data-erfassbar="ja"
                   onClick={() => oeffne(abend.id)}
-                  className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/60 focus-visible:bg-muted/60"
+                  className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface focus-visible:bg-surface"
                 >
                   <span className="sr-only">Anwesenheit erfassen: </span>
                   {inhalt}
-                  <Icon name="weiter" className="h-4 w-4 shrink-0 text-dezent" />
+                  <Icon name="weiter" className="h-4 w-4 shrink-0 text-ink-2" />
                 </button>
               ) : (
                 <div key={abend.id} id={`termin-${abend.id}`} className="flex min-h-12 items-center gap-3 px-4 py-2.5">
@@ -330,10 +330,10 @@ function ErfassBlatt({
       }
     >
       <div className={BLATT_GRUND}>
-        <p className="mb-4 text-center text-[13px] text-muted-foreground">{unterzeile}</p>
+        <p className="mb-4 text-center text-[13px] text-ink-2">{unterzeile}</p>
 
         {gruppe.teilnehmer.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Für dieses Semester sind keine aktiven Teilnehmer eingetragen.</p>
+          <p className="text-sm text-ink-2">Für dieses Semester sind keine aktiven Teilnehmer eingetragen.</p>
         ) : (
           <>
             {ohneEintrag > 0 && (
@@ -346,15 +346,15 @@ function ErfassBlatt({
                   className="flex w-full items-center gap-3 px-4 py-3 text-left"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-medium text-foreground">Alle als anwesend markieren</span>
-                    <span className="block text-[13px] text-muted-foreground">Danach nur noch die Fehlenden antippen</span>
+                    <span className="block text-[15px] font-medium text-ink">Alle als anwesend markieren</span>
+                    <span className="block text-[13px] text-ink-2">Danach nur noch die Fehlenden antippen</span>
                   </span>
                   <span
                     aria-hidden="true"
-                    className={`relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors ${vorbelegen ? "bg-credo-gruen" : "bg-input"}`}
+                    className={`relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors ${vorbelegen ? "bg-ok" : "bg-ink-3"}`}
                   >
                     <span
-                      className={`absolute top-0.5 h-[27px] w-[27px] rounded-full bg-background shadow-[0_2px_4px_rgb(0_0_0/0.18)] transition-[left] ${
+                      className={`absolute top-0.5 h-[27px] w-[27px] rounded-full bg-card shadow-[0_2px_4px_rgb(0_0_0/0.18)] transition-[left] ${
                         vorbelegen ? "left-[22px]" : "left-0.5"
                       }`}
                     />
@@ -363,9 +363,9 @@ function ErfassBlatt({
               </Gruppe>
             )}
 
-            <p className="mb-2 mt-5 px-1 text-[13px] text-muted-foreground">
+            <p className="mb-2 mt-5 px-1 text-[13px] text-ink-2">
               {`${gruppe.teilnehmer.length} Teilnehmer · `}
-              <span className="font-semibold text-foreground">{`${da} da · ${fehlen} ${fehlen === 1 ? "fehlt" : "fehlen"}`}</span>
+              <span className="font-semibold text-ink">{`${da} da · ${fehlen} ${fehlen === 1 ? "fehlt" : "fehlen"}`}</span>
               {weitere.map((w) => ` · ${w.n} ${w.text}`).join("")}
             </p>
 
@@ -382,10 +382,10 @@ function ErfassBlatt({
                 return (
                   <div key={t.teilnahmeId} className="flex min-h-14 items-center gap-2 py-1.5 pl-4 pr-1">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[15px] text-foreground">{t.name}</p>
-                      {vermerk && <p className="text-[13px] leading-snug text-muted-foreground">{vermerk}</p>}
+                      <p className="truncate text-[15px] text-ink">{t.name}</p>
+                      {vermerk && <p className="text-[13px] leading-snug text-ink-2">{vermerk}</p>}
                     </div>
-                    <div role="group" aria-label={`Anwesenheit von ${t.name}`} className="flex shrink-0 rounded-[10px] bg-feld p-0.5">
+                    <div role="group" aria-label={`Anwesenheit von ${t.name}`} className="flex shrink-0 rounded-[10px] bg-neutral-soft p-0.5">
                       {UMSCHALTER.map((o) => {
                         const an = status === o.wert;
                         return (
@@ -396,8 +396,8 @@ function ErfassBlatt({
                             onClick={() => onSetzen(t.teilnahmeId, o.wert)}
                             className={`h-10 min-w-11 rounded-lg px-2.5 text-sm font-medium ${
                               an
-                                ? `bg-background shadow-[0_1px_2px_rgb(0_0_0/0.1)] ${o.wert === FEHLT ? "text-credo-rot" : "text-foreground"}`
-                                : "text-muted-foreground hover:text-foreground"
+                                ? `bg-card shadow-[0_1px_2px_rgb(0_0_0/0.1)] ${o.wert === FEHLT ? "text-critical" : "text-ink"}`
+                                : "text-ink-2 hover:text-ink"
                             }`}
                           >
                             {KURZ[o.wert] ?? grossAnfang(o.label)}
@@ -407,7 +407,7 @@ function ErfassBlatt({
                     </div>
                     <Menue
                       label={`Weitere Möglichkeiten für ${t.name}`}
-                      ausloeserKlasse="grid h-11 w-9 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
+                      ausloeserKlasse="grid h-11 w-9 shrink-0 place-items-center rounded-lg text-ink-2 hover:bg-neutral-soft"
                       punkte={IM_MENUE.map((o) => ({
                         text: grossAnfang(o.label),
                         icon: "bestaetigt" as const,

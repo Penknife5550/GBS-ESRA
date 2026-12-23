@@ -12,7 +12,9 @@ import {
   istDmsVersand,
   pruefeAbrechnungNachversand,
 } from "@/lib/honorar-korrektur";
+import { Prozessleiste } from "@/components/ui/prozessleiste";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
+import { honorarWeg } from "@/lib/klarer-weg";
 import { Abschnitt, Gruppe } from "@/components/ui/liste";
 import { StatusPunkt } from "@/components/ui/status-punkt";
 import { Hinweis } from "@/components/ui/hinweis";
@@ -29,8 +31,8 @@ export const dynamic = "force-dynamic";
 
 /** Zeile der Verlaufsliste: Beschriftung oben, Wert darunter (wie die Kontaktangaben der Akte). */
 const EINTRAG = "px-4 py-2.5";
-const BESCHRIFTUNG = "text-[13px] text-muted-foreground";
-const WERT = "text-sm text-foreground";
+const BESCHRIFTUNG = "text-[13px] text-ink-2";
+const WERT = "text-sm text-ink";
 
 export default async function AbrechnungDetailSeite({
   params,
@@ -70,31 +72,42 @@ export default async function AbrechnungDetailSeite({
       : null;
   const heute = heuteBerlin();
 
-  // Die eine Hauptaktion je Stand steht oben rechts (Oberflächenplan 09/2026).
+  // Die eine Hauptaktion je Stand steht im Kasten „Jetzt dran“ der Prozessleiste.
   const hauptaktion =
-    a.status === "OFFEN" && darfFreigeben ? (
-      <FreigebenKnopf
-        abrechnungId={a.id}
-        gesperrtGrund={a.hatBankverbindung ? null : "Gesperrt: keine Bankverbindung hinterlegt."}
-      />
+    a.status === "OFFEN" && darfFreigeben && a.hatBankverbindung ? (
+      <FreigebenKnopf abrechnungId={a.id} gesperrtGrund={null} />
     ) : a.status === "FREIGEGEBEN" ? (
       <AuszahlenForm abrechnungId={a.id} heute={heute} />
-    ) : null;
+    ) : undefined;
 
   return (
     <main>
       <Seitenkopf
         zurueck={{ href: `/verwaltung/honorar/abrechnungen?semester=${a.semesterId}`, text: "Abrechnungen" }}
-        aktionen={hauptaktion}
+        titel={a.dozentName}
+        status={<AbrechnungStatusPunkt status={a.status} />}
+        untertitel={
+          <>
+            {a.semester} · {a.posten.length === 1 ? "1 Abend" : `${a.posten.length} Abende`} ·{" "}
+            <span className="font-semibold tabular-nums text-ink">{euro(a.summe)}</span>
+          </>
+        }
       />
-      <Inhalt breite="mittel">
-        <h1 className="text-[28px] font-semibold leading-tight tracking-tight">{a.dozentName}</h1>
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          <AbrechnungStatusPunkt status={a.status} />
-          <span>{a.semester}</span>
-          <span>{a.posten.length === 1 ? "1 Abend" : `${a.posten.length} Abende`}</span>
-          <span className="font-medium tabular-nums text-foreground">{euro(a.summe)}</span>
-        </p>
+      <Inhalt>
+        <Prozessleiste
+          label="Weg der Abrechnung"
+          stand={honorarWeg({
+            status: a.status,
+            erstelltAm: a.erstelltAm,
+            freigegebenAm: a.freigegebenAm,
+            ausgezahltAm: a.ausgezahltAm,
+            belegImDms: a.dmsGesendetAm !== null,
+            hatBankverbindung: a.hatBankverbindung,
+            darfFreigeben,
+            akteHref: darfAkteSehen ? `/verwaltung/personen/${a.dozentId}` : null,
+          })}
+          aktion={hauptaktion}
+        />
 
         {/* Die Rückmeldung der Freigabe steht oben und in jedem Stand im DOM: Die
             Live-Region ist so schon da, wenn der Text nach dem Statuswechsel
@@ -109,31 +122,11 @@ export default async function AbrechnungDetailSeite({
           className="mt-4"
         />
 
-        {a.status === "OFFEN" && (
-          <>
-            {/* Statischer Hinweis beim Laden — bewusst ohne Alert-Rolle (würde sonst sofort laut angesagt). */}
-            {!a.hatBankverbindung && (
-              <Hinweis
-                className="mt-5"
-                aktion={
-                  darfAkteSehen && (
-                    <Link href={`/verwaltung/personen/${a.dozentId}`} className={knopf("sekundaer", "klein")}>
-                      Akte öffnen
-                    </Link>
-                  )
-                }
-              >
-                Für diesen Dozenten ist keine Bankverbindung hinterlegt. Ohne IBAN kann nicht freigegeben werden. Die
-                Bankverbindung trägt der Dozent selbst unter „Meine Daten“ ein.
-              </Hinweis>
-            )}
-            {!darfFreigeben && (
-              <Hinweis className="mt-5">
-                Die Freigabe (Beleg mit IBAN ans DMS) erfordert zusätzlich das Recht „Bankverbindung sehen“
-                (Verwaltung/Finanzbuchhaltung).
-              </Hinweis>
-            )}
-          </>
+        {a.status === "OFFEN" && !darfFreigeben && (
+          <Hinweis className="mt-5">
+            Die Freigabe (Beleg mit IBAN ans DMS) erfordert zusätzlich das Recht „Bankverbindung sehen“
+            (Verwaltung/Finanzbuchhaltung).
+          </Hinweis>
         )}
 
         {a.status === "FREIGEGEBEN" && (
@@ -152,19 +145,13 @@ export default async function AbrechnungDetailSeite({
           </>
         )}
 
-        {a.status === "AUSGEZAHLT" && (
-          <p role="status" className="mt-5 rounded-xl bg-muted px-4 py-3 text-sm text-foreground">
-            Diese Abrechnung ist als ausgezahlt markiert{a.ausgezahltAm ? ` (${datum(a.ausgezahltAm)})` : ""}.
-          </p>
-        )}
-
         <div className="mt-7 grid gap-x-8 gap-y-7 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <section>
             <Abschnitt titel={`Positionen (${a.posten.length} Abende)`} />
             <Gruppe>
               {a.posten.map((p, i) => (
                 <div key={i} className="flex min-h-11 items-center gap-4 px-4 py-2.5 text-sm">
-                  <span className="w-24 shrink-0 tabular-nums text-muted-foreground">{tagKurz(p.datum)}</span>
+                  <span className="w-24 shrink-0 tabular-nums text-ink-2">{tagKurz(p.datum)}</span>
                   <span className="min-w-0 flex-1 truncate">{p.fach ?? "—"}</span>
                   <span className="shrink-0 tabular-nums">{euro(p.betrag)}</span>
                 </div>
@@ -178,7 +165,7 @@ export default async function AbrechnungDetailSeite({
 
           <section>
             <Abschnitt titel="Verlauf" />
-            <dl className="divide-y divide-linie overflow-hidden rounded-xl border border-linie bg-card">
+            <dl className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-card">
               <div className={EINTRAG}>
                 <dt className={BESCHRIFTUNG}>Erstellt</dt>
                 <dd className={WERT}>
@@ -206,14 +193,14 @@ export default async function AbrechnungDetailSeite({
                       </StatusPunkt>
                       {nachsendbar &&
                         (!dmsEingerichtet ? (
-                          <span className="mt-1 block text-xs text-muted-foreground">{DMS_NICHT_EINGERICHTET}</span>
+                          <span className="mt-1 block text-xs text-ink-2">{DMS_NICHT_EINGERICHTET}</span>
                         ) : darfFreigeben ? (
                           <BelegNachsendenKnopf
                             pfad={`/api/honorar/abrechnungen/${a.id}/beleg-senden`}
                             rueckfrage={`Zahlungsbeleg ${a.belegNr} erneut an das DMS senden? Er enthält die IBAN und trägt dieselbe Beleg-Nr.`}
                           />
                         ) : (
-                          <span className="mt-1 block text-xs text-muted-foreground">
+                          <span className="mt-1 block text-xs text-ink-2">
                             Nachsenden erfordert das Recht „Bankverbindung sehen“.
                           </span>
                         ))}

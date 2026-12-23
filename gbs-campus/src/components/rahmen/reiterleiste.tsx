@@ -3,8 +3,8 @@
 /**
  * GBS Campus — Leiste unten am Handy (Dozenten und Teilnehmer)
  *
- * Drei Punkte, erreichbar mit dem Daumen, wie bei iPhone-Apps. Am Rechner
- * übernimmt die Leiste links (`lg:hidden`). Berücksichtigt den unteren Rand
+ * Drei Punkte, erreichbar mit dem Daumen, wie bei iPhone-Apps. Sonst
+ * übernimmt der Kopf (`sm:hidden`). Berücksichtigt den unteren Rand
  * des iPhones (`safe-area-inset-bottom`).
  */
 
@@ -19,8 +19,8 @@ export function Reiterleiste({ punkte }: { punkte: readonly NavPunkt[] }) {
 
   return (
     <nav
-      aria-label="Hauptnavigation"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-linie bg-leiste/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      aria-label="Hauptnavigation (unten)"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-hairline bg-card pb-[env(safe-area-inset-bottom)] sm:hidden print:hidden"
     >
       <ul className="mx-auto grid max-w-md grid-flow-col auto-cols-fr">
         {punkte.map((punkt) => {
@@ -30,8 +30,8 @@ export function Reiterleiste({ punkte }: { punkte: readonly NavPunkt[] }) {
               <Link
                 href={punkt.pfad}
                 aria-current={istAktiv ? "page" : undefined}
-                className={`flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium ${
-                  istAktiv ? "text-primary" : "text-dezent"
+                className={`flex h-16 flex-col items-center justify-center gap-1 text-2xs ${
+                  istAktiv ? "font-semibold text-ink" : "font-medium text-ink-2"
                 }`}
               >
                 <Icon name={punkt.icon} className={`h-6 w-6 ${istAktiv ? "stroke-[2.1]" : ""}`} />

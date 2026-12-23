@@ -58,16 +58,16 @@ export default async function HonorarSaetzeSeite() {
                   ) : undefined
                 }
               >
-                <p className="text-sm font-semibold text-foreground">
+                <p className="text-sm font-semibold text-ink">
                   {euro(s.betrag)} je Abend
-                  <span className="font-normal text-muted-foreground"> · ab {datum(s.gueltigAb)}</span>
+                  <span className="font-normal text-ink-2"> · ab {datum(s.gueltigAb)}</span>
                 </p>
-                <p className="text-[13px] text-muted-foreground">
+                <p className="text-[13px] text-ink-2">
                   Genehmigt: {s.genehmigtVon ?? "System"}, {datumZeit(s.genehmigtAm)}
                 </p>
-                {s.notiz && <p className="text-[13px] italic text-muted-foreground">{s.notiz}</p>}
+                {s.notiz && <p className="text-[13px] italic text-ink-2">{s.notiz}</p>}
                 {s.dmsBelegNr && (
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-muted-foreground">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-ink-2">
                     <span>Beleg {s.dmsBelegNr}</span>
                     <StatusPunkt ton={s.dmsGesendetAm ? "gruen" : "gelb"}>
                       {s.dmsGesendetAm ? `gesendet ${datum(s.dmsGesendetAm)}` : "Versand steht aus"}

@@ -49,7 +49,7 @@ export function PasswortAnmeldung() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           disabled={laeuft}
-          className={`${FELD} h-12 border-input`}
+          className={`${FELD} h-12 border-ink-2`}
         />
       </div>
 
@@ -65,7 +65,7 @@ export function PasswortAnmeldung() {
           value={passwort}
           onChange={(e) => setPasswort(e.target.value)}
           disabled={laeuft}
-          className={`${FELD} h-12 border-input`}
+          className={`${FELD} h-12 border-ink-2`}
         />
       </div>
 
@@ -74,7 +74,7 @@ export function PasswortAnmeldung() {
       </button>
 
       {fehler && (
-        <p role="alert" className="rounded-xl bg-credo-rot/10 px-4 py-3 text-sm text-foreground">
+        <p role="alert" className="rounded-xl bg-critical-soft px-4 py-3 text-sm text-ink">
           {fehler}
         </p>
       )}

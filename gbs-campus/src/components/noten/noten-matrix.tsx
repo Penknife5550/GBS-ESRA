@@ -32,7 +32,7 @@ type Kurseinheit = {
 // Matrix nicht wieder leeren).
 const AUSWAHL = [{ wert: "", label: "— nicht erfasst —" }, ...ERGEBNIS_OPTIONEN];
 
-const feldKlasse = "h-11 rounded-lg border border-input bg-background px-3 text-sm lg:h-9";
+const feldKlasse = "h-11 rounded-lg border border-ink-2 bg-card px-3 text-sm lg:h-9";
 
 type Zeile = { ergebnis: string; punkte: string; note: string };
 
@@ -200,20 +200,20 @@ export function NotenMatrix({
   return (
     <>
       <MeldungsBox meldung={meldung} className="mb-4" />
-      <ul className="divide-y divide-linie overflow-hidden rounded-xl border border-linie bg-card">
+      <ul className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-card">
         {kurseinheiten.map((k) => {
           const bewertet = k.teilnehmer.filter((t) => k.leistungen[t.teilnahmeId]?.ergebnis).length;
           const gesamt = k.teilnehmer.length;
           return (
             <li key={k.kurseinheitId} className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
               <div className="min-w-0 flex-1 basis-48">
-                <p className="text-sm font-semibold text-foreground">{k.fach}</p>
+                <p className="text-sm font-semibold text-ink">{k.fach}</p>
                 {kurzTitel(k.fach, k.titel) && (
-                  <p className="truncate text-[13px] text-muted-foreground">{kurzTitel(k.fach, k.titel)}</p>
+                  <p className="truncate text-[13px] text-ink-2">{kurzTitel(k.fach, k.titel)}</p>
                 )}
               </div>
               {istGeaendert(k) && (
-                <span className="inline-flex rounded-full bg-credo-gelb/25 px-2.5 py-0.5 text-xs font-medium text-foreground">
+                <span className="inline-flex rounded-full bg-wait-soft px-2.5 py-0.5 text-xs font-medium text-ink">
                   ungespeichert
                 </span>
               )}
@@ -258,13 +258,13 @@ export function NotenMatrix({
       >
         {aktuell &&
           (aktuell.teilnehmer.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Für dieses Semester sind keine aktiven Teilnehmer eingetragen.</p>
+            <p className="text-sm text-ink-2">Für dieses Semester sind keine aktiven Teilnehmer eingetragen.</p>
           ) : (
             <>
-              <p className="mb-3 text-[13px] text-muted-foreground">
+              <p className="mb-3 text-[13px] text-ink-2">
                 {`${aktuell.titel} · ${aktuell.teilnehmer.length} Schüler (Hörer werden nicht benotet). Pflicht ist nur das Ergebnis, Punkte und Note sind freiwillig (nur wo benotet wird, z. B. Bibelkunde). Gespeichert werden nur bewertete Zeilen.`}
               </p>
-              <ul className="divide-y divide-linie overflow-hidden rounded-xl border border-linie">
+              <ul className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline">
                 {aktuell.teilnehmer.map((t) => {
                   const z = angezeigteZeile(aktuell, t.teilnahmeId);
                   return (

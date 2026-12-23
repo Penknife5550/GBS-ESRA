@@ -22,17 +22,17 @@ export function MeineZeugnisseAbschnitt({
           <a
             key={z.id}
             href={`/api/zeugnisse/${z.id}/pdf`}
-            className="flex min-h-12 items-center gap-3 px-4 py-2.5 hover:bg-muted/60 focus-visible:bg-muted/60"
+            className="flex min-h-12 items-center gap-3 px-4 py-2.5 hover:bg-surface focus-visible:bg-surface"
           >
             <Symbol icon="zeugnis" />
             <span className="min-w-0 flex-1">
               <span className="sr-only">Als PDF herunterladen: </span>
-              <span className="block truncate text-sm font-semibold text-foreground">{z.titel}</span>
-              <span className="block text-[13px] text-muted-foreground">
+              <span className="block truncate text-sm font-semibold text-ink">{z.titel}</span>
+              <span className="block text-[13px] text-ink-2">
                 {`${z.abschnitt} · Beleg-Nr. ${z.belegNr} · ${z.ausgestelltAm}`}
               </span>
             </span>
-            <Icon name="herunterladen" className="h-5 w-5 shrink-0 text-muted-foreground" />
+            <Icon name="herunterladen" className="h-5 w-5 shrink-0 text-ink-2" />
           </a>
         ))}
       </Gruppe>

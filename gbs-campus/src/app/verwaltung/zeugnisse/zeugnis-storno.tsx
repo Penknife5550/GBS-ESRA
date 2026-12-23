@@ -96,7 +96,7 @@ export function ZeugnisStorno({
         </button>
       )}
       {stornierbar && offen && (
-        <div className="w-full rounded-xl border border-linie bg-muted p-3 sm:max-w-md">
+        <div className="w-full rounded-xl border border-hairline bg-neutral-soft p-3 sm:max-w-md">
           <label htmlFor={feldId} className="block text-sm font-medium">
             Grund des Stornos (Pflicht, nur intern)
           </label>
@@ -107,7 +107,7 @@ export function ZeugnisStorno({
             maxLength={STORNO_GRUND_MAX_LAENGE}
             value={grund}
             onChange={(e) => setGrund(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+            className="mt-1.5 w-full rounded-lg border border-ink-2 bg-card px-3 py-2 text-sm"
           />
           <div className="mt-2 flex flex-wrap gap-2">
             <button

@@ -50,7 +50,7 @@ export function AnmeldungBestaetigen() {
 
   if (!token) {
     return (
-      <p className="mt-8 rounded-xl bg-credo-rot/10 px-4 py-3 text-sm text-foreground">
+      <p className="mt-8 rounded-xl bg-critical-soft px-4 py-3 text-sm text-ink">
         Der Link war unvollständig.{" "}
         <a href="/anmelden" className="font-medium underline underline-offset-2">
           Neuen Link anfordern
@@ -66,7 +66,7 @@ export function AnmeldungBestaetigen() {
       </button>
 
       {fehler && (
-        <p role="alert" className="mt-4 rounded-xl bg-credo-rot/10 px-4 py-3 text-sm text-foreground">
+        <p role="alert" className="mt-4 rounded-xl bg-critical-soft px-4 py-3 text-sm text-ink">
           {fehler}{" "}
           <a href="/anmelden" className="font-medium underline underline-offset-2">
             Neuen Link anfordern

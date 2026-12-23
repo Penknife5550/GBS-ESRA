@@ -42,7 +42,7 @@ export default async function DozentNotenSeite() {
               <NotenMatrix semesterId={g.semesterId} kurseinheiten={g.kurseinheiten} endpunkt="/api/dozent/note" />
             </section>
           ))}
-          <p className="mt-3 px-1 text-[13px] text-muted-foreground">
+          <p className="mt-3 px-1 text-[13px] text-ink-2">
             Hörer werden nicht benotet und stehen deshalb nicht in der Liste.
           </p>
         </>

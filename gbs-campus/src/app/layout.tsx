@@ -34,17 +34,8 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="de" className={montserrat.variable}>
-      <body>
-        {/* CREDO-Linie: Grau, dann Gelb, Gruen, Rot, Blau */}
-        <div className="flex h-[6px] w-full" aria-hidden="true">
-          <div className="w-1/2 bg-primary" />
-          <div className="w-[12.5%] bg-credo-gelb" />
-          <div className="w-[12.5%] bg-credo-gruen" />
-          <div className="w-[12.5%] bg-credo-rot" />
-          <div className="w-[12.5%] bg-credo-blau" />
-        </div>
-        {children}
-      </body>
+      {/* Kopf und CREDO-Linie bringt der jeweilige Rahmen mit (components/rahmen). */}
+      <body>{children}</body>
     </html>
   );
 }

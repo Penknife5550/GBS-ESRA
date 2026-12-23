@@ -8,6 +8,8 @@ import { NotenMatrix } from "@/components/noten/noten-matrix";
 import { LeererZustand } from "@/components/ui/hinweis";
 import { knopf } from "@/components/ui/knopf";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
+import { JetztDranKasten } from "@/components/ui/prozessleiste";
+import { notenJetzt } from "@/lib/klarer-weg";
 import { NotenZeugnisseFilter } from "./noten-kopf";
 
 export const metadata = { title: "Noten" };
@@ -55,6 +57,14 @@ export default async function NotenSeite({
   const semester = semesters.find((s) => s.id === gewaehltId) ?? laufend ?? semesters[0];
 
   const kurseinheiten = await ladeNotenUebersicht(semester.id);
+  const dran = notenJetzt({
+    faecher: kurseinheiten.map((k) => ({
+      name: k.fach,
+      schueler: k.teilnehmer.length,
+      bewertet: k.teilnehmer.filter((t) => k.leistungen[t.teilnahmeId]).length,
+    })),
+    zeugnisse: `/verwaltung/zeugnisse?semester=${semester.id}`,
+  });
 
   return (
     <main>
@@ -62,6 +72,7 @@ export default async function NotenSeite({
         <NotenZeugnisseFilter semesters={semesters} gewaehltId={semester.id} ansicht="noten" />
       </Seitenkopf>
       <Inhalt breite="mittel">
+        {kurseinheiten.length > 0 && <JetztDranKasten className="mb-7 rounded-xl bg-card ring-1 ring-hairline" dran={dran} />}
         {/* Neu je Semester: Ein Entwurf gehört zu den Schülern dieses Semesters. */}
         <NotenMatrix key={semester.id} semesterId={semester.id} kurseinheiten={kurseinheiten} endpunkt="/api/noten" />
       </Inhalt>

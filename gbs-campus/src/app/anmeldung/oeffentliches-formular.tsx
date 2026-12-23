@@ -16,7 +16,7 @@ import {
   nichtImZwischenstand,
   titelListe,
 } from "@/lib/anmeldung-antworten";
-import { FELD_TITEL } from "@/app/anmelden/oeffentlich";
+import { FELD_TITEL, OeffentlicherKopf, Wegweiser, ZustandsSymbol } from "@/app/anmelden/oeffentlich";
 import { EinwilligungsHaken, Feld } from "./formular-felder";
 import { einwilligungsId, elementId, istNurArt9, pruefeAbschnitt, zusammenfassung } from "./schritte";
 
@@ -56,15 +56,15 @@ type Antworten = Record<string, unknown>;
  */
 const KEINE_ANTWORTEN: Antworten = {};
 
-/** Runde Tippfläche in der Kopfzeile (Zurück). */
-const KOPF_KNOPF = "grid h-11 w-11 place-items-center rounded-full text-primary hover:bg-muted";
+/** „Zurück“ links neben „Weiter“ in der Fußleiste. */
+const ZURUECK_KNOPF =
+  "grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-card text-ink ring-1 ring-inset ring-ink-3/60 hover:bg-surface";
 
 /**
- * Das öffentliche Anmeldeformular — Schritt für Schritt (Oberflächenplan
- * 09/2026): Jeder Abschnitt der veröffentlichten Fassung ist ein Schritt, am
+ * Das öffentliche Anmeldeformular — Schritt für Schritt: Jeder Abschnitt der veröffentlichten Fassung ist ein Schritt, am
  * Ende steht „Prüfen und absenden“ mit einer Zeile je Abschnitt und den
- * Einwilligungen. Oben Fortschritt, Rückweg und „Später“ (das Zwischenspeichern
- * mit Fortsetzen-Link), unten fest „Weiter“. Vor „Weiter“ prüft der Schritt
+ * Einwilligungen. Oben „Später“ (das Zwischenspeichern mit Fortsetzen-Link) und
+ * der Fortschritt, unten fest, was noch offen ist, der Rückweg und „Weiter“. Vor „Weiter“ prüft der Schritt
  * seine Pflichtangaben (schritte.ts); die Prüfung auf dem Server bleibt, wie
  * sie ist — meldet sie ein Feld, springt das Formular zu dessen Schritt.
  *
@@ -479,48 +479,75 @@ export function OeffentlichesFormular({
 
   if (fertig) {
     return (
-      <div className="mx-auto flex min-h-[calc(100dvh-6px)] w-full max-w-xl flex-col px-5">
-        <Kopf />
-        <div ref={erfolgRef} role="status" tabIndex={-1} className="mt-10 outline-none">
-          <Icon name="bestaetigt" className="h-11 w-11 text-credo-gruen" />
-          <h2 className="mt-5 hyphens-auto break-words text-[29px] font-bold leading-tight tracking-tight text-foreground">
-            Ihre Anmeldung ist eingegangen
-          </h2>
-          <p className="mt-2.5 text-base leading-relaxed text-muted-foreground">
-            Wir haben Ihnen eine Bestätigung per E-Mail geschickt. Die Schulleitung sieht sich Ihre Anmeldung an und
-            meldet sich bei Ihnen.
-          </p>
+      <>
+        <OeffentlicherKopf />
+        <div className="mx-auto w-full max-w-xl px-4 pb-12 pt-6 sm:pt-12">
+          <div className="rounded-xl bg-card px-5 py-7 ring-1 ring-hairline sm:px-8 sm:py-9">
+            <div ref={erfolgRef} role="status" tabIndex={-1} className="outline-none">
+              <ZustandsSymbol icon="bestaetigt" ton="ok" />
+              <h1 className="mt-4 hyphens-auto text-2xl font-bold tracking-titel text-ink wrap-break-word sm:text-titel">
+                Ihre Anmeldung ist eingegangen
+              </h1>
+              <p className="mt-2 text-base text-ink-2">
+                Wir haben Ihnen eine Bestätigung per E-Mail geschickt. Sie müssen jetzt nichts weiter tun.
+              </p>
+            </div>
+            <Wegweiser
+              className="mt-7 border-t border-hairline pt-6"
+              titel="So geht es weiter"
+              schritte={[
+                { titel: "Anmeldung abgeschickt", erledigt: true },
+                { titel: "Die Schulleitung entscheidet", text: "Sie sieht sich Ihre Anmeldung an und meldet sich bei Ihnen." },
+                { titel: "Zusage per E-Mail", text: "Darin steht, wie Sie ins Portal kommen und wann es losgeht." },
+              ]}
+            />
+            <a href="/" className={`${knopf("sekundaer", "gross")} mt-7`}>
+              Zur Startseite
+            </a>
+          </div>
         </div>
-        <div className="mt-auto pb-8 pt-10">
-          <a href="/" className={knopf("sekundaer", "gross")}>
-            Zur Startseite
-          </a>
-        </div>
-      </div>
+      </>
     );
   }
 
   const laeuft = sendet || speichert || laedtEntwurf;
   const aufUebersicht = schritt === uebersicht;
-  const grund = aufUebersicht ? "bg-muted" : "bg-background";
-
   // Rückweg: im ersten Schritt zur Startseite (ein echter Seitenwechsel, damit
   // die Warnung vor ungesicherten Eingaben greift), sonst einen Schritt zurück.
   const rueckweg =
     schritt === 0 && !vonUebersicht ? (
-      <a href="/" aria-label="Zur Startseite" className={KOPF_KNOPF}>
-        <Icon name="zurueck" className="h-6 w-6" />
+      <a href="/" aria-label="Zur Startseite" className={ZURUECK_KNOPF}>
+        <Icon name="zurueck" className="h-5 w-5" />
       </a>
     ) : (
       <button
         type="button"
         onClick={zurueck}
         aria-label={vonUebersicht ? "Zurück zur Übersicht" : "Zurück zum vorigen Schritt"}
-        className={KOPF_KNOPF}
+        className={ZURUECK_KNOPF}
       >
-        <Icon name="zurueck" className="h-6 w-6" />
+        <Icon name="zurueck" className="h-5 w-5" />
       </button>
     );
+
+  // „Noch offen“ in der Fußleiste: welche Pflichtangaben dieser Schritt noch braucht.
+  const nochOffen = aufUebersicht
+    ? [
+        ...abschnitte.filter((_, i) => Object.keys(offenIn(i)).length > 0).map((a) => a.titel),
+        ...einwilligungen.filter((e) => e.pflicht && !erteilt.has(e.code)).map((e) => e.titel),
+      ]
+    : Object.keys(offenIn(schritt)).map(
+        (code) =>
+          abschnitte[schritt].felder.find((f) => f.code === code)?.label ??
+          einwilligungen.find((e) => einwilligungsId(e.code) === code)?.titel ??
+          "Zustimmung",
+      );
+  const offenText =
+    nochOffen.length === 0
+      ? aufUebersicht
+        ? "Alles ausgefüllt — Sie können absenden."
+        : "Alles Nötige ausgefüllt."
+      : `Noch offen: ${nochOffen.slice(0, 3).join(", ")}${nochOffen.length > 3 ? ` und ${nochOffen.length - 3} weitere` : ""}`;
 
   return (
     <>
@@ -534,39 +561,40 @@ export function OeffentlichesFormular({
         }}
         noValidate
         data-formular-stempel={formularStempel}
-        className={`flex min-h-[calc(100dvh-6px)] flex-col ${grund}`}
+        className="flex min-h-dvh flex-col"
       >
-        <Kopf
-          links={rueckweg}
+        <OeffentlicherKopf
+          hart
           rechts={
             <button
               type="button"
               onClick={spaeter}
               disabled={laeuft}
               aria-label="Später weitermachen"
-              className="h-11 rounded-lg px-3 text-base font-medium text-primary hover:bg-muted disabled:opacity-60"
+              className={knopf("sekundaer")}
             >
               Später
             </button>
           }
         />
+        <h1 className="sr-only">Anmeldung zur Bibelschule</h1>
 
-        <div className="mx-auto w-full max-w-xl px-5">
-          <div aria-hidden="true" className="flex gap-[5px]">
-            {Array.from({ length: gesamt }, (_, i) => (
-              <span key={i} className={`h-1 flex-1 rounded-full ${i <= schritt ? "bg-primary" : "bg-border"}`} />
-            ))}
-          </div>
-          <p role="status" className="mt-2 text-[12.5px] font-medium text-muted-foreground">
+        <div className="mx-auto w-full max-w-xl px-4 pt-5 sm:pt-7">
+          <p role="status" className="text-sm font-semibold text-ink">
             Schritt {schritt + 1} von {gesamt}
+            <span className="font-normal text-ink-2"> · {aufUebersicht ? "Prüfen und absenden" : abschnitte[schritt].titel}</span>
           </p>
+          <div aria-hidden="true" className="mt-2 h-1.5 overflow-hidden rounded-full bg-neutral-soft">
+            <div className="h-full rounded-full bg-action transition-[width]" style={{ width: `${((schritt + 1) / gesamt) * 100}%` }} />
+          </div>
         </div>
 
         {/* scroll-mb: Ein per Tab erreichtes Feld verschwindet nicht hinter der festen Leiste unten. */}
-        <div className="mx-auto w-full max-w-xl flex-1 px-5 pb-8 pt-4 [&_*]:scroll-mb-28">
+        <div className="mx-auto w-full max-w-xl flex-1 px-4 pb-8 pt-4 [&_*]:scroll-mb-36">
+        <div className="rounded-xl bg-card px-4 py-5 ring-1 ring-hairline sm:px-7 sm:py-7">
           <div role="status">
             {laedtEntwurf && (
-              <p className="mb-5 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
+              <p className="mb-5 rounded-xl bg-neutral-soft px-4 py-3 text-sm text-ink-2">
                 Ihre begonnene Anmeldung wird geladen …
               </p>
             )}
@@ -574,7 +602,7 @@ export function OeffentlichesFormular({
               // Ehrlich sagen, was NICHT wiederhergestellt ist: Art.-9-Antworten und
               // die IBAN liegen bewusst nie im Zwischenstand, und auch die
               // Zustimmungen stehen wieder offen.
-              <p className="mb-5 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
+              <p className="mb-5 rounded-xl bg-neutral-soft px-4 py-3 text-sm text-ink-2">
                 {nichtWiederhergestellt
                   ? `Wir haben Ihre begonnene Anmeldung wiederhergestellt. Ihre Angaben sind wieder da — außer ${nichtWiederhergestellt}. ` +
                     "Diese Angaben speichern wir erst beim Absenden; bitte tragen Sie sie noch einmal ein."
@@ -583,7 +611,7 @@ export function OeffentlichesFormular({
               </p>
             )}
             {wiederherstellung?.art === "fehler" && (
-              <p className="mb-5 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">{wiederherstellung.text}</p>
+              <p className="mb-5 rounded-xl bg-neutral-soft px-4 py-3 text-sm text-ink-2">{wiederherstellung.text}</p>
             )}
           </div>
 
@@ -612,11 +640,11 @@ export function OeffentlichesFormular({
                 <h2
                   ref={titelRef}
                   tabIndex={-1}
-                  className="hyphens-auto break-words text-[29px] font-bold leading-tight tracking-tight text-foreground outline-none"
+                  className="hyphens-auto text-2xl font-bold tracking-titel text-ink outline-none wrap-break-word"
                 >
                   Fast geschafft
                 </h2>
-                <p className="mt-1.5 text-[15px] leading-relaxed text-muted-foreground">Bitte prüfen Sie Ihre Angaben.</p>
+                <p className="mt-1.5 text-base text-ink-2">Bitte prüfen Sie Ihre Angaben.</p>
 
                 <Gruppe className="mt-5">
                   {abschnitte.map((a, i) => {
@@ -630,20 +658,20 @@ export function OeffentlichesFormular({
                           <button
                             type="button"
                             onClick={() => geheZu(i, true)}
-                            className="-mr-2 inline-flex h-11 items-center rounded-lg px-2 text-[15px] font-medium text-primary hover:bg-muted"
+                            className="-mr-2 inline-flex h-11 items-center rounded-lg px-2 text-sm font-semibold text-ink hover:bg-neutral-soft"
                           >
                             Ändern<span className="sr-only">: {a.titel}</span>
                           </button>
                         }
                       >
-                        <div className="text-[13px] text-muted-foreground">{a.titel}</div>
+                        <div className="text-sm text-ink-2">{a.titel}</div>
                         {luecken ? (
                           <StatusPunkt ton="gelb" className="mt-0.5">
                             Angaben fehlen noch
                           </StatusPunkt>
                         ) : (
                           <div
-                            className={`line-clamp-2 text-[15px] leading-snug ${text ? "font-medium text-foreground" : "text-muted-foreground"}`}
+                            className={`line-clamp-2 text-base leading-snug ${text ? "font-medium text-ink" : "text-ink-2"}`}
                           >
                             {gesperrt ? "Erst nach Ihrer Zustimmung unten" : (text ?? "Keine Angaben")}
                           </div>
@@ -659,8 +687,8 @@ export function OeffentlichesFormular({
                     <div
                       id="einwilligungen"
                       tabIndex={-1}
-                      className={`divide-y divide-linie overflow-hidden rounded-xl border bg-card outline-none ${
-                        consentFehler ? "border-credo-rot" : "border-linie"
+                      className={`divide-y divide-hairline overflow-hidden rounded-xl border bg-card outline-none ${
+                        consentFehler ? "border-critical" : "border-hairline"
                       }`}
                     >
                       {einwilligungen.map((e) => (
@@ -685,11 +713,11 @@ export function OeffentlichesFormular({
                   schritt === 0 ? (
                     <>
                       {einleitung && (
-                        <p className="mt-1.5 text-[15px] leading-relaxed text-muted-foreground">{einleitung}</p>
+                        <p className="mt-1.5 text-base text-ink-2">{einleitung}</p>
                       )}
-                      <p className="mt-2 text-[13px] leading-snug text-muted-foreground">
+                      <p className="mt-2 text-sm leading-snug text-ink-2">
                         Mit „Später“ speichern Sie und machen ein andermal weiter. Mit{" "}
-                        <span className="text-credo-rot">*</span> gekennzeichnete Felder sind Pflichtangaben.
+                        <span className="text-critical">*</span> gekennzeichnete Felder sind Pflichtangaben.
                       </p>
                     </>
                   ) : null
@@ -699,8 +727,8 @@ export function OeffentlichesFormular({
                     <div
                       className={`mt-5 space-y-4 rounded-xl border p-4 ${
                         art9Einwilligungen.some((e) => feldFehler[einwilligungsId(e.code)])
-                          ? "border-credo-rot bg-credo-rot/5"
-                          : "border-linie bg-muted"
+                          ? "border-critical bg-critical-soft"
+                          : "border-hairline bg-neutral-soft"
                       }`}
                     >
                       {art9Einwilligungen.map((e) => (
@@ -738,10 +766,16 @@ export function OeffentlichesFormular({
               eingefügte Region sagen Screenreader oft nicht an. */}
           <MeldungsBox meldung={fehler ? { art: "fehler", text: fehler } : null} className="mt-6" />
         </div>
+        </div>
 
-        <div className={`sticky bottom-0 border-t border-linie ${grund}`}>
-          <div className="mx-auto w-full max-w-xl px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
-            <button type="submit" disabled={laeuft} className={knopf("primaer", "gross")}>
+        <div className="sticky bottom-0 border-t border-hairline bg-card">
+          <div className="mx-auto w-full max-w-xl px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5">
+            <p className="mb-2 truncate text-sm text-ink-2" title={offenText}>
+              {offenText}
+            </p>
+            <div className="flex gap-2">
+            {rueckweg}
+            <button type="submit" disabled={laeuft} className={`${knopf("primaer", "gross")} min-w-0 flex-1`}>
               {aufUebersicht
                 ? sendet
                   ? "Wird gesendet …"
@@ -750,6 +784,7 @@ export function OeffentlichesFormular({
                   ? "Zur Übersicht"
                   : "Weiter"}
             </button>
+            </div>
           </div>
         </div>
       </form>
@@ -776,12 +811,12 @@ export function OeffentlichesFormular({
         }
       >
         {!speichert && !hinweis && !spaeterFehler && nichtGesichertText && (
-          <p className="text-sm leading-relaxed text-foreground">
+          <p className="text-sm leading-relaxed text-ink">
             Dabei bleiben {nichtGesichertText} außen vor — diese Angaben speichern wir erst beim Absenden. Was Sie dort
             schon eingetragen haben, bleibt nur erhalten, solange diese Seite geöffnet ist.
           </p>
         )}
-        <p role="status" className={speichert || hinweis ? "text-sm leading-relaxed text-foreground" : "sr-only"}>
+        <p role="status" className={speichert || hinweis ? "text-sm leading-relaxed text-ink" : "sr-only"}>
           {speichert ? "Wird gespeichert …" : (hinweis ?? "")}
         </p>
         <MeldungsBox meldung={spaeterFehler ? { art: "fehler", text: spaeterFehler } : null} />
@@ -798,12 +833,12 @@ export function OeffentlichesFormular({
               readOnly
               value={fortsetzenUrl}
               onFocus={(e) => e.target.select()}
-              className="block h-11 w-full min-w-0 rounded-xl border border-input bg-background px-3 font-mono text-xs text-foreground"
+              className="block h-11 w-full min-w-0 rounded-xl border border-ink-2 bg-card px-3 font-mono text-xs text-ink"
             />
             <button type="button" onClick={linkKopieren} className={`${knopf("primaer", "gross")} mt-3`}>
               Link kopieren
             </button>
-            <p role="status" className="mt-1.5 text-[13px] text-foreground">
+            <p role="status" className="mt-1.5 text-sm text-ink">
               {kopiert === "ok"
                 ? "Link kopiert."
                 : kopiert === "fehler"
@@ -814,17 +849,6 @@ export function OeffentlichesFormular({
         )}
       </Blatt>
     </>
-  );
-}
-
-/** Kopfzeile: Rückweg links, „Anmeldung“ in der Mitte, „Später“ rechts. */
-function Kopf({ links, rechts }: { links?: ReactNode; rechts?: ReactNode }) {
-  return (
-    <header className="mx-auto grid h-14 w-full max-w-xl grid-cols-[1fr_auto_1fr] items-center px-2">
-      <div className="justify-self-start">{links}</div>
-      <h1 className="text-base font-semibold text-foreground">Anmeldung</h1>
-      <div className="justify-self-end">{rechts}</div>
-    </header>
   );
 }
 
@@ -857,18 +881,18 @@ function SchrittInhalt({
       <h2
         ref={titelRef}
         tabIndex={-1}
-        className="hyphens-auto break-words text-[29px] font-bold leading-tight tracking-tight text-foreground outline-none"
+        className="hyphens-auto text-2xl font-bold tracking-titel text-ink outline-none wrap-break-word"
       >
         {abschnitt.titel}
       </h2>
       {vorspann}
       {abschnitt.beschreibung && (
-        <p className="mt-1.5 text-[15px] leading-relaxed text-muted-foreground">{abschnitt.beschreibung}</p>
+        <p className="mt-1.5 text-base text-ink-2">{abschnitt.beschreibung}</p>
       )}
       {zustimmung}
 
       {gesperrt ? (
-        <p className="mt-5 text-[15px] leading-relaxed text-muted-foreground">
+        <p className="mt-5 text-base text-ink-2">
           Diese Fragen erscheinen, sobald Sie der Verarbeitung von Angaben zu Glaube und Gemeindezugehörigkeit
           zugestimmt haben.
           {zurZustimmung && (
@@ -877,7 +901,7 @@ function SchrittInhalt({
               <button
                 type="button"
                 onClick={zurZustimmung}
-                className="font-medium text-primary underline underline-offset-2"
+                className="font-medium text-ink underline underline-offset-2 hover:no-underline"
               >
                 Zur Zustimmung
               </button>

@@ -94,7 +94,7 @@ export function DabeiBestaetigen() {
 
   if (!token) {
     return (
-      <p className="mt-8 rounded-xl bg-credo-rot/10 px-4 py-3 text-sm text-foreground">
+      <p className="mt-8 rounded-xl bg-critical-soft px-4 py-3 text-sm text-ink">
         Der Link war unvollständig. Bitte öffnen Sie den Link aus der E-Mail vollständig, oder wenden Sie sich an
         die Schulverwaltung.
       </p>
@@ -109,7 +109,7 @@ export function DabeiBestaetigen() {
         <>
           <p
             role="status"
-            className={`rounded-xl px-4 py-3 text-[15px] leading-relaxed text-foreground ${istDabei ? "bg-credo-gruen/10" : "bg-muted"}`}
+            className={`rounded-xl px-4 py-3 text-[15px] leading-relaxed text-ink ${istDabei ? "bg-ok-soft" : "bg-neutral-soft"}`}
           >
             {meldungZu(ergebnis)}
           </p>
@@ -126,7 +126,7 @@ export function DabeiBestaetigen() {
           )}
 
           <Hinweis icon="uhr" className="mt-7">
-            Anders überlegt? Bis einschließlich <span className="font-semibold text-foreground">{ergebnis.frist}</span>{" "}
+            Anders überlegt? Bis einschließlich <span className="font-semibold text-ink">{ergebnis.frist}</span>{" "}
             können Sie Ihre Antwort hier ändern — ab dem ersten Semestertag ist die Rückmeldung geschlossen.
           </Hinweis>
           <button
@@ -166,7 +166,7 @@ export function DabeiBestaetigen() {
       )}
 
       {fehler && (
-        <p role="alert" className="mt-5 rounded-xl bg-credo-rot/10 px-4 py-3 text-sm text-foreground">
+        <p role="alert" className="mt-5 rounded-xl bg-critical-soft px-4 py-3 text-sm text-ink">
           {fehler}
         </p>
       )}

@@ -166,7 +166,7 @@ export default async function PersonenSeite({ searchParams }: { searchParams: Pr
       />
       <Inhalt>
         {(alle || begriff) && (
-          <div className="mb-3 flex flex-wrap items-center gap-x-1 gap-y-2 text-[13px] text-muted-foreground">
+          <div className="mb-3 flex flex-wrap items-center gap-x-1 gap-y-2 text-[13px] text-ink-2">
             {alle && (
               <>
                 <Menue
@@ -233,7 +233,7 @@ export default async function PersonenSeite({ searchParams }: { searchParams: Pr
                 </span>
                 <Link
                   href={begriff ? adresse({ suche: "" }) : `/verwaltung/personen?ansicht=${ansicht}`}
-                  className="font-medium text-primary underline-offset-4 hover:underline"
+                  className="font-medium text-action underline-offset-4 hover:underline"
                 >
                   {begriff ? "Suche aufheben" : "Filter aufheben"}
                   <LadeHinweis className="ml-1.5" />
@@ -255,7 +255,7 @@ export default async function PersonenSeite({ searchParams }: { searchParams: Pr
               beschriftung={ansicht === "interessenten" ? "Interessenten" : "Alle Personen"}
             />
             {zeilen.length === HOECHSTZAHL && (
-              <p className="mt-3 text-[13px] text-muted-foreground">
+              <p className="mt-3 text-[13px] text-ink-2">
                 Die ersten {HOECHSTZAHL} Personen — wer fehlt, ist über die Suche zu finden.
               </p>
             )}

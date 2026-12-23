@@ -54,30 +54,30 @@ export default async function FaecherSeite() {
             <section
               key={jahr.lehrjahr}
               aria-labelledby={`lehrjahr-${jahr.lehrjahr}`}
-              className="overflow-hidden rounded-xl border border-linie bg-card"
+              className="overflow-hidden rounded-xl border border-hairline bg-card"
             >
-              <h3 id={`lehrjahr-${jahr.lehrjahr}`} className="border-b border-linie px-4 py-2.5 text-sm font-semibold">
+              <h3 id={`lehrjahr-${jahr.lehrjahr}`} className="border-b border-hairline px-4 py-2.5 text-sm font-semibold">
                 {`${jahr.lehrjahr}. Lehrjahr`}
               </h3>
-              <div className="grid divide-y divide-linie sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+              <div className="grid divide-y divide-hairline sm:grid-cols-2 sm:divide-x sm:divide-y-0">
                 {jahr.halbjahre.map((hj) => (
                   <div key={hj.halbjahr} className="px-4 pb-1 pt-3">
-                    <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-dezent">
+                    <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-2">
                       {halbjahrName(hj.halbjahr)}
                     </p>
-                    <ul className="divide-y divide-linie">
+                    <ul className="divide-y divide-hairline">
                       {hj.kurse.map((k) => (
                         <li key={k.titel} className="flex items-baseline justify-between gap-3 py-2.5">
                           <span className="min-w-0 text-sm">
-                            <span className="font-medium text-foreground">{k.fachBezeichnung}</span>
+                            <span className="font-medium text-ink">{k.fachBezeichnung}</span>
                             {kurzTitel(k.fachBezeichnung, k.titel) && (
-                              <span className="block text-[13px] text-muted-foreground">
+                              <span className="block text-[13px] text-ink-2">
                                 {kurzTitel(k.fachBezeichnung, k.titel)}
                               </span>
                             )}
                           </span>
                           {k.stunden !== null && (
-                            <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{`${k.stunden} Std.`}</span>
+                            <span className="shrink-0 text-sm tabular-nums text-ink-2">{`${k.stunden} Std.`}</span>
                           )}
                         </li>
                       ))}
@@ -98,7 +98,7 @@ export default async function FaecherSeite() {
               untertitel={f.beschreibung ?? undefined}
               rechts={
                 f.gesamtstunden !== null ? (
-                  <span className="text-sm tabular-nums text-muted-foreground">{`${f.gesamtstunden} Std.`}</span>
+                  <span className="text-sm tabular-nums text-ink-2">{`${f.gesamtstunden} Std.`}</span>
                 ) : undefined
               }
             />

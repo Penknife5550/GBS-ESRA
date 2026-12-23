@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badges";
+import type { StatusTon } from "@/components/ui/status-punkt";
 import { zeugnisStatusName } from "@/lib/zeugnis";
 
 /**
@@ -7,10 +8,10 @@ import { zeugnisStatusName } from "@/lib/zeugnis";
  * die Farbe (WCAG 1.4.1). Rein darstellend, kein "use client": Server- und
  * Client-Komponenten setzen sie ein.
  */
-const TON: Record<string, string> = {
-  GUELTIG: "bg-credo-gruen/15 text-foreground",
-  ERSETZT: "bg-muted text-muted-foreground",
-  STORNIERT: "bg-credo-rot/12 text-foreground",
+const TON: Record<string, StatusTon> = {
+  GUELTIG: "gruen",
+  ERSETZT: "grau",
+  STORNIERT: "rot",
 };
 
 export function ZeugnisStatusBadge({ status }: { status: string }) {

@@ -22,7 +22,10 @@ import { Icon } from "@/components/icons";
 import { AnmeldungStatusBadge } from "@/components/ui/badges";
 import { Hinweis } from "@/components/ui/hinweis";
 import { knopf } from "@/components/ui/knopf";
-import { Gruppe } from "@/components/ui/liste";
+import { Abschnitt, Gruppe } from "@/components/ui/liste";
+import { Prozessleiste } from "@/components/ui/prozessleiste";
+import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
+import { anmeldungsWeg } from "@/lib/klarer-weg";
 import { Bankverbindung } from "../bankverbindung";
 import { Entscheidung } from "../entscheidung";
 import { AnmeldungsListe, alsListenZeile, anmeldungsAnsicht, ladeAnmeldungsListe } from "../anmeldungs-liste";
@@ -31,11 +34,11 @@ export const metadata = { title: "Anmeldung" };
 export const dynamic = "force-dynamic";
 
 /**
- * Eine Anmeldung zum Lesen (Oberflächenplan 09/2026): links die Liste, rechts
- * der „Brief“ — Name und Eckdaten, dann Motivation, Ziel, Glaube, Gemeinde und
+ * Eine Anmeldung zum Lesen und Entscheiden: oben die Prozessleiste mit dem
+ * nächsten Schritt („Aufnehmen“ und „Ablehnen …“), darunter der „Brief“ — Name und Eckdaten, dann Motivation, Ziel, Glaube, Gemeinde und
  * Dienst, die Formalien kompakt, leere Antworten ausgeblendet; darunter
- * aufklappbar alle Angaben wie eingereicht. „Aufnehmen“ und „Ablehnen …“ stehen
- * immer oben. Am Handy steht nur die Anmeldung, mit dem Weg zurück zur Liste.
+ * aufklappbar alle Angaben wie eingereicht. Am Rechner stehen rechts die übrigen
+ * Anmeldungen zum Weiterblättern, am Handy führt der Pfad zurück zur Liste.
  *
  * Schutzregeln (unverändert):
  *  - Seite nur mit ANMELDUNG_LESEN.
@@ -85,10 +88,11 @@ export default async function AnmeldungAntwortenSeite({
           ort: true,
           geburtsdatum: true,
           teilnahmeform: true,
+          statusCode: true,
           ibanVerschluesselt: true,
         },
       },
-      semester: { select: { bezeichnung: true } },
+      semester: { select: { bezeichnung: true, start: true } },
       formularVersion: {
         select: {
           version: true,
@@ -209,24 +213,24 @@ export default async function AnmeldungAntwortenSeite({
   function wertAnzeige(zeile: AnsichtZeile) {
     if (zeile.art === "wert") return datumsfelder.has(zeile.code) ? deutschesDatum(zeile.wert) : zeile.wert;
     if (zeile.art === "art9_verborgen") {
-      return <span className="text-muted-foreground">ausgeblendet (Angabe zu Glaube und Gemeinde)</span>;
+      return <span className="text-ink-2">ausgeblendet (Angabe zu Glaube und Gemeinde)</span>;
     }
     // IBAN: nie aus dem Antwortbogen (auch nicht bei Alt-Anmeldungen, die sie
     // noch im Klartext tragen), sondern nur über den abgesicherten Weg. Der
     // Ersatztext sagt, was für DIESE Anmeldung zutrifft.
     if (!person) {
       return (
-        <span className="text-muted-foreground">Wird hier nicht angezeigt — zu dieser Anmeldung gibt es keine Akte.</span>
+        <span className="text-ink-2">Wird hier nicht angezeigt — zu dieser Anmeldung gibt es keine Akte.</span>
       );
     }
     if (darfBankSehen) {
       return <Bankverbindung personId={person.id} hinterlegt={Boolean(person.ibanVerschluesselt)} />;
     }
     if (!person.ibanVerschluesselt) {
-      return <span className="text-muted-foreground">In der Akte ist keine hinterlegt.</span>;
+      return <span className="text-ink-2">In der Akte ist keine hinterlegt.</span>;
     }
     return (
-      <span className="text-muted-foreground">
+      <span className="text-ink-2">
         Wird hier nicht angezeigt — die IBAN liegt verschlüsselt in der Akte und ist nur für die Verwaltung einsehbar.
       </span>
     );
@@ -235,61 +239,54 @@ export default async function AnmeldungAntwortenSeite({
   const zurueck = `/verwaltung/anmeldungen${listenAnsicht === "entschieden" ? "?ansicht=entschieden" : ""}`;
 
   return (
-    <main className="lg:grid lg:h-[calc(100dvh-6px)] lg:grid-cols-[340px_minmax(0,1fr)]">
-      <AnmeldungsListe
-        ansicht={listenAnsicht}
-        anzahlOffen={anzahlOffen}
-        zeilen={zeilen}
-        gewaehlt={anmeldung.id}
-        ueberschrift="h2"
-        className="hidden lg:flex"
-      />
-
-      <div className="flex min-h-0 min-w-0 flex-col">
-        <div className="border-b border-linie bg-background px-4 sm:px-6">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 py-3 lg:min-h-14 lg:flex-nowrap lg:py-2.5">
-            <Link
-              href={zurueck}
-              className="-ml-1 inline-flex items-center gap-0.5 rounded-md px-1 text-sm font-medium text-primary hover:bg-muted lg:hidden"
-            >
-              <Icon name="zurueck" className="h-4 w-4" />
-              Anmeldungen
+    <main>
+      <Seitenkopf
+        zurueck={{ href: zurueck, text: "Anmeldungen" }}
+        pfad={name ?? "Ohne Akte"}
+        titel={
+          <>
+            <span className="sr-only">Anmeldung von </span>
+            {name ?? "Anmeldung ohne Akte"}
+          </>
+        }
+        status={<AnmeldungStatusBadge status={anmeldung.status} />}
+        untertitel={stand}
+        aktionen={
+          person && darfAkteOeffnen ? (
+            <Link href={`/verwaltung/personen/${person.id}`} className={knopf("sekundaer")}>
+              Akte öffnen
             </Link>
-            <p title={stand} className="hidden min-w-0 flex-1 truncate text-[13px] text-muted-foreground lg:block">{stand}</p>
-            {!offen && (
-              <span className="ml-auto lg:ml-0">
-                <AnmeldungStatusBadge status={anmeldung.status} />
-              </span>
-            )}
-            {offen && darfEntscheiden && person && (
-              <div className="w-full lg:ml-auto lg:w-auto">
-                <Entscheidung anmeldungId={anmeldung.id} name={`${person.vorname} ${person.nachname}`} />
-              </div>
-            )}
-          </div>
-        </div>
+          ) : undefined
+        }
+      />
+      <Inhalt>
+        <Prozessleiste
+          label="Weg der Anmeldung"
+          stand={anmeldungsWeg({
+            status: anmeldung.status,
+            eingereichtAm: eingang,
+            entschiedenAm: anmeldung.entschiedenAm,
+            mitAkte: person !== null,
+            personStatus: person?.statusCode ?? null,
+            semester: anmeldung.semester,
+            darfEntscheiden,
+            jetzt,
+          })}
+          aktion={
+            offen && darfEntscheiden && person ? (
+              <Entscheidung anmeldungId={anmeldung.id} name={`${person.vorname} ${person.nachname}`} />
+            ) : undefined
+          }
+        />
 
-        <article className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-10 lg:py-7">
-          <div className="max-w-3xl">
-            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-foreground">
-                <span className="sr-only">Anmeldung von </span>
-                {name ?? "Anmeldung ohne Akte"}
-              </h1>
-              {person && darfAkteOeffnen && (
-                <Link href={`/verwaltung/personen/${person.id}`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-                  Akte öffnen
-                </Link>
-              )}
-            </div>
-            <p className="mt-1 text-[13px] text-muted-foreground lg:hidden">{stand}</p>
-
+        <div className="mt-6 grid items-start gap-x-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <article className="min-w-0 rounded-xl bg-card px-4 py-5 ring-1 ring-hairline sm:px-6">
             {eckdaten.length > 0 && (
-              <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-3">
+              <dl className="flex flex-wrap gap-x-8 gap-y-3">
                 {eckdaten.map((e) => (
                   <div key={e.label}>
-                    <dt className="text-[13px] text-muted-foreground">{e.label}</dt>
-                    <dd className="text-[15px] font-medium text-foreground">{e.wert}</dd>
+                    <dt className="text-sm text-ink-2">{e.label}</dt>
+                    <dd className="text-base font-medium text-ink">{e.wert}</dd>
                   </div>
                 ))}
               </dl>
@@ -310,11 +307,11 @@ export default async function AnmeldungAntwortenSeite({
               <div className="mt-6 space-y-5">
                 {abschnitte.map((abschnitt) => (
                   <section key={abschnitt.titel}>
-                    <h2 className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-dezent">{abschnitt.titel}</h2>
-                    <div className="mt-1 space-y-1.5 text-[15px] leading-relaxed text-foreground">
+                    <h2 className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-2">{abschnitt.titel}</h2>
+                    <div className="mt-1 space-y-1.5 text-[15px] leading-relaxed text-ink">
                       {abschnitt.eintraege.map((eintrag, i) => (
                         <p key={i} className="whitespace-pre-wrap break-words">
-                          {eintrag.vorsatz && <span className="text-muted-foreground">{eintrag.vorsatz}: </span>}
+                          {eintrag.vorsatz && <span className="text-ink-2">{eintrag.vorsatz}: </span>}
                           {eintrag.text}
                         </p>
                       ))}
@@ -348,7 +345,7 @@ export default async function AnmeldungAntwortenSeite({
               </summary>
               <div className="pb-2">
                 {ansicht.abschnitte.length === 0 && ansicht.weitere.length === 0 ? (
-                  <p className="mt-3 text-sm text-muted-foreground">Zu dieser Anmeldung sind keine Antworten gespeichert.</p>
+                  <p className="mt-3 text-sm text-ink-2">Zu dieser Anmeldung sind keine Antworten gespeichert.</p>
                 ) : (
                   <>
                     {ansicht.abschnitte.map((block, i) => (
@@ -370,10 +367,18 @@ export default async function AnmeldungAntwortenSeite({
               </div>
             </details>
 
-            <p className="mt-4 text-xs text-dezent">{fussnote}</p>
-          </div>
-        </article>
-      </div>
+            <p className="mt-4 text-xs text-ink-2">{fussnote}</p>
+          </article>
+
+          {/* Die übrigen Anmeldungen zum Weiterblättern; am Handy führt der Pfad zurück zur Liste. */}
+          {zeilen.length > 1 && (
+            <aside className="hidden lg:block" aria-label="Weitere Anmeldungen">
+              <Abschnitt titel={listenAnsicht === "offen" ? `Offen (${anzahlOffen})` : "Entschieden"} />
+              <AnmeldungsListe zeilen={zeilen} gewaehlt={anmeldung.id} />
+            </aside>
+          )}
+        </div>
+      </Inhalt>
     </main>
   );
 }
@@ -382,8 +387,8 @@ export default async function AnmeldungAntwortenSeite({
 function Formalie({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-h-11 flex-col gap-0.5 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-4">
-      <div className="shrink-0 text-[13px] text-muted-foreground sm:w-32">{label}</div>
-      <div className="min-w-0 text-sm text-foreground">{children}</div>
+      <div className="shrink-0 text-[13px] text-ink-2 sm:w-32">{label}</div>
+      <div className="min-w-0 text-sm text-ink">{children}</div>
     </div>
   );
 }
@@ -425,16 +430,16 @@ function AntwortBlock({
 
   return (
     <section className="mt-5">
-      <h3 className="text-sm font-semibold text-foreground">{titel}</h3>
-      {beschreibung && <p className="mt-0.5 text-[13px] text-muted-foreground">{beschreibung}</p>}
+      <h3 className="text-sm font-semibold text-ink">{titel}</h3>
+      {beschreibung && <p className="mt-0.5 text-[13px] text-ink-2">{beschreibung}</p>}
       {allesVerborgen ? (
-        <p className="mt-2 rounded-xl border border-dashed border-linie px-4 py-3 text-sm text-muted-foreground">{verborgenSatz}</p>
+        <p className="mt-2 rounded-xl border border-dashed border-hairline px-4 py-3 text-sm text-ink-2">{verborgenSatz}</p>
       ) : (
-        <dl className="mt-2 divide-y divide-linie rounded-xl border border-linie bg-card">
+        <dl className="mt-2 divide-y divide-hairline rounded-xl border border-hairline bg-card">
           {zeilen.map((zeile) => (
             <div key={zeile.code} className="px-4 py-2.5">
-              <dt className="text-[13px] text-muted-foreground">{zeile.label}</dt>
-              <dd className="mt-0.5 whitespace-pre-wrap break-words text-sm text-foreground">{wertAnzeige(zeile)}</dd>
+              <dt className="text-[13px] text-ink-2">{zeile.label}</dt>
+              <dd className="mt-0.5 whitespace-pre-wrap break-words text-sm text-ink">{wertAnzeige(zeile)}</dd>
             </div>
           ))}
         </dl>

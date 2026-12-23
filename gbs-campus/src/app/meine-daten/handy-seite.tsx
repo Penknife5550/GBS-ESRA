@@ -14,14 +14,14 @@ import type { ReactNode } from "react";
 import { Inhalt } from "@/components/ui/seitenkopf";
 
 /** Weiße Karte mit feinem Rand — auf dem grauen Grund am Handy wie in den Vorlagen. */
-export const KARTE = "rounded-xl border border-linie bg-card p-4 lg:p-5";
+export const KARTE = "rounded-xl border border-hairline bg-card p-4 lg:p-5";
 
 /**
  * Grauer Grund für den Inhalt eines `Blatt` (wie die Vorlage b1-dozent-erfassen):
  * Kopf und Fuß des Blatts bleiben weiß, dazwischen weiße Gruppen auf Grau. Die
  * negativen Ränder heben den Innenabstand des Blatts auf.
  */
-export const BLATT_GRUND = "-mx-5 -my-4 bg-muted px-4 py-4";
+export const BLATT_GRUND = "-mx-5 -my-4 bg-neutral-soft px-4 py-4";
 
 export function HandySeite({
   ueber,
@@ -34,14 +34,14 @@ export function HandySeite({
   children: ReactNode;
 }) {
   return (
-    <main className="min-w-0 bg-muted lg:bg-transparent">
+    <main className="min-w-0 bg-neutral-soft lg:bg-transparent">
       {/* Grauer Grund nur am Handy: zusätzlich als feste Fläche hinter allem,
           damit er auch unter der Leiste unten und bei kurzen Seiten bis zum
           Rand reicht. */}
-      <div aria-hidden="true" className="fixed inset-0 -z-10 bg-muted lg:hidden" />
+      <div aria-hidden="true" className="fixed inset-0 -z-10 bg-neutral-soft lg:hidden" />
       <header className="px-4 pt-6 sm:px-6 lg:px-8 lg:pt-8">
-        {ueber && <p className="text-[13px] font-medium text-muted-foreground">{ueber}</p>}
-        <h1 className="text-[29px] font-bold leading-tight tracking-tight text-foreground lg:text-[28px]">{titel}</h1>
+        {ueber && <p className="text-[13px] font-medium text-ink-2">{ueber}</p>}
+        <h1 className="text-[29px] font-bold leading-tight tracking-tight text-ink lg:text-[28px]">{titel}</h1>
       </header>
       <Inhalt breite="lesen" className="pb-8 pt-4 lg:pt-5">
         {children}

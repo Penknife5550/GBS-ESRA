@@ -1,9 +1,8 @@
 /**
  * GBS Campus — Navigation (DB-frei)
  *
- * Seit dem Oberflächenplan „Weniger suchen, schneller erledigt“ (09/2026) führt
- * eine feste Leiste durch die Bereiche — links am Rechner, unten am Handy —
- * statt einer Startseite mit Kacheln. Hier steht, welche Punkte es gibt, wer sie
+ * Die Bereiche stehen wie im CREDO HR-Portal im Kopf jeder Seite, am Handy im
+ * Menü bzw. für Dozenten und Teilnehmer unten. Hier steht, welche Punkte es gibt, wer sie
  * sieht (dieselben Rechte wie die früheren Kacheln) und wann ein Punkt als aktiv
  * gilt. Ohne Datenbank, damit `scripts/pruefe-navigation.ts` die Regeln prüft;
  * gezeichnet wird in `src/components/rahmen/`.
@@ -23,7 +22,7 @@ export type NavPunkt = {
   recht?: RechtCode;
 };
 
-/** Wie jemand die Anwendung sieht: Verwaltung (Leiste links), Dozent oder Teilnehmer (Leiste unten am Handy). */
+/** Wie jemand die Anwendung sieht. */
 export type Bereich = "verwaltung" | "dozent" | "teilnehmer";
 
 /** Die Hauptbereiche der Verwaltung, in dieser Reihenfolge. */
@@ -69,7 +68,7 @@ export const VERWALTUNG_HAUPT: readonly NavPunkt[] = [
   },
 ];
 
-/** Seltener gebraucht: steht in der Leiste unter „Verwaltung“. */
+/** Seltener gebraucht: steht im Kopf hinter „Verwaltung“. */
 export const VERWALTUNG_WEITERE: readonly NavPunkt[] = [
   { schluessel: "honorar", titel: "Honorar", pfad: "/verwaltung/honorar", icon: "honorar", recht: RECHT.HONORAR_LESEN },
   {
@@ -91,7 +90,7 @@ export const VERWALTUNG_WEITERE: readonly NavPunkt[] = [
 ];
 
 /**
- * Unten in der Leiste der Verwaltung, für alle mit eigenen Unterrichtsabenden —
+ * Im Profil-Menü der Verwaltung, für alle mit eigenen Unterrichtsabenden —
  * vorher erreichte eine Schulleitung, die selbst unterrichtet, „Mein Unterricht“
  * nur über die Adresszeile.
  */
@@ -119,6 +118,14 @@ export const TEILNEHMER_NAV: readonly NavPunkt[] = [
 
 /** Die eigene Akte (Kontakt, Bank, E-Mail, Passwort) — Ziel von „Meine Daten“ im Profilmenü. */
 export const EIGENE_DATEN_PFAD = "/meine-daten/ich";
+
+export const MEINE_DATEN: NavPunkt = {
+  schluessel: "meine-daten",
+  titel: "Meine Daten",
+  pfad: EIGENE_DATEN_PFAD,
+  icon: "profil",
+  auch: ["/meine-daten"],
+};
 
 /**
  * Welcher Bereich? Dieselbe Weiche wie früher auf der Startseite der Verwaltung:

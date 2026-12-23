@@ -119,7 +119,7 @@ export default async function TeilnehmerSeite({ searchParams }: { searchParams: 
             titel="Kein laufendes Semester"
             aktion={
               darfSemesterVerwalten ? (
-                <Link href="/verwaltung/semester" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+                <Link href="/verwaltung/semester" className="text-sm font-medium text-action underline-offset-4 hover:underline">
                   Semester festlegen
                 </Link>
               ) : undefined
@@ -135,10 +135,10 @@ export default async function TeilnehmerSeite({ searchParams }: { searchParams: 
               <section aria-labelledby="zuletzt-abgemeldet" className="mb-5">
                 <Gruppe>
                   <div className="px-4 py-3">
-                    <h2 id="zuletzt-abgemeldet" className="text-sm font-semibold text-foreground">
+                    <h2 id="zuletzt-abgemeldet" className="text-sm font-semibold text-ink">
                       {`Zuletzt abgemeldet (bin raus / keine Rückmeldung): ${zuletzt.length} — einzeln übernehmen`}
                     </h2>
-                    <p className="mt-0.5 text-[13px] text-muted-foreground">
+                    <p className="mt-0.5 text-[13px] text-ink-2">
                       {zuletzt.length === 1 ? "Diese Person hat" : "Diese Personen haben"} für das letzte Semester abgesagt
                       oder nicht geantwortet.
                       Übernehmen Sie einzeln, wer wieder dabei sein will.
@@ -152,12 +152,12 @@ export default async function TeilnehmerSeite({ searchParams }: { searchParams: 
                         <div className="min-w-0 flex-1">
                           <Link
                             href={`/verwaltung/personen/${k.personId}`}
-                            className="text-sm font-medium text-foreground underline-offset-4 hover:underline"
+                            className="text-sm font-medium text-ink underline-offset-4 hover:underline"
                           >
                             {k.name}
                             <LadeHinweis className="ml-2" />
                           </Link>
-                          <span className="block text-[13px] text-muted-foreground">{warum}</span>
+                          <span className="block text-[13px] text-ink-2">{warum}</span>
                         </div>
                         {k.teilnahmeform ? (
                           <EinzelnUebernehmenKnopf
@@ -168,7 +168,7 @@ export default async function TeilnehmerSeite({ searchParams }: { searchParams: 
                             warum={warum}
                           />
                         ) : (
-                          <span className="text-[13px] text-muted-foreground">Keine Teilnahmeform hinterlegt — bitte in der Akte nachtragen.</span>
+                          <span className="text-[13px] text-ink-2">Keine Teilnahmeform hinterlegt — bitte in der Akte nachtragen.</span>
                         )}
                       </div>
                     );
@@ -178,11 +178,11 @@ export default async function TeilnehmerSeite({ searchParams }: { searchParams: 
             )}
 
             {begriff && (
-              <p className="mb-3 flex flex-wrap items-center justify-end gap-3 text-[13px] text-muted-foreground">
+              <p className="mb-3 flex flex-wrap items-center justify-end gap-3 text-[13px] text-ink-2">
                 <span>
                   {liste.length} Treffer für „{begriff}“ in {semester.bezeichnung}
                 </span>
-                <Link href="/verwaltung/personen" className="font-medium text-primary underline-offset-4 hover:underline">
+                <Link href="/verwaltung/personen" className="font-medium text-action underline-offset-4 hover:underline">
                   Suche aufheben
                 </Link>
               </p>
@@ -197,14 +197,14 @@ export default async function TeilnehmerSeite({ searchParams }: { searchParams: 
             )}
 
             {abgemeldet > 0 && (
-              <p className="mt-4 text-[13px] text-muted-foreground">
+              <p className="mt-4 text-[13px] text-ink-2">
                 {abgemeldet} {abgemeldet === 1 ? "Person ist" : "Personen sind"} für dieses Semester abgemeldet („Ich bin raus“
                 oder keine Rückmeldung) und {abgemeldet === 1 ? "steht" : "stehen"} deshalb nicht in der Liste.
                 {darfSemesterVerwalten && (
                   <>
                     {" "}
                     Wieder aufnehmen lässt sich einzeln unter{" "}
-                    <Link href="/verwaltung/semesterueberleitung" className="font-medium text-primary underline-offset-4 hover:underline">
+                    <Link href="/verwaltung/semesterueberleitung" className="font-medium text-action underline-offset-4 hover:underline">
                       Semesterüberleitung
                     </Link>
                     .

@@ -106,13 +106,13 @@ function OffenKarte({ abend, weitere }: { abend: KartenAbend; weitere: DozentUeb
       <StatusPunkt ton="gelb" className="text-[15px] font-semibold">
         Offen
       </StatusPunkt>
-      <h2 id="offen-titel" className="mt-1.5 text-[17px] font-semibold leading-snug tracking-tight text-foreground">
+      <h2 id="offen-titel" className="mt-1.5 text-[17px] font-semibold leading-snug tracking-tight text-ink">
         {`Anwesenheit vom ${abend.tagMitName}`}
       </h2>
-      <p className="mt-0.5 text-sm text-muted-foreground">
+      <p className="mt-0.5 text-sm text-ink-2">
         {[abend.fach, abend.kurzThema].filter(Boolean).join(" · ")}
       </p>
-      <p className="text-sm text-muted-foreground">{stand}</p>
+      <p className="text-sm text-ink-2">{stand}</p>
       {/* Ein schlichter Anker (kein next/link) auf den Abend in der Liste: Die
           Liste fängt den Klick ab und öffnet das Blatt (als Adresse mit
           #termin-… auch von außen). Ohne JavaScript springt er zum Abend. */}
@@ -125,7 +125,7 @@ function OffenKarte({ abend, weitere }: { abend: KartenAbend; weitere: DozentUeb
       </a>
       {weitere.length > 0 && (
         <>
-          <p className="mt-3.5 text-[13px] text-muted-foreground">Außerdem noch offen:</p>
+          <p className="mt-3.5 text-[13px] text-ink-2">Außerdem noch offen:</p>
           <div className="mt-1.5 flex flex-wrap gap-2">
             {weitere.map((w) => (
               <a
@@ -151,7 +151,7 @@ function ErfasstKarte() {
       <StatusPunkt ton="gruen" className="text-[15px] font-semibold">
         Erfasst
       </StatusPunkt>
-      <p className="mt-1.5 text-sm text-muted-foreground">Die Anwesenheit aller gehaltenen Abende ist vollständig.</p>
+      <p className="mt-1.5 text-sm text-ink-2">Die Anwesenheit aller gehaltenen Abende ist vollständig.</p>
     </section>
   );
 }
@@ -163,16 +163,16 @@ function NaechsterAbendKarte({ einheiten }: { einheiten: KartenAbend[] }) {
     <section aria-labelledby="naechster-titel" className={`${KARTE} flex items-start gap-4`}>
       <KalenderBlock datum={erster.beginn} className="pt-0.5" />
       <div className="min-w-0">
-        <h2 id="naechster-titel" className="text-[13px] font-medium text-muted-foreground">
+        <h2 id="naechster-titel" className="text-[13px] font-medium text-ink-2">
           Nächster Abend<span className="sr-only">{`: ${tagLang(erster.beginn)}`}</span>
         </h2>
         {einheiten.map((e) => (
           <div key={e.id} className="mt-0.5">
-            <p className="text-base font-semibold text-foreground">{[e.zeit, e.fach].filter(Boolean).join(" · ")}</p>
-            {e.thema && <p className="text-[15px] text-foreground">{e.thema}</p>}
+            <p className="text-base font-semibold text-ink">{[e.zeit, e.fach].filter(Boolean).join(" · ")}</p>
+            {e.thema && <p className="text-[15px] text-ink">{e.thema}</p>}
           </div>
         ))}
-        <p className="mt-1 text-[13px] text-muted-foreground">{`${erster.teilnehmer} Teilnehmer`}</p>
+        <p className="mt-1 text-[13px] text-ink-2">{`${erster.teilnehmer} Teilnehmer`}</p>
       </div>
     </section>
   );

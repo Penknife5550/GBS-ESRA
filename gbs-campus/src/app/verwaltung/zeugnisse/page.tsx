@@ -8,7 +8,6 @@ import { dmsAdresse } from "@/lib/mail-konfiguration-io";
 import { initialen } from "@/lib/navigation";
 import { teilnahmeformName } from "@/lib/semester";
 import { TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
-import { tagMonat } from "@/lib/abendplan";
 import { istGewaehlterTyp, zeugnisTitel, type GewaehlterTyp } from "@/lib/zeugnis";
 import { ladeSammelVorschau, ladeZeugnisUebersicht, zaehleOffeneDmsArchivierungen } from "@/lib/zeugnis-io";
 import {
@@ -21,9 +20,10 @@ import { LeererZustand } from "@/components/ui/hinweis";
 import { knopf } from "@/components/ui/knopf";
 import { Segment } from "@/components/ui/segment";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
+import { zeugnisWeg } from "@/lib/klarer-weg";
 import { NotenZeugnisseFilter } from "../noten/noten-kopf";
 import { DmsNachversand } from "./dms-nachversand";
-import { ZeugnisClient, type NaechsterSchritt } from "./zeugnis-client";
+import { ZeugnisClient } from "./zeugnis-client";
 
 export const metadata = { title: "Zeugnisse" };
 export const dynamic = "force-dynamic";
@@ -74,47 +74,6 @@ async function ladeNotenstand(
     stand.set(t.personId, { bewertet: bisher.bewertet + erwartet.length - offen, faecher: bisher.faecher + erwartet.length });
   }
   return stand;
-}
-
-/**
- * Was als Nächstes sinnvoll ist — der eine Hinweis über der Liste: vor dem
- * letzten Abend „ab dann dran“, danach fehlende Noten, dann das Ausstellen. Die
- * Sperre des Abschluss-Sammellaufs und „nichts mehr auszustellen“ gehen vor.
- */
-function naechsterSchritt(e: {
-  sperre: string | null;
-  nichtsMehr: string | null;
-  schueler: number;
-  vollstaendig: number;
-  hoerer: boolean;
-  auszustellen: number;
-  letzterAbend: Date | null;
-  jetzt: Date;
-}): NaechsterSchritt | null {
-  if (e.sperre) return { titel: null, text: e.sperre, notenEintragen: false };
-  if (e.auszustellen === 0) return e.nichtsMehr ? { titel: null, text: e.nichtsMehr, notenEintragen: false } : null;
-  const notenFehlen = e.vollstaendig < e.schueler;
-  const bewertet = `${e.vollstaendig} von ${e.schueler} ${e.schueler === 1 ? "Schüler ist" : "Schülern sind"} bewertet.`;
-  const hoerer = e.hoerer ? " Hörer bekommen eine Teilnahmebescheinigung." : "";
-  if (e.letzterAbend && berlinerTag(e.jetzt) < berlinerTag(e.letzterAbend)) {
-    return {
-      titel: `Zeugnisse sind ab dem letzten Abend am ${tagMonat(e.letzterAbend)} dran.`,
-      text: (notenFehlen ? `Bis dahin fehlen die Noten: ${bewertet}` : "Die Noten sind vollständig.") + hoerer,
-      notenEintragen: notenFehlen,
-    };
-  }
-  if (notenFehlen) {
-    return {
-      titel: "Es fehlen noch Noten.",
-      text: `${bewertet} Fehlende Fächer stehen sonst nicht im Zeugnis.${hoerer}`,
-      notenEintragen: true,
-    };
-  }
-  return {
-    titel: "Die Noten sind vollständig.",
-    text: `${e.auszustellen} ${e.auszustellen === 1 ? "Dokument ist" : "Dokumente sind"} noch nicht ausgestellt — „Alle ausstellen …“ oben rechts stellt sie aus.`,
-    notenEintragen: false,
-  };
 }
 
 /**
@@ -215,15 +174,17 @@ export default async function ZeugnisSeite({
         dms={<DmsNachversand offen={offenImDms} dmsEingerichtet={dms !== null} />}
         gewaehltId={semester.id}
         typ={typ}
-        schritt={naechsterSchritt({
-          sperre,
-          nichtsMehr: hinweis,
+        stand={zeugnisWeg({
+          semesterId: semester.id,
+          letzterAbend: letzterTermin?.beginn ?? null,
+          letzterAbendVorbei,
           schueler: schueler.length,
           vollstaendig,
-          hoerer: zeilen.some((z) => z.typ === "BESCHEINIGUNG"),
           auszustellen,
-          letzterAbend: letzterTermin?.beginn ?? null,
-          jetzt,
+          ausgestellt: zeilen.filter((z) => z.zeugnis).length,
+          dmsOffen: offenImDms,
+          sperre,
+          nichtsMehr: hinweis,
         })}
         sammelDran={sammelDran}
         sammellauf={{

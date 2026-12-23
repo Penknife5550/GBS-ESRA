@@ -53,7 +53,7 @@ export function FreigebenKnopf({
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       {gesperrtGrund && (
-        <p id="freigabe-gesperrt" className="text-xs text-muted-foreground">
+        <p id="freigabe-gesperrt" className="text-xs text-ink-2">
           {gesperrtGrund}
         </p>
       )}
@@ -67,7 +67,7 @@ export function FreigebenKnopf({
         {laeuft ? "Gebe frei …" : "Freigeben …"}
       </button>
       {fehler && (
-        <p role="alert" className="basis-full rounded-lg bg-credo-rot/10 px-3 py-2 text-sm text-foreground lg:max-w-sm">
+        <p role="alert" className="basis-full rounded-lg bg-critical-soft px-3 py-2 text-sm text-ink lg:max-w-sm">
           {fehler}
         </p>
       )}

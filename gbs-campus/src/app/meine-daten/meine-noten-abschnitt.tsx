@@ -25,7 +25,7 @@ export function MeineNotenAbschnitt({ gruppen }: { gruppen: EigeneLeistungGruppe
       {gruppen.map((gruppe, i) => (
         <div key={gruppe.semesterBezeichnung} className={i > 0 ? "mt-4" : ""}>
           {gruppen.length > 1 && (
-            <p className="mb-1.5 px-1 text-[13px] font-medium text-muted-foreground">{gruppe.semesterBezeichnung}</p>
+            <p className="mb-1.5 px-1 text-[13px] font-medium text-ink-2">{gruppe.semesterBezeichnung}</p>
           )}
           <Gruppe>
             {gruppe.leistungen.map((leistung) => {
@@ -40,7 +40,7 @@ export function MeineNotenAbschnitt({ gruppen }: { gruppen: EigeneLeistungGruppe
                   rechts={
                     <div className="flex flex-col items-end gap-0.5">
                       <StatusPunkt ton={ergebnisPunkt(leistung.ergebnis)}>{leistung.ergebnisText}</StatusPunkt>
-                      {zusatz && <span className="text-[13px] text-muted-foreground">{zusatz}</span>}
+                      {zusatz && <span className="text-[13px] text-ink-2">{zusatz}</span>}
                     </div>
                   }
                 />

@@ -5,7 +5,10 @@ import { ladeMitRecht, hatRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { euro } from "@/lib/honorar";
 import { ladeHonorarUebersicht } from "@/lib/honorar-io";
+import { JetztDranKasten } from "@/components/ui/prozessleiste";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
+import { ladeAbrechnungsUebersicht } from "@/lib/honorar-abrechnung-io";
+import { honorarJetzt, honorarStand } from "@/lib/klarer-weg";
 import { knopf } from "@/components/ui/knopf";
 import { Hinweis, LeererZustand } from "@/components/ui/hinweis";
 import { LadeHinweis } from "@/components/ui/lade-hinweis";
@@ -68,7 +71,11 @@ export default async function HonorarSeite({
   const gewaehltId = sp.semester ?? laufend?.id ?? semesters[0].id;
   const semester = semesters.find((s) => s.id === gewaehltId) ?? semesters[0];
 
-  const uebersicht = await ladeHonorarUebersicht(semester.id);
+  const [uebersicht, abrechnungen] = await Promise.all([
+    ladeHonorarUebersicht(semester.id),
+    ladeAbrechnungsUebersicht(semester.id),
+  ]);
+  const darfAbrechnen = hatRecht(benutzer, RECHT.HONORAR_ABRECHNEN);
 
   return (
     <main>
@@ -76,34 +83,38 @@ export default async function HonorarSeite({
         <SemesterWahl semesters={semesters} gewaehltId={semester.id} pfad="/verwaltung/honorar" />
       </Seitenkopf>
       <Inhalt breite="lesen">
+        <JetztDranKasten
+          className="mb-7 rounded-xl bg-card ring-1 ring-hairline"
+          dran={honorarJetzt(honorarStand(semester.id, abrechnungen, darfAbrechnen))}
+        />
         {uebersicht.zeilen.length === 0 ? (
           <LeererZustand icon="honorar" titel="Noch kein gehaltener Abend">
             In diesem Semester ist noch kein Abend einem Dozenten zugeordnet.
           </LeererZustand>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto rounded-xl bg-card ring-1 ring-hairline">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-linie text-left text-[11.5px] uppercase tracking-[0.06em] text-dezent">
-                  <th scope="col" className="pb-2 pr-3 font-semibold">Dozent</th>
-                  <th scope="col" className="px-3 pb-2 text-right font-semibold">Abende</th>
-                  <th scope="col" className="pb-2 pl-3 text-right font-semibold">Honorar</th>
+                <tr className="border-b border-hairline bg-surface text-left text-2xs uppercase tracking-label text-ink-2">
+                  <th scope="col" className="px-4 py-2 font-semibold">Dozent</th>
+                  <th scope="col" className="px-3 py-2 text-right font-semibold">Abende</th>
+                  <th scope="col" className="px-4 py-2 text-right font-semibold">Honorar</th>
                 </tr>
               </thead>
               <tbody>
                 {uebersicht.zeilen.map((z) => (
-                  <tr key={z.dozentId} className="border-b border-linie">
-                    <td className="py-2.5 pr-3 font-medium">{z.name}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">{z.abende}</td>
-                    <td className="py-2.5 pl-3 text-right tabular-nums">{euro(z.betrag)}</td>
+                  <tr key={z.dozentId} className="border-b border-hairline">
+                    <td className="px-4 py-2.5 font-semibold">{z.name}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-ink-2">{z.abende}</td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">{euro(z.betrag)}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr>
-                  <td className="py-2.5 pr-3 font-semibold">Summe</td>
+                  <td className="px-4 py-2.5 font-semibold">Summe</td>
                   <td className="px-3 py-2.5" />
-                  <td className="py-2.5 pl-3 text-right font-semibold tabular-nums">{euro(uebersicht.summe)}</td>
+                  <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{euro(uebersicht.summe)}</td>
                 </tr>
               </tfoot>
             </table>

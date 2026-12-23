@@ -105,7 +105,7 @@ export function SatzForm({ onFertig }: { onFertig: () => void }) {
         if (bereit && !laeuft) genehmigen();
       }}
     >
-      <p className="text-sm text-muted-foreground">
+      <p className="text-sm text-ink-2">
         Der Satz gilt ab dem gewählten Tag; Abende davor behalten ihren bisherigen Satz. Das Genehmigen erzeugt einen
         Beleg mit der kompletten Historie und übergibt ihn an das Dokumentenmanagement.
       </p>
@@ -130,11 +130,11 @@ export function SatzForm({ onFertig }: { onFertig: () => void }) {
                 setMeldung(null);
               }}
               aria-describedby="betrag-grenzen"
-              className="w-32 rounded-lg border border-input bg-background px-4 py-2.5 text-sm"
+              className="w-32 rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm"
             />
-            <span className="text-sm text-muted-foreground">€</span>
+            <span className="text-sm text-ink-2">€</span>
           </div>
-          <span id="betrag-grenzen" className="mt-1 block text-xs text-muted-foreground">
+          <span id="betrag-grenzen" className="mt-1 block text-xs text-ink-2">
             erlaubt: {HONORAR_SATZ_MIN} – {HONORAR_SATZ_MAX} €
           </span>
         </div>
@@ -152,14 +152,14 @@ export function SatzForm({ onFertig }: { onFertig: () => void }) {
               setGueltigAb(e.target.value);
               setMeldung(null);
             }}
-            className="mt-1.5 rounded-lg border border-input bg-background px-4 py-2.5 text-sm"
+            className="mt-1.5 rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm"
           />
         </div>
       </div>
 
       <div className="mt-4">
         <label htmlFor="notiz" className="block text-sm font-medium">
-          Vermerk <span className="font-normal text-muted-foreground">(optional, z. B. Beschlussdatum)</span>
+          Vermerk <span className="font-normal text-ink-2">(optional, z. B. Beschlussdatum)</span>
         </label>
         <input
           id="notiz"
@@ -170,7 +170,7 @@ export function SatzForm({ onFertig }: { onFertig: () => void }) {
             setNotiz(e.target.value);
             setMeldung(null);
           }}
-          className="mt-1.5 w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm"
+          className="mt-1.5 w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm"
         />
       </div>
 

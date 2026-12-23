@@ -100,7 +100,7 @@ export function PasswortAbschnitt({
 
   return (
     <form onSubmit={speichern} className="flex flex-col">
-      <p className="max-w-prose text-sm text-muted-foreground">
+      <p className="max-w-prose text-sm text-ink-2">
         {hatPasswort
           ? `Sie haben ein Passwort gesetzt${gesetztAm ? ` (zuletzt am ${gesetztAm})` : ""}. Damit kommen Sie auch dann hinein, wenn Sie gerade nicht an Ihr E-Mail-Postfach kommen.`
           : "Ein Passwort ist freiwillig. Es lohnt sich trotzdem: Ohne Passwort führt der einzige Weg ins Portal über Ihr E-Mail-Postfach — wer den Zugriff darauf verliert, kommt ohne Hilfe der Schulleitung nicht mehr hinein."}
@@ -122,9 +122,9 @@ export function PasswortAbschnitt({
               setMeldung(null);
             }}
             aria-describedby="passwort-hinweis"
-            className="mt-1.5 min-h-11 w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm"
+            className="mt-1.5 min-h-11 w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm"
           />
-          <p id="passwort-hinweis" className="mt-1 text-xs text-muted-foreground">
+          <p id="passwort-hinweis" className="mt-1 text-xs text-ink-2">
             Mindestens {mindestLaenge} Zeichen. Ein ganzer Satz ist leichter zu merken und sicherer als
             ein kurzes Kunstwort.
           </p>
@@ -145,9 +145,9 @@ export function PasswortAbschnitt({
               setMeldung(null);
             }}
             aria-describedby="wiederholung-hinweis"
-            className="mt-1.5 min-h-11 w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm"
+            className="mt-1.5 min-h-11 w-full rounded-lg border border-ink-2 bg-card px-4 py-2.5 text-sm"
           />
-          <p id="wiederholung-hinweis" className="mt-1 text-xs text-muted-foreground">
+          <p id="wiederholung-hinweis" className="mt-1 text-xs text-ink-2">
             {wiederholung.length > 0 && !stimmtUeberein
               ? "Die beiden Eingaben sind noch nicht gleich."
               : "Zur Sicherheit gegen Vertipper."}
@@ -177,7 +177,7 @@ export function PasswortAbschnitt({
 
       {/* Ein grauer Knopf ohne Begründung sieht aus wie ein Fehler im Portal. */}
       {!stimmtUeberein && (
-        <p className="mt-2 text-xs text-muted-foreground sm:text-right">
+        <p className="mt-2 text-xs text-ink-2 sm:text-right">
           Der Knopf wird aktiv, sobald in beiden Feldern dasselbe Passwort steht — mindestens{" "}
           {mindestLaenge} Zeichen.
         </p>

@@ -21,9 +21,9 @@ import type { ReactNode } from "react";
 export type Meldung = { art: "ok" | "warnung" | "fehler"; text: string };
 
 const TON: Record<Meldung["art"], string> = {
-  ok: "bg-credo-gruen/10",
-  warnung: "bg-credo-gelb/15",
-  fehler: "bg-credo-rot/10",
+  ok: "bg-ok-soft",
+  warnung: "bg-wait-soft",
+  fehler: "bg-critical-soft",
 };
 
 export function MeldungsBox({
@@ -39,7 +39,7 @@ export function MeldungsBox({
 }) {
   const hoeflich = meldung !== null && meldung.art !== "fehler";
   const dringend = meldung !== null && meldung.art === "fehler";
-  const box = (art: Meldung["art"]) => `${className} rounded-lg px-3 py-2 text-sm text-foreground ${TON[art]}`;
+  const box = (art: Meldung["art"]) => `${className} rounded-xl px-4 py-3 text-sm font-medium text-ink ${TON[art]}`;
 
   return (
     <>
