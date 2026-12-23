@@ -1,8 +1,10 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { ladeMitRecht } from "@/lib/berechtigung";
+import { hatRecht, ladeMitRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { datumZeitSekunden } from "@/lib/datum";
+import { ladeBetroffenePersonen, objektSchluessel } from "@/lib/personen-namen";
 import { ZurueckLeiste } from "@/components/ui/zurueck-leiste";
 
 export const metadata = { title: "Protokoll" };
@@ -58,6 +60,13 @@ export default async function ProtokollSeite({
     },
   });
 
+  // Statt der Kennung der Name (Testrückmeldung der Schulleitung, S5). Namen und
+  // der Weg in die Akte gehören zu PERSON_LESEN_ALLE: Eine Rolle, die nur das
+  // Protokoll lesen darf, sieht weiter die Kennung.
+  const betroffene = hatRecht(benutzer, RECHT.PERSON_LESEN_ALLE)
+    ? await ladeBetroffenePersonen(eintraege)
+    : new Map<string, never>();
+
   return (
     <main className="mx-auto max-w-3xl px-6 py-12">
       <ZurueckLeiste href="/verwaltung" label="Verwaltung" breadcrumb="Verwaltung · Protokoll" />
@@ -108,43 +117,56 @@ export default async function ProtokollSeite({
           </p>
 
           <ul className="mt-3 divide-y divide-border rounded-lg border border-border bg-card">
-            {eintraege.map((eintrag) => (
-              <li key={eintrag.id} className="px-5 py-4">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="font-medium">{eintrag.aktion}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {datumZeitSekunden(eintrag.erstelltAm)}
-                  </span>
-                </div>
+            {eintraege.map((eintrag) => {
+              const person = betroffene.get(objektSchluessel(eintrag.objektTyp, eintrag.objektId));
+              return (
+                <li key={eintrag.id} className="px-5 py-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="font-medium">{eintrag.aktion}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {datumZeitSekunden(eintrag.erstelltAm)}
+                    </span>
+                  </div>
 
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {eintrag.akteur
-                    ? `${eintrag.akteur.vorname} ${eintrag.akteur.nachname}`
-                    : eintrag.quelle === "SYSTEM"
-                      ? "System"
-                      : "unbekannt"}{" "}
-                  · {eintrag.objektTyp}
-                  {eintrag.objektId ? ` ${eintrag.objektId}` : ""}
-                  {eintrag.ipAdresse ? ` · ${eintrag.ipAdresse}` : ""}
-                </p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {eintrag.akteur
+                      ? `${eintrag.akteur.vorname} ${eintrag.akteur.nachname}`
+                      : eintrag.quelle === "SYSTEM"
+                        ? "System"
+                        : "unbekannt"}{" "}
+                    · {eintrag.objektTyp}{" "}
+                    {person ? (
+                      <Link
+                        href={`/verwaltung/personen/${person.id}`}
+                        title={`Kennung ${eintrag.objektId}`}
+                        className="font-medium text-foreground underline-offset-4 hover:underline"
+                      >
+                        {person.name}
+                      </Link>
+                    ) : (
+                      eintrag.objektId
+                    )}
+                    {eintrag.ipAdresse ? ` · ${eintrag.ipAdresse}` : ""}
+                  </p>
 
-                {/* Alt- und Neuwerte sind JSON und können Namen, Adressen oder
-                    E-Mail-Adressen enthalten. Deshalb eingeklappt: Wer die
-                    Liste überfliegt oder sie jemandem über die Schulter zeigt,
-                    sieht sie nicht beiläufig mit. Geheimnisse (IBAN, Hashes)
-                    entfernt bereits `lib/audit.ts` beim Schreiben. */}
-                {(eintrag.vorher !== null || eintrag.nachher !== null) && (
-                  <details className="mt-2">
-                    <summary className="cursor-pointer text-xs text-muted-foreground">
-                      Alt- und Neuwerte anzeigen (können personenbezogene Daten enthalten)
-                    </summary>
-                    <pre className="mt-2 overflow-x-auto rounded-lg bg-muted p-3 text-xs">
-                      {JSON.stringify({ vorher: eintrag.vorher, nachher: eintrag.nachher }, null, 2)}
-                    </pre>
-                  </details>
-                )}
-              </li>
-            ))}
+                  {/* Alt- und Neuwerte sind JSON und können Namen, Adressen oder
+                      E-Mail-Adressen enthalten. Deshalb eingeklappt: Wer die
+                      Liste überfliegt oder sie jemandem über die Schulter zeigt,
+                      sieht sie nicht beiläufig mit. Geheimnisse (IBAN, Hashes)
+                      entfernt bereits `lib/audit.ts` beim Schreiben. */}
+                  {(eintrag.vorher !== null || eintrag.nachher !== null) && (
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-xs text-muted-foreground">
+                        Alt- und Neuwerte anzeigen (können personenbezogene Daten enthalten)
+                      </summary>
+                      <pre className="mt-2 overflow-x-auto rounded-lg bg-muted p-3 text-xs">
+                        {JSON.stringify({ vorher: eintrag.vorher, nachher: eintrag.nachher }, null, 2)}
+                      </pre>
+                    </details>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </>
       )}

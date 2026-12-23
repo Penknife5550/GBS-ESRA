@@ -18,6 +18,7 @@ import {
   pruefeEigeneDaten,
   pruefeNeueEmail,
 } from "../src/lib/eigene-daten";
+import { pruefeEmailAdresse } from "../src/lib/pruefwerte";
 import { hilfeMeldung, pruefeHilfeAnfrage } from "../src/lib/zugang-hilfe";
 
 let geprueft = 0;
@@ -108,6 +109,45 @@ pruefe(
   "auch mit anderer Groß-/Kleinschreibung ist es dieselbe Adresse",
   !pruefeNeueEmail("ALT@Beispiel.de", "alt@beispiel.de").ok,
 );
+
+console.log("\n3b. Eine Adressregel für alle Wege (Testrückmeldung 23.12.2026, T1)");
+{
+  const email = (eingabe: unknown) => {
+    const e = pruefeEmailAdresse(eingabe);
+    return e.ok ? e.email : null;
+  };
+  const meldung = (eingabe: unknown) => {
+    const e = pruefeEmailAdresse(eingabe);
+    return e.ok ? "" : e.meldung;
+  };
+  pruefe("Umlaut vor dem @ wird abgewiesen, die Meldung nennt das Zeichen", meldung("test+schüler@beispiel.de").includes("„ü“"), meldung("test+schüler@beispiel.de"));
+  pruefe("auch ein zerlegt eingegebenes ü (u + Punkte) wird als „ü“ genannt", meldung("test+schu\u0308ler@beispiel.de").includes("„ü“"));
+  pruefe("„test+schueler@…“ geht durch", email("test+schueler@beispiel.de") === "test+schueler@beispiel.de");
+  pruefe("Umlaut in der Domain wird zu xn--…", email("Info@Gemeinde-Löhne.de") === "info@xn--gemeinde-lhne-rmb.de", email("Info@Gemeinde-Löhne.de"));
+  pruefe("… und die Form, die Chrome schickt, ergibt dieselbe Adresse", email("info@xn--gemeinde-lhne-rmb.de") === email("info@gemeinde-löhne.de"));
+  pruefe("Leerzeichen am Rand fallen weg", email("  a@b.de ") === "a@b.de");
+  for (const falsch of ["a@b.de/x", "a@b.de:25", "a@b", "a@@b.de", "a@b@c.de", "a..b@c.de", ".a@c.de", "a b@c.de", "a@-b.de", "a@1.2.3.4", "@b.de", "a@", "", null]) {
+    pruefe(`${JSON.stringify(falsch)} wird abgewiesen`, email(falsch) === null, email(falsch));
+  }
+  pruefe("64 Zeichen vor dem @ gehen, 65 nicht", email(`${"a".repeat(64)}@b.de`) !== null && email(`${"a".repeat(65)}@b.de`) === null);
+  // Die Regel nützt nur, wenn wirklich jeder Weg sie benutzt: Zwei verschiedene
+  // Prüfungen waren die Ursache.
+  for (const datei of [
+    "src/lib/formular.ts",
+    "src/lib/eigene-daten.ts",
+    "src/lib/benutzerverwaltung.ts",
+    "src/app/api/auth/anmelden/route.ts",
+    "src/app/api/auth/passwort/route.ts",
+  ]) {
+    const text = readFileSync(datei, "utf8");
+    pruefe(`${datei} benutzt pruefeEmailAdresse und keine eigene Regel`, /pruefeEmailAdresse\(/.test(text) && !/\.email\(\)|EMAIL_MUSTER/.test(text));
+  }
+  // Zweiter Teil von T1: Wer aufnimmt, erfährt von der Anmeldung.
+  pruefe(
+    "die neue Anmeldung geht an Schulleitung UND Verwaltung",
+    /rollen: \[ROLLE\.SCHULLEITER, ROLLE\.VERWALTUNG\],\s*vorlageCode: MAIL_VORLAGE\.ANMELDUNG_VERWALTUNG/.test(readFileSync("src/lib/anmeldung.ts", "utf8")),
+  );
+}
 
 console.log("\n4. Was hat sich geändert?");
 const vorher = { telefon: "0571 1", strasse: "Alt 1", plz: "32423", ort: "Minden", kontoinhaber: null, iban: null };
@@ -361,7 +401,7 @@ console.log("\n8. Geänderte Bankverbindung: Hinweis an den Kontoinhaber selbst 
 // `if (…ok)`-Block nicht mehr betreten wird — der Lauf meldet dann einfach
 // weniger Zeilen und trotzdem „0 fehlgeschlagen". Beim Ergänzen einer Prüfung
 // gehört diese Zahl mit angehoben; das ist der Zweck.
-const ERWARTET = 58;
+const ERWARTET = 85;
 // `geprueft` steht beim Auswerten der Bedingung noch auf dem Stand VOR dieser
 // Zeile — `pruefe` zählt erst im Rumpf hoch. Deshalb wird hier ausdrücklich um
 // eins vorgegriffen, damit sich die Prüfung selbst mitzählt.

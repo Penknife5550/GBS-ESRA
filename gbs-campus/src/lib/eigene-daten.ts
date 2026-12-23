@@ -21,7 +21,7 @@
 // Bewusst aus `pruefwerte` und NICHT aus `formular`: Letzteres zieht über
 // `@/lib/db` den Prisma-Client mit, und dann bräuchte `npm run pruefen` einen
 // generierten Client — obwohl im Kopf dieser Datei „ohne Datenbank" steht.
-import { istIbanGueltig, type Pruefmeldung } from "@/lib/pruefwerte";
+import { istIbanGueltig, pruefeEmailAdresse, type EmailPruefung, type Pruefmeldung } from "@/lib/pruefwerte";
 
 export type { Pruefmeldung };
 
@@ -102,27 +102,17 @@ export function pruefeEigeneDaten(eingabe: EigeneDatenEingabe): PruefErgebnis {
   return { ok: true, werte: { telefon, strasse, plz, ort, kontoinhaber, ...(iban ? { iban } : {}) } };
 }
 
-export type EmailErgebnis = { ok: true; email: string } | { ok: false; meldung: string };
-
 /**
  * Prüft die gewünschte neue Adresse. Dieselbe Regel wie im Anmeldeformular,
  * plus: Sie muss sich von der bisherigen unterscheiden — sonst verschickt das
  * System eine Bestätigungsmail für eine Änderung, die keine ist.
  */
-export function pruefeNeueEmail(eingabe: unknown, bisherige: string): EmailErgebnis {
-  if (typeof eingabe !== "string") {
-    return { ok: false, meldung: "Bitte eine gültige E-Mail-Adresse angeben." };
-  }
-  const email = eingabe.trim().toLowerCase();
-
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) {
-    return { ok: false, meldung: "Bitte eine gültige E-Mail-Adresse angeben." };
-  }
-  if (email === bisherige.trim().toLowerCase()) {
+export function pruefeNeueEmail(eingabe: unknown, bisherige: string): EmailPruefung {
+  const ergebnis = pruefeEmailAdresse(eingabe);
+  if (ergebnis.ok && ergebnis.email === bisherige.trim().toLowerCase()) {
     return { ok: false, meldung: "Das ist bereits die hinterlegte Adresse." };
   }
-
-  return { ok: true, email };
+  return ergebnis;
 }
 
 /**

@@ -303,6 +303,9 @@ EINREICHEN=$(curl -s -X POST "${BASIS}/api/anmeldung" -H 'Content-Type: applicat
   }
 }")
 pruefe "Anmeldung wird angenommen" "$(echo "$EINREICHEN" | grep -qc 'eingereicht' 2>/dev/null && echo 1 || echo 0)" "$EINREICHEN"
+# Zu diesem Zeitpunkt gibt es nur die Schulleitung, noch niemanden mit VERWALTUNG.
+pruefe "die Schulleitung bekommt den Hinweis auf die neue Anmeldung" \
+  "$(gleich "$($PSQL "select count(*) from email_versand where \"vorlageCode\"='ANMELDUNG_VERWALTUNG' and empfaenger='leiter@beispiel.de';")" "1")"
 pruefe "Anmeldung haengt am angelegten Semester" \
   "$(gleich "$($PSQL "select \"semesterId\" from anmeldungen where status='EINGEREICHT' limit 1;")" "$SEMESTER_ID")"
 pruefe "IBAN steht NICHT im Antwort-JSON" \
@@ -981,6 +984,15 @@ pruefe "und ohne Werte: keine Anschrift, kein Telefon, keine Adresse im Audit-Lo
   "$(gleich "$($PSQL "select count(*) from audit_log where (coalesce(vorher::text,'') || coalesce(nachher::text,'')) ilike any (array['%Neue Straße 7%','%Porta Westfalica%','%0571 999888%','%petra.privat@%','%petra@beispiel%','%petra.neu@%']);")" "0")"
 pruefe "fehlgeschlagene Passwort-Anmeldungen stehen ohne Adresse im Protokoll" \
   "$(gleich "$($PSQL "select count(*) from audit_log where aktion='PASSWORT_ANMELDUNG_FEHLGESCHLAGEN' and coalesce(nachher::text,'') like '%@%';")" "0")"
+# Die Protokollseite loest die Kennung beim Anzeigen auf (Testrueckmeldung vom
+# 23.12.2026, S5). Im Audit-Log selbst steht der Name weiter nicht: Es ist
+# unloeschbar, eine Anonymisierung kaeme dort nie an.
+PROT_SEITE=$(curl -s "${BASIS}/verwaltung/protokoll?aktion=ANMELDUNG_EINGEREICHT" -H "Cookie: ${KEKS}")
+PROT_PERSON=$($PSQL "select a.\"personId\" || '|' || p.vorname || ' ' || p.nachname from audit_log l join anmeldungen a on a.id=l.\"objektId\" join personen p on p.id=a.\"personId\" where l.aktion='ANMELDUNG_EINGEREICHT' order by l.\"erstelltAm\" limit 1;")
+pruefe "das Protokoll zeigt zur Anmeldung den Namen, verlinkt mit der Akte" \
+  "$([ -n "$PROT_PERSON" ] && [ "$(enthaelt "$PROT_SEITE" "href=\"/verwaltung/personen/${PROT_PERSON%%|*}\">${PROT_PERSON#*|}</a>")" = "1" ] && echo 1 || echo 0)" "$PROT_PERSON"
+pruefe "ein Eintrag ohne Person zeigt weiter die Kennung (SEMESTER_ANGELEGT)" \
+  "$(enthaelt "$(curl -s "${BASIS}/verwaltung/protokoll?aktion=SEMESTER_ANGELEGT" -H "Cookie: ${KEKS}")" "${SEMESTER_ID}")"
 pruefe "kein Passwort und kein Hash im Audit-Log" \
   "$(gleich "$($PSQL "select count(*) from audit_log where (coalesce(vorher::text,'') || coalesce(nachher::text,'')) ilike any (array['%Hirte%','%scrypt%','%Stecken%']);")" "0")"
 
@@ -2130,7 +2142,8 @@ pruefe "offene Erfassung verlinkt den Abend per Anker (#termin-…), das Ziel ex
 DZ_AKTE=$(curl -s "${BASIS}/meine-daten" -H "Cookie: ${KEKS_DOZ}")
 pruefe "die eigene Akte der Dozentin fuehrt zurueck zu „Mein Unterricht“ (/dozent)" \
   "$([ "$(enthaelt "$DZ_AKTE" 'href="/dozent"')" = "1" ] && [ "$(enthaelt "$DZ_AKTE" 'Mein Unterricht')" = "1" ] && echo 1 || echo 0)"
-pruefe "ein Teilnehmer sieht dort weiter „Meine Akte“" "$(enthaelt "$(curl -s "${BASIS}/meine-daten" -H "Cookie: ${KEKS2}")" 'Meine Akte')"
+# Mit dem schliessenden </p>: „Meine Daten" allein steht schon im Seitentitel.
+pruefe "ein Teilnehmer sieht dort die Kopfzeile „Meine Daten“ statt eines Rueckwegs" "$(enthaelt "$(curl -s "${BASIS}/meine-daten" -H "Cookie: ${KEKS2}")" '>Meine Daten</p>')"
 
 # Anwesenheit fuer den EIGENEN vergangenen Abend erfassen (200) + Provenienz.
 DZ_OK=$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASIS}/api/dozent/anwesenheit" -H "Cookie: ${KEKS_DOZ}" -H 'Content-Type: application/json' -d "{\"terminId\":\"${DZ_TERMIN}\",\"eintraege\":[{\"teilnahmeId\":\"${TEILNAHME_ID}\",\"status\":\"ANWESEND\"}]}")
@@ -2579,6 +2592,8 @@ pruefe "ein zweiter Storno: 409 — der erste Grund bleibt" \
   "$([ "$SN_2" = "409" ] && [ "$($PSQL "select \"stornoGrund\" from zeugnisse where id='${ZST}';")" = "Durchstich: falsches Semester" ] && echo 1 || echo 0)" "$SN_2 $(cat /tmp/gbs-rumpf.txt)"
 pruefe "das Protokoll haelt nur fest, DASS es einen Grund gab (ZEUGNIS_STORNIERT) — ohne DMS kein Storno-Vermerk" \
   "$([ "$($PSQL "select count(*) from audit_log where aktion='ZEUGNIS_STORNIERT' and \"objektId\"='${ZST}' and (nachher->>'grundAngegeben')='true' and (coalesce(vorher::text,'') || nachher::text) not like '%falsches Semester%';")" = "1" ] && [ "$($PSQL "select count(*) from email_versand where betreff like 'Storno-Vermerk%';")" = "0" ] && echo 1 || echo 0)"
+pruefe "die Protokollseite nennt dazu Stella statt der Kennung des Zeugnisses" \
+  "$(enthaelt "$(curl -s "${BASIS}/verwaltung/protokoll?aktion=ZEUGNIS_STORNIERT" -H "Cookie: ${KEKS}")" "title=\"Kennung ${ZST}\"[^>]*>Stella ")"
 SN_PDF=$(curl -s -D /tmp/gbs-kopf-storno.txt -o /tmp/gbs-storno.pdf -w '%{http_code}' "${BASIS}/api/zeugnisse/${ZST}/pdf" -H "Cookie: ${KEKS}")
 pruefe "die Schulleitung laedt es als Nachweis (200, …-STORNIERT.pdf, Vermerk „STORNIERT am …“)" \
   "$([ "$SN_PDF" = "200" ] && grep -qi "filename=\"${ZST_BELEG}-STORNIERT.pdf\"" /tmp/gbs-kopf-storno.txt && grep -aqE 'STORNIERT am [0-9]{2}\.[0-9]{2}\.[0-9]{4}' /tmp/gbs-storno.pdf && echo 1 || echo 0)" "$SN_PDF"
@@ -2587,7 +2602,7 @@ pruefe "Stella selbst bekommt es nicht mehr (410, „wurde storniert“)" \
   "$([ "$SN_PDF_SELBST" = "410" ] && grep -q 'wurde storniert' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$SN_PDF_SELBST $(cat /tmp/gbs-rumpf.txt)"
 SN_AKTE=$(curl -s "${BASIS}/meine-daten" -H "Cookie: ${KEKS_STELLA}")
 pruefe "und „Meine Daten“ fuehrt die Beleg-Nr nicht mehr (die Akte selbst laedt)" \
-  "$([ "$(enthaelt "$SN_AKTE" 'Meine Akte')" = "1" ] && [ "$(fehlt_in "$SN_AKTE" "$ZST_BELEG")" = "1" ] && echo 1 || echo 0)"
+  "$([ "$(enthaelt "$SN_AKTE" '>Meine Daten</p>')" = "1" ] && [ "$(fehlt_in "$SN_AKTE" "$ZST_BELEG")" = "1" ] && echo 1 || echo 0)"
 SN_SAMMEL=$(rumpf_und_status -X POST "${BASIS}/api/zeugnisse/ausstellen" -H "Cookie: ${KEKS}" -H 'Content-Type: application/json' -d "{\"semesterId\":\"${SEMESTER_ID}\",\"typ\":\"SEMESTER\"}")
 pruefe "der Sammellauf stellt die stornierte Fehlausstellung nicht still neu aus (storniert gezaehlt)" \
   "$([ "$SN_SAMMEL" = "200" ] && grep -qE '"storniert":[1-9]' /tmp/gbs-rumpf.txt && grep -q '"fehlgeschlagen":0' /tmp/gbs-rumpf.txt && [ "$($PSQL "select count(*) from zeugnisse where \"personId\"='${STELLA_ID}' and status='GUELTIG';")" = "0" ] && echo 1 || echo 0)" "$SN_SAMMEL $(cat /tmp/gbs-rumpf.txt)"
@@ -3909,7 +3924,7 @@ rm -rf "${MAIL_ZERT}"
 # 879 Pruefungen plus diese eine, die sich selbst mitzaehlt. Im Text stehen 864
 # Aufrufe; der in der Protokoll-Schleife von Abschnitt 19 laeuft 17-mal
 # (863 + 17 = 880). Kein Aufruf steht in einem if-Zweig — die Zahl ist fest.
-SOLL=880
+SOLL=884
 pruefe "alle ${SOLL} Pruefungen sind gelaufen" "$(gleich "$((ok + fehler + 1))" "${SOLL}")" "$((ok + fehler + 1))"
 
 echo

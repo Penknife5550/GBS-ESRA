@@ -7,6 +7,7 @@ import { sitzungAnlegen } from "@/lib/session";
 import { zahl } from "@/lib/einstellungen";
 import { drosselUeberschritten } from "@/lib/magic-link";
 import { drosselSchluesselFuerIp, ermittleRequestKontext } from "@/lib/request-kontext";
+import { pruefeEmailAdresse } from "@/lib/pruefwerte";
 import { PASSWORT_MAX_LAENGE, passwortStimmt, verbrenneZeitWieEinePruefung } from "@/lib/passwort";
 import { raeumeGelegentlichAuf } from "@/lib/aufraeumen";
 
@@ -56,7 +57,11 @@ export async function POST(request: NextRequest) {
   const geprueft = schema.safeParse(await request.json().catch(() => null));
   if (!geprueft.success) return fehler(ABGELEHNT, 401);
 
-  const email = geprueft.data.email.trim().toLowerCase();
+  // Dieselbe Schreibweise wie in der Akte (Umlaut-Domain als „xn--…“). Eine
+  // unmögliche Adresse läuft unverändert weiter in „kein Konto“ — gleiche
+  // Antwort, gleiche Dauer, gleiche Drossel.
+  const adresse = pruefeEmailAdresse(geprueft.data.email);
+  const email = adresse.ok ? adresse.email : geprueft.data.email.trim().toLowerCase();
   const { ipAdresse, userAgent } = ermittleRequestKontext(request.headers);
 
   const [maxVersuche, maxProIp, fensterMinuten] = await Promise.all([

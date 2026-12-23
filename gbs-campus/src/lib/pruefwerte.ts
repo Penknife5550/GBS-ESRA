@@ -2,7 +2,7 @@
  * GBS Campus — Wertprüfungen ohne jede Abhängigkeit
  *
  * Hier steht, was sich rein aus einem Wert entscheiden lässt: IBAN-Prüfsumme,
- * die gemeinsame Form einer Prüfmeldung.
+ * E-Mail-Adresse, die gemeinsame Form einer Prüfmeldung.
  *
  * **Warum eine eigene Datei:** `formular.ts` enthält dieselben Prüfungen, zieht
  * über `@/lib/db` aber den Prisma-Client mit — und der wird beim Import
@@ -45,4 +45,70 @@ export function istIbanGueltig(iban: string): boolean {
     rest = (rest * 10 + Number(ziffer)) % 97;
   }
   return rest === 1;
+}
+
+export type EmailPruefung = { ok: true; email: string } | { ok: false; meldung: string };
+
+const MELDUNG_EMAIL = "Bitte eine gültige E-Mail-Adresse angeben.";
+
+/** Längen nach RFC 5321: die ganze Adresse und der Teil vor dem @. */
+const EMAIL_MAX = 254;
+const EMAIL_LOKAL_MAX = 64;
+/** Der Teil vor dem @: die Zeichen, die auch `<input type="email">` zulässt; Punkte nur zwischen Zeichen. */
+const EMAIL_LOKAL = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/;
+/** Die Domain in ASCII-Form, mit Punkt und echter Endung (auch „xn--…“). */
+const EMAIL_DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]*[a-z0-9])$/;
+
+/**
+ * Prüft und normalisiert eine E-Mail-Adresse. Die eine Regel für jede Adresse,
+ * die zu einem Konto gehört: Anmeldeformular, Person anlegen, Adresse ändern
+ * und die Anmeldung selbst.
+ *
+ * **Warum eine gemeinsame Regel:** Das Anmeldeformular nahm „name+schüler@…“ an,
+ * die Anmeldung wies dieselbe Adresse ab. Die Akte war angelegt, die Person kam
+ * nie hinein (Testrückmeldung der Schulleitung vom 23.12.2026, T1).
+ *
+ *  - **Umlaute vor dem @ werden abgewiesen**, mit Nennung des Zeichens. Kaum ein
+ *    Mailserver stellt solche Adressen zu, und der Browser lässt sie im
+ *    Anmeldefeld gar nicht erst durch.
+ *  - **Umlaute in der Domain sind erlaubt** („info@gemeinde-löhne.de“), werden
+ *    aber in ihre ASCII-Form „xn--…“ gebracht. Chrome schickt sie aus einem
+ *    E-Mail-Feld schon so, andere Browser nicht — ohne Umwandlung fände die
+ *    Anmeldung das Konto je nach Browser nicht.
+ */
+export function pruefeEmailAdresse(eingabe: unknown): EmailPruefung {
+  if (typeof eingabe !== "string") return { ok: false, meldung: MELDUNG_EMAIL };
+  // NFC: Ein zerlegt eingegebenes „ü“ (u + Punkte, etwa von macOS) ist ein Zeichen.
+  const adresse = eingabe.normalize("NFC").trim().toLowerCase();
+  const teile = adresse.split("@");
+  if (teile.length !== 2 || adresse.length > EMAIL_MAX) return { ok: false, meldung: MELDUNG_EMAIL };
+  const [lokal, domainRoh] = teile;
+
+  const fremd = lokal.match(/[^\x00-\x7f]/u)?.[0];
+  if (fremd && /\p{L}/u.test(fremd)) {
+    return {
+      ok: false,
+      meldung:
+        `Der Buchstabe „${fremd}“ ist vor dem @ nicht möglich. Bitte geben Sie die Adresse genau so an, ` +
+        "wie Ihr E-Mail-Anbieter sie führt, zum Beispiel mit „ue“ statt „ü“.",
+    };
+  }
+
+  const domain = alsAsciiDomain(domainRoh);
+  if (!EMAIL_LOKAL.test(lokal) || lokal.length > EMAIL_LOKAL_MAX || !domain) return { ok: false, meldung: MELDUNG_EMAIL };
+  const email = `${lokal}@${domain}`;
+  return email.length > EMAIL_MAX ? { ok: false, meldung: MELDUNG_EMAIL } : { ok: true, email };
+}
+
+/** „gemeinde-löhne.de“ → „xn--gemeinde-lhne-rmb.de“. Null, wenn es keine Domain ist. */
+function alsAsciiDomain(domain: string): string | null {
+  // Vorab nur Buchstaben, Ziffern, Punkt und Bindestrich: `URL` schnitte „b.de/x“
+  // sonst still auf „b.de“ zurecht.
+  if (!/^[\p{L}\p{M}\p{N}.-]+$/u.test(domain)) return null;
+  try {
+    const ascii = new URL(`http://${domain}`).hostname;
+    return EMAIL_DOMAIN.test(ascii) ? ascii : null;
+  } catch {
+    return null;
+  }
 }

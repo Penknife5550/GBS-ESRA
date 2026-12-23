@@ -15,7 +15,7 @@
 
 import { FeldTyp, FormularVersionStatus, PersonFeld, Prisma, Teilnahmeform } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { istIbanGueltig } from "@/lib/pruefwerte";
+import { istIbanGueltig, pruefeEmailAdresse } from "@/lib/pruefwerte";
 import { aktenfeldVerlangtArt9 } from "@/lib/formular-optionen";
 import { alsTagesdatum } from "@/lib/datum";
 
@@ -315,13 +315,10 @@ function pruefeFeld(feld: FeldEingabe, roh: unknown): { wert: Antwortwert } | { 
     }
 
     case FeldTyp.EMAIL: {
-      const text = String(roh).trim().toLowerCase();
-      // Bewusst großzügig: strenge Muster schließen gültige Adressen aus.
-      // Was wirklich zählt, ist die Zustellbarkeit des Magic-Links.
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(text)) {
-        return { fehler: "Bitte eine gültige E-Mail-Adresse angeben." };
-      }
-      return { wert: text };
+      // Dieselbe Regel wie bei der Anmeldung am Portal: Was hier durchkommt,
+      // muss dort auch hineinführen.
+      const geprueft = pruefeEmailAdresse(String(roh));
+      return geprueft.ok ? { wert: geprueft.email } : { fehler: geprueft.meldung };
     }
 
     case FeldTyp.TELEFON: {

@@ -383,12 +383,14 @@ export async function nimmAnmeldungEntgegen(eingabe: AbsendeEingabe): Promise<Ab
     await sendeBestaetigung(personDaten.vorname!, personDaten.email!, personId);
 
     // Direkter Wunsch aus dem Interview: Die Verwaltung soll von neuen
-    // Anmeldungen erfahren, ohne nachsehen zu müssen. An alle mit der Rolle
-    // VERWALTUNG statt an eine fest hinterlegte Adresse — und über den
-    // Verteiler, weil dort auch der leere Empfängerkreis eine sichtbare Spur
-    // hinterlässt.
+    // Anmeldungen erfahren, ohne nachsehen zu müssen. Ebenso die Schulleitung:
+    // Sie entscheidet über die Aufnahme und wusste bisher nur beim Nachsehen,
+    // dass etwas wartet (Testrückmeldung vom 23.12.2026, T1). An alle mit den
+    // Rollen statt an eine fest hinterlegte Adresse — wer beide Rollen hat,
+    // bekommt eine Mail — und über den Verteiler, weil dort auch der leere
+    // Empfängerkreis eine sichtbare Spur hinterlässt.
     await sendeAnRollen({
-      rollen: [ROLLE.VERWALTUNG],
+      rollen: [ROLLE.SCHULLEITER, ROLLE.VERWALTUNG],
       vorlageCode: MAIL_VORLAGE.ANMELDUNG_VERWALTUNG,
       // Genau die Platzhalter, die die Vorlage im Seed kennt.
       werte: {

@@ -438,13 +438,13 @@ const MAIL_VORLAGEN = [
   },
   {
     code: "ANMELDUNG_VERWALTUNG",
-    bezeichnung: "Hinweis an die Verwaltung",
+    bezeichnung: "Hinweis an Schulleitung und Verwaltung",
     betreff: "Neue Anmeldung eingegangen",
     textMd:
       "Es ist eine neue Anmeldung eingegangen:\n\n" +
       "{{name}}, {{email}}\nTeilnahmeform: {{teilnahmeform}}\n\n" +
       "In GBS Campus ansehen: {{link}}",
-    beschreibung: "Direkter Wunsch aus dem Interview — die Verwaltung erfährt sofort von neuen Anmeldungen.",
+    beschreibung: "Direkter Wunsch aus dem Interview — Verwaltung und Schulleitung erfahren sofort von neuen Anmeldungen.",
   },
   {
     code: "ANMELDUNG_DOPPELT",

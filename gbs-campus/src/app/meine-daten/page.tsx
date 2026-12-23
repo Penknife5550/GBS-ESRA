@@ -108,7 +108,7 @@ export default async function MeineDatenSeite() {
         ) : hatDozentenbereich ? (
           <ZurueckLeiste href="/dozent" label="Mein Unterricht" breadcrumb="Mein Unterricht · Meine Daten" />
         ) : (
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Meine Akte</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Meine Daten</p>
         )}
         <AbmeldenKnopf />
       </div>
