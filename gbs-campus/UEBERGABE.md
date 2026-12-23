@@ -1,4 +1,4 @@
-# Übergabe — Stand 19.12.2026
+# Übergabe — Stand 23.12.2026
 
 Diese Datei ist der Einstieg in eine neue Arbeitssitzung. Sie enthält, was man wissen muss, ohne den
 bisherigen Gesprächsverlauf zu kennen: was zuerst zu tun ist, wie man das Projekt zum Laufen bringt,
@@ -13,7 +13,40 @@ Fachliche Fragen beantwortet [`../1_Bauplan.html`](../1_Bauplan.html), technisch
 
 ---
 
-## Neuester Stand (19.12.2026): in Betrieb, Mailversand über die Einstellungen
+## Neuester Stand (23.12.2026): Testrückmeldung der Schulleitung eingearbeitet
+
+Die Schulleitung hat alle 18 Punkte der Testanleitung durchgespielt: 17 in Ordnung, ein Problem (T1), dazu
+Anmerkungen. Umgesetzt auf dem Branch `claude/dazzling-dirac-of6kbd`, Merge und Deploy stehen aus:
+
+| Punkt | Befund | Umsetzung |
+|---|---|---|
+| T1 | Eine Adresse mit „ü“ vor dem @ nahm das Anmeldeformular an, die Anmeldung wies sie ab. Die Akte entstand, die Person kam nie hinein. | Eine gemeinsame Regel für Formular, Person anlegen, Adresse ändern und Anmeldung: `pruefeEmailAdresse` in `src/lib/pruefwerte.ts`. Umlaut vor dem @ → Meldung am Feld mit dem Zeichen. Umlaut in der Domain bleibt erlaubt und wird als `xn--…` gespeichert. |
+| T1 | Von einer neuen Anmeldung erfuhr nur die Verwaltung per Mail, obwohl die Schulleitung entscheidet. | Die Hinweismail geht an beide Rollen. Der Hinweis auf eine doppelte Anmeldung geht weiter nur an die Verwaltung. |
+| T2 | „Meine Akte“ und „Meine Daten“ für denselben Bereich | Überall „Meine Daten“. |
+| T4 | Zeugnis-Layout überarbeiten | Neues Layout, Muster: `npx tsx scripts/muster-zeugnis.ts <pfad.pdf>`. Eigener Commit, damit er sich einzeln zurücknehmen lässt. |
+| S5 | Das Protokoll zeigt einen Code statt des Namens. | Der Name wird beim Anzeigen nachgeschlagen (`ladeBetroffenePersonen`) und führt in die Akte. Das Audit-Log bleibt unverändert, damit eine Anonymisierung auch dort wirkt. |
+| D1 | Dozenten haben kein „entschuldigt“. | Keine Änderung: so gewollt, die Schulleitung findet es besser. |
+| T5 | DSGVO-Auskunft nur stichprobenartig geprüft | Gegen das Schema abgeglichen: keine neue Lücke; offen bleibt `E-auskunft-protokolldaten` (siehe unten). |
+
+Geprüft mit Docker gegen PostgreSQL 16: `npm run pruefen` **1574 in 21 Skripten**, Durchstich **884/884**,
+`pruefen:db` 19 + 18 + 83. Das Image dafür baute auf `node:24-bookworm` statt Alpine auf (die Alpine-Paketquelle war
+in der Umgebung gesperrt); den Alpine-Build prüft erst der nächste Deploy.
+
+**Nach dem Deploy zu tun:** Konten, die vorher mit Umlaut in der Adresse entstanden sind, bleiben ausgesperrt. So
+findet man sie; die Adresse dann in der Akte ändern (oder ein Testkonto anonymisieren):
+
+```bash
+sudo docker exec gbs-db psql -U gbs -d gbs_campus -c "select id, email from personen where octet_length(email) <> length(email)"
+```
+
+**Offen aus der Rückmeldung (Schule fragen):**
+
+- Zeugnis-Layout abnehmen. Logo oder Siegel fehlen: Es gibt keine Datei, und `pdf.ts` kann noch keine Bilder.
+- Im Kursraster heißen drei Kurse gleich „Dogmatik“ und zwei gleich „NT-Bibelkunde & -Zeitgeschichte“
+  (`prisma/kursraster-definition.ts`). Auf dem Abschlusszeugnis stehen sie ununterscheidbar untereinander.
+- Absage-Mail bei abgelehnter Anmeldung (siehe unten): Die Rückmeldung sagt dazu nichts.
+
+## Stand 19.12.2026: in Betrieb, Mailversand über die Einstellungen
 
 - **Mailversand in der Oberfläche:** [Pull Request #1](https://github.com/Penknife5550/GBS-ESRA/pull/1) ist am
   17.12.2026 nach `main` gemerged (Planung und Stand: [`../11_SPEC-Mailversand-Einstellungen.md`](../11_SPEC-Mailversand-Einstellungen.md)).
@@ -28,8 +61,8 @@ Fachliche Fragen beantwortet [`../1_Bauplan.html`](../1_Bauplan.html), technisch
   im Repo.
 - **Offen:**
   - Nachtrag P6 (Abschnitt 10 der Mailversand-SPEC): Ein einzelner Lesefehler der Datenbank soll den Versand
-    nicht mehr bis zu 30 Sekunden lahmlegen. Freigegeben und umgesetzt am 19.12.2026, Merge und Deploy stehen
-    aus.
+    nicht mehr bis zu 30 Sekunden lahmlegen. Umgesetzt am 19.12.2026, in `main` seit Pull Request #2; Deploy
+    nicht bestätigt.
   - [`../12_Datenmodell.html`](../12_Datenmodell.html): Übersicht aller Tabellen nach Modulen, kommt mit P6
     nach `main`.
   - Branch `feat/oberflaeche`: hat Konflikte mit `main`, und seine Entscheidung E-25 kollidiert mit E-25 der
@@ -291,7 +324,7 @@ rotes Prüfskript bricht ihn also ab.
 bash scripts/durchstich.sh > /tmp/durchstich.log 2>&1; echo "Exit: $?"
 ```
 
-Soll: **880 Prüfungen, 0 fehlgeschlagen** (seit P5 der Mailversand-SPEC am 17.12.2026; davor 850, 787 und 766). Abschnitt 52 braucht
+Soll: **884 Prüfungen, 0 fehlgeschlagen** (seit 23.12.2026; davor 880, 850, 787 und 766). Abschnitt 52 braucht
 zusätzlich das Image `axllent/mailpit:v1.35.1` und freie Ports 2525, 18025 und 3103. Voraussetzungen: die Dev-Datenbank auf Port 5434 **ohne eigene
 Zeitzone** (sie rechnet in UTC wie die Produktion; Abschnitt 0 prüft das zusammen mit der Container-Zeitzone
 und legt alle Daten relativ zum heutigen Berliner Kalendertag an) und das Image `gbs-campus-test:local`.
@@ -944,10 +977,10 @@ eine eigene Soll-Zahl. Seit Code-Review 4 führt schon `docker build --target bu
 docker build -t gbs-campus-test:local . > /tmp/build.log 2>&1 && bash scripts/durchstich.sh
 ```
 
-Soll (Stand 17.12.2026): **880 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
+Soll (Stand 23.12.2026): **884 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
 (`docker start gbs-campus-db-dev`, ohne eigene Zeitzone, also UTC) und legt sich darin eine eigene Datenbank
 `gbs_durchstich` an. Für den Mailversand (Abschnitt 52) startet er Mailpit (`axllent/mailpit:v1.35.1`). Auch
-er zählt gegen eine Soll-Zahl (`SOLL=880` am Skriptende) — beim Ergänzen einer
+er zählt gegen eine Soll-Zahl (`SOLL=884` am Skriptende) — beim Ergänzen einer
 Prüfung mit anheben. Seit M19 ist er kalenderunabhängig und läuft an jedem Tag gleich.
 
 Drei Prüfungen sind maschinenabhängig und können auf einer belasteten Maschine ausschlagen: die

@@ -26,7 +26,8 @@ dieser Umgebung, die feststehenden Entscheidungen und was als Nächstes gebaut w
   Anmeldelink verschicken können
 - **Passwort als zweiter Anmeldeweg** — freiwillig, scrypt, `/anmelden/passwort`; damit deckt sich
   jeder einzelne Verlust selbst ab (Passwort vergessen → Anmeldelink; Postfach verloren → Passwort)
-- **Betriebssichtbarkeit** — `/verwaltung/protokoll` (Audit-Log), Betriebsansicht mit hängenden Mails,
+- **Betriebssichtbarkeit** — `/verwaltung/protokoll` (Audit-Log; den Namen zu einer Kennung löst erst die
+  Anzeige auf), Betriebsansicht mit hängenden Mails,
   Empfängerzahl für Verwaltungsmeldungen und letztem Aufräumlauf
 - **DSGVO-Auskunft (Art. 15)** — `/verwaltung/personen` → „DSGVO-Auskunft senden" (Recht
   `PERSON_EXPORTIEREN`): die Person erhält einen persönlichen, 3 Tage gültigen Abruf-Link und lädt ihre
@@ -165,9 +166,9 @@ frisch erzeugter `ENCRYPTION_KEY` macht bereits verschlüsselte Felder unlesbar.
 | `npm run db:deploy` | Migrationen einspielen (Produktion) |
 | `npm run db:seed` | Grunddaten setzen — idempotent, mehrfach ausführbar. Semester nur bei leerer Tabelle, Einwilligungstexte nur anlegen (bei Abweichung WARNUNG; bei einer neuen Fassung setzt er `aktivBis` der älteren), Statusschalter, Rechte, Vorlagen und Kursraster werden nachgezogen |
 | `npm run db:studio` | Prisma Studio |
-| `npm run pruefen` | **1526 Prüfungen in 21 DB-freien Skripten** (Stand 17.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
+| `npm run pruefen` | **1574 Prüfungen in 21 DB-freien Skripten** (Stand 23.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
 | `npm test` | dasselbe wie `npm run pruefen` |
-| `bash scripts/durchstich.sh` | **880 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
+| `bash scripts/durchstich.sh` | **884 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
 | `npm run pruefen:db` | 19 + 18 + 72 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript), **braucht** eine örtliche Datenbank |
 
 Die Soll-Zahlen je Skript stehen in [`UEBERGABE.md`](UEBERGABE.md) unter „Prüfzahlen“; jedes Skript prüft
@@ -928,7 +929,10 @@ Belegfehler nicht zurückgerollt (`dmsGesendetAm` bleibt leer, Versand sichtbar 
 Leistungen erfassen Dozent (eigene Abende je Kurseinheit und Semester) und Schulleitung (Recht
 `NOTEN_VERWALTEN`); Schüler sehen ihre Noten und Zeugnisse unter „Meine Daten“. Zeugnisse (Semester- und
 Abschlusszeugnis, Hörer-Bescheinigung) werden als eingefrorener Snapshot ausgestellt, als PDF abgerufen und als
-Archivkopie ans DMS geschickt. Seit Code-Review 4 gilt:
+Archivkopie ans DMS geschickt. Layout (seit 23.12.2026): Briefkopf, Name in der Mitte, Leistungen als Tabelle,
+Unterschrift und Beleg-Nr. unten; ein Muster erzeugt `npx tsx scripts/muster-zeugnis.ts <pfad.pdf>`. Gestaltet wird
+beim Drucken — ältere Zeugnisse erscheinen im Nachdruck im heutigen Layout, mit unverändertem Inhalt. Seit
+Code-Review 4 gilt:
 
 - **Hörer werden nicht benotet** („Hörer fällt aus jeder Prüfungsautomatik“): Sie stehen nicht in Notenmatrix
   und Noten-Editor, Noten für Hörer → 400, für abgemeldete Teilnahmen → 409. Das Abschlusszeugnis zählt nur
@@ -1134,7 +1138,7 @@ Zusätzlich am laufenden Server durchgespielt:
 | Consent-Protokoll | beide Einwilligungen mit Textversion und **echter Client-IP** (`203.0.113.7`, nicht der Proxy) |
 | Zweite Anmeldung auf dieselbe Adresse mit fremden Daten | neutrale `200`, keine zweite Person, **bestehende Daten unverändert** |
 | Entwurf speichern und über den Link wieder aufrufen | Eingaben wiederhergestellt |
-| Verwaltung wird über neue Anmeldung informiert | Mail an alle Personen mit Rolle `VERWALTUNG` |
+| Schulleitung und Verwaltung werden über neue Anmeldung informiert | Mail an alle Personen mit Rolle `SCHULLEITER` oder `VERWALTUNG` (Schulleitung seit 23.12.2026) |
 | Aufnehmen durch die Schulleitung | Status `INTERESSENT → ANGENOMMEN`, Beitragslauf aktiv, Aufnahmemail |
 | Ein zweites Mal über dieselbe Anmeldung entscheiden | `409` |
 | Drosselung des öffentlichen Formulars | zweite Anfrage derselben IP `429`, andere IP weiterhin `200` |
