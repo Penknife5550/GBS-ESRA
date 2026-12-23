@@ -21,6 +21,7 @@ import {
   naechsterAbend,
   tagMonat,
   ueberleitungFaellig,
+  eigenesZuerst,
   wartetSeit,
   zeitraumText,
   zuletztZeilen,
@@ -48,6 +49,8 @@ type Aufgabe = {
   ton: SymbolTon;
   titel: string;
   text: string;
+  /** Bei wem es liegt, wenn nicht bei einem selbst — etwa „Schulleitung“. */
+  bei?: string;
   knopf: { text: string; href: string };
 };
 
@@ -96,6 +99,8 @@ export default async function HeuteSeite() {
 
   const darf = {
     anmeldungen: hatRecht(benutzer, RECHT.ANMELDUNG_LESEN),
+    entscheiden: hatRecht(benutzer, RECHT.ANMELDUNG_ENTSCHEIDEN),
+    status: hatRecht(benutzer, RECHT.PERSON_STATUS_WECHSELN),
     semester: hatRecht(benutzer, RECHT.SEMESTER_VERWALTEN),
     noten: hatRecht(benutzer, RECHT.NOTEN_VERWALTEN),
     system: hatRecht(benutzer, RECHT.SYSTEM_EINSTELLUNGEN),
@@ -229,6 +234,7 @@ export default async function HeuteSeite() {
       text: [namensListe(namen), warten && (offeneAnmeldungen.length === 1 ? warten : `die älteste ${warten}`)]
         .filter(Boolean)
         .join(" · "),
+      bei: darf.entscheiden ? undefined : "Schulleitung",
       knopf: { text: "Ansehen", href: "/verwaltung/anmeldungen" },
     });
   }
@@ -277,6 +283,7 @@ export default async function HeuteSeite() {
       ton: "rot",
       titel: gefaehrdungTitel(`${teilnahme.person.vorname} ${teilnahme.person.nachname}`, stand),
       text: gefaehrdungText(stand),
+      bei: darf.status ? undefined : "Schulleitung",
       knopf: { text: "Akte öffnen", href: `/verwaltung/personen/${teilnahme.person.id}` },
     });
   }
@@ -288,6 +295,7 @@ export default async function HeuteSeite() {
       ton: "rot",
       titel: `${anzahl(rest.length, "weitere Person", "weitere Personen")} mit knapper Anwesenheit`,
       text: namensListe(rest.map((g) => `${g.teilnahme.person.vorname} ${g.teilnahme.person.nachname}`)),
+      bei: darf.status ? undefined : "Schulleitung",
       knopf: { text: "Liste", href: "/verwaltung/personen" },
     });
   }
@@ -348,7 +356,7 @@ export default async function HeuteSeite() {
 
   // Die erste Aufgabe ist „Jetzt dran“, alle weiteren stehen darunter — so ist
   // auf einen Blick klar, womit es losgeht.
-  const [erste, ...weitere] = aufgaben;
+  const [erste, ...weitere] = eigenesZuerst(aufgaben);
 
   return (
     <main>
@@ -364,7 +372,7 @@ export default async function HeuteSeite() {
             <JetztDranKasten
               dran={{
                 satz: erste.titel,
-                bei: "Sie",
+                bei: erste.bei ?? "Sie",
                 unterzeile: erste.text,
                 dringlichkeit: erste.ton === "rot" ? "critical" : undefined,
                 ziel: erste.knopf,
@@ -382,7 +390,10 @@ export default async function HeuteSeite() {
                   <div className="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-ink">{aufgabe.titel}</p>
-                      <p className="text-sm text-ink-2">{aufgabe.text}</p>
+                      <p className="text-sm text-ink-2">
+                        {aufgabe.bei && <span className="font-medium text-ink">Liegt bei der {aufgabe.bei} · </span>}
+                        {aufgabe.text}
+                      </p>
                     </div>
                     <Link href={aufgabe.knopf.href} className={`${knopf("sekundaer")} w-fit shrink-0`}>
                       {aufgabe.knopf.text}

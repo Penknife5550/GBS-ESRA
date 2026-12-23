@@ -300,6 +300,7 @@ const ohneIban = honorarWeg({
   freigegebenAm: null,
   ausgezahltAm: null,
   belegImDms: false,
+  dmsEingerichtet: true,
   hatBankverbindung: false,
   darfFreigeben: true,
   akteHref: "/verwaltung/personen/dozent-1",

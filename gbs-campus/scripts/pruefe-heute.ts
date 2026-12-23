@@ -29,6 +29,7 @@ import {
   abendText,
   anwesenheitsStand,
   aufteilen,
+  eigenesZuerst,
   einheitVorbei,
   einladungEmpfohlenBis,
   eingangKurz,
@@ -155,6 +156,8 @@ console.log("\n2. Zeitangaben wie im Gespräch (Europe/Berlin)");
     namensListe(["Nelli Bergen", "Paul Dück", "Ruth Hamm"]) === "Nelli Bergen, Paul Dück, Ruth Hamm" &&
       namensListe(["A", "B", "C", "D", "E"]) === "A, B, C und 2 weitere",
   );
+  const reihe = eigenesZuerst([{ n: 1, bei: "Schulleitung" }, { n: 2 }, { n: 3, bei: "Schulleitung" }, { n: 4 }]);
+  pruefe("Eigenes steht vor dem, was bei anderen liegt, sonst bleibt die Reihenfolge", reihe.map((a) => a.n).join() === "2,4,1,3", reihe);
   const zwei = aufteilen([1, 2, 3], 2);
   const vier = aufteilen([1, 2, 3, 4], 2);
   pruefe(
@@ -436,8 +439,13 @@ console.log("\n8. Quelltext: wo der Datenschutz hängt");
   );
 }
 
+pruefe(
+  "wer nicht entscheiden darf, liest auf „Heute“ bei den Anmeldungen „Schulleitung“ — wie auf der Anmeldungsseite",
+  /bei: darf\.entscheiden \? undefined : "Schulleitung"/.test(readFileSync("src/app/verwaltung/page.tsx", "utf8")),
+);
+
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 63;
+const ERWARTET = 65;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

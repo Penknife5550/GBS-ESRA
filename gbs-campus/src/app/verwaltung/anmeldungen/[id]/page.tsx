@@ -259,6 +259,7 @@ export default async function AnmeldungAntwortenSeite({
     personStatus: person?.statusCode ?? null,
     semester,
     darfEntscheiden,
+    darfZuordnen: hatRecht(benutzer, RECHT.SEMESTER_VERWALTEN),
     jetzt,
   });
 

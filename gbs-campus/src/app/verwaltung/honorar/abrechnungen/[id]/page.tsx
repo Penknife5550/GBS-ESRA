@@ -100,6 +100,7 @@ export default async function AbrechnungDetailSeite({
             freigegebenAm: a.freigegebenAm,
             ausgezahltAm: a.ausgezahltAm,
             belegImDms: a.dmsGesendetAm !== null,
+            dmsEingerichtet,
             hatBankverbindung: a.hatBankverbindung,
             darfFreigeben,
             akteHref: darfAkteSehen ? `/verwaltung/personen/${a.dozentId}` : null,

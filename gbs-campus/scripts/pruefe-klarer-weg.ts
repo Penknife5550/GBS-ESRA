@@ -76,6 +76,7 @@ console.log("\n1. Anmeldung: Eingang → Entscheidung → Zusage → Beginn");
     personStatus: "INTERESSENT",
     semester: SEMESTER,
     darfEntscheiden: true,
+    darfZuordnen: true,
     jetzt: JETZT,
   };
   const neu = weg("Anmeldung neu", anmeldungsWeg(basis));
@@ -117,7 +118,7 @@ console.log("\n2. Ausbildung einer Person");
     spaeter: null,
     gefaehrdung: null,
     notenOffen: 0,
-    darf: { anmeldung: true, status: true, noten: true },
+    darf: { anmeldung: true, status: true, semester: true, noten: true },
     jetzt: JETZT,
   };
   const ruhe = weg("Person ruhig", ausbildungsWeg(basis));
@@ -126,10 +127,15 @@ console.log("\n2. Ausbildung einer Person");
   pruefe("gefährdete Anwesenheit geht vor fehlenden Noten und ist dringend", knapp.jetztDran?.dringlichkeit === "critical");
   const offen = weg("Person mit Anmeldung", ausbildungsWeg({ ...basis, statusCode: "INTERESSENT", offeneAnmeldungId: "a1", laufend: null }));
   pruefe("eine offene Anmeldung führt zu ihr", offen.jetztDran?.ziel?.href === "/verwaltung/anmeldungen/a1");
-  const ohneRecht = weg("Anmeldung nicht lesbar", ausbildungsWeg({ ...basis, offeneAnmeldungId: "a1", darf: { anmeldung: false, status: false, noten: false } }));
+  const ohneRecht = weg("Anmeldung nicht lesbar", ausbildungsWeg({ ...basis, offeneAnmeldungId: "a1", darf: { anmeldung: false, status: false, semester: false, noten: false } }));
   pruefe("ohne ANMELDUNG_LESEN kein Weg dorthin", ohneRecht.jetztDran?.ziel === undefined && ohneRecht.jetztDran?.bei === "Schulleitung");
   const draussen = weg("nicht eingeschrieben", ausbildungsWeg({ ...basis, statusCode: "ANGENOMMEN", laufend: { ...basis.laufend, dabei: false } }));
   pruefe("aufgenommen, aber nicht eingeschrieben: übernehmen", draussen.jetztDran?.ziel?.href === "/verwaltung/teilnehmer");
+  const buero = weg(
+    "nicht eingeschrieben, Verwaltung",
+    ausbildungsWeg({ ...basis, laufend: { ...basis.laufend, dabei: false }, darf: { anmeldung: true, status: false, semester: true, noten: false } }),
+  );
+  pruefe("übernehmen darf auch die Verwaltung (SEMESTER_VERWALTEN)", buero.jetztDran?.bei === "Sie" && buero.jetztDran.ziel !== undefined);
   const fertig = weg("Absolvent", ausbildungsWeg({ ...basis, statusCode: "ABSOLVENT", istTerminal: true }));
   pruefe("Absolvent: alles erledigt (nicht „abgebrochen“)", fertig.ende?.art === "abgeschlossen" && !reihe(fertig).includes("uebersprungen"));
   const raus = weg("Ausgeschlossen", ausbildungsWeg({ ...basis, statusCode: "AUSGESCHLOSSEN", statusName: "Ausgeschlossen", istTerminal: true }));
@@ -139,7 +145,7 @@ console.log("\n2. Ausbildung einer Person");
   pruefe("Interessent ohne offene Anmeldung: nicht angenommen, nichts zu tun", nein.jetztDran?.bei === "Niemand" && /nicht angenommen/.test(nein.jetztDran.unterzeile ?? ""));
   const neinOhneRecht = weg(
     "Interessent ohne Leserecht",
-    ausbildungsWeg({ ...basis, statusCode: "INTERESSENT", laufend: null, darf: { anmeldung: false, status: false, noten: false } }),
+    ausbildungsWeg({ ...basis, statusCode: "INTERESSENT", laufend: null, darf: { anmeldung: false, status: false, semester: false, noten: false } }),
   );
   pruefe("ohne ANMELDUNG_LESEN steht das Ergebnis nicht da", !/nicht angenommen/.test(JSON.stringify(neinOhneRecht)) && neinOhneRecht.jetztDran?.bei === "Schulleitung");
   const spaeter = weg(
@@ -208,6 +214,7 @@ console.log("\n4. Noten, Zeugnisse, Unterricht");
     auszustellen: 12,
     ausgestellt: 0,
     dmsOffen: 0,
+    dmsEingerichtet: true,
     sperre: null,
     nichtsMehr: null,
   };
@@ -215,6 +222,8 @@ console.log("\n4. Noten, Zeugnisse, Unterricht");
   pruefe("vor dem letzten Abend: noch nicht dran", schrittKurzform(weg("Zeugnis früh", zeugnisWeg({ ...z, letzterAbendVorbei: false, vollstaendig: 2 }))) === "Schritt 1 von 4 · Unterricht");
   pruefe("danach fehlende Noten zuerst", weg("Zeugnis Noten", zeugnisWeg({ ...z, vollstaendig: 4 })).jetztDran?.ziel?.text === "Noten eintragen");
   pruefe("alles ausgestellt, DMS offen: nachsenden", weg("Zeugnis DMS", zeugnisWeg({ ...z, auszustellen: 0, ausgestellt: 12, dmsOffen: 2 })).jetztDran?.dringlichkeit === "wait");
+  const ohneDms = weg("Zeugnis ohne DMS-Adresse", zeugnisWeg({ ...z, auszustellen: 0, ausgestellt: 12, dmsOffen: 12, dmsEingerichtet: false }));
+  pruefe("ohne DMS-Adresse ist der Administrator dran — Nachsenden ginge gar nicht", ohneDms.jetztDran?.bei === "Administrator" && /Alles ausgestellt/.test(ohneDms.jetztDran.satz));
   pruefe("alles fertig", weg("Zeugnis fertig", zeugnisWeg({ ...z, auszustellen: 0, ausgestellt: 12 })).jetztDran === null);
   weg("Zeugnis gesperrt", zeugnisWeg({ ...z, sperre: "Abschlusszeugnisse gibt es erst nach dem sechsten Semester." }));
 
@@ -269,6 +278,7 @@ console.log("\n6. Honorar");
     freigegebenAm: null,
     ausgezahltAm: null,
     belegImDms: false,
+    dmsEingerichtet: true,
     hatBankverbindung: true,
     darfFreigeben: true,
     akteHref: "/verwaltung/personen/d1",
@@ -278,6 +288,7 @@ console.log("\n6. Honorar");
   pruefe("ohne das Recht: Verwaltung", weg("Honorar ohne Recht", honorarWeg({ ...basis, darfFreigeben: false })).jetztDran?.bei === "Verwaltung");
   const frei = { ...basis, status: "FREIGEGEBEN" as const, freigegebenAm: tag("2026-12-02") };
   pruefe("freigegeben ohne Beleg im DMS: dringend", weg("Honorar ohne Beleg", honorarWeg(frei)).jetztDran?.dringlichkeit === "critical");
+  pruefe("freigegeben ohne DMS-Adresse: Administrator statt „nachsenden“", weg("Honorar ohne DMS", honorarWeg({ ...frei, dmsEingerichtet: false })).jetztDran?.bei === "Administrator");
   pruefe("freigegeben mit Beleg: überweisen", weg("Honorar überweisen", honorarWeg({ ...frei, belegImDms: true })).jetztDran?.bei === "Buchhaltung");
   pruefe("ausgezahlt: zu Ende", weg("Honorar fertig", honorarWeg({ ...frei, status: "AUSGEZAHLT", ausgezahltAm: JETZT, belegImDms: true })).ende?.wort === "Ausgezahlt");
 
@@ -455,7 +466,7 @@ console.log("\n12. Quelltext: ein Aufbau für alle Seiten");
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 118;
+const ERWARTET = 121;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

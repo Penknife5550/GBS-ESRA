@@ -246,7 +246,12 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
         notenOffen: letzterAbendVorbei && personNoten ? personNoten.kurseinheiten.filter((k) => !k.wert).length : 0,
         // Sortiert ist nach Beginn, der späteste zuerst — `at(-1)` ist also der nächste.
         spaeter: person.teilnahmen.filter((t) => !t.abgemeldetAm && !semesterHatBegonnen(t.semester.start, jetzt)).at(-1)?.semester ?? null,
-        darf: { anmeldung: darfAnmeldungen, status: darfStatus, noten: darfNoten },
+        darf: {
+          anmeldung: darfAnmeldungen,
+          status: darfStatus,
+          semester: hatRecht(benutzer, RECHT.SEMESTER_VERWALTEN),
+          noten: darfNoten,
+        },
         jetzt,
       })
     : null;

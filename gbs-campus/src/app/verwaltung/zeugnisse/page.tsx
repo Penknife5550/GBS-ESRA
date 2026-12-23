@@ -183,6 +183,7 @@ export default async function ZeugnisSeite({
           auszustellen,
           ausgestellt: zeilen.filter((z) => z.zeugnis).length,
           dmsOffen: offenImDms,
+          dmsEingerichtet: dms !== null,
           sperre,
           nichtsMehr: hinweis,
         })}

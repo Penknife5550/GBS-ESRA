@@ -90,6 +90,8 @@ export function anmeldungsWeg(e: {
    */
   semester: { bezeichnung: string; start: Date } | null;
   darfEntscheiden: boolean;
+  /** SEMESTER_VERWALTEN — zuordnen darf auch die Verwaltung. */
+  darfZuordnen: boolean;
   jetzt: Date;
 }): ProzessStand {
   const schritte = [
@@ -146,10 +148,10 @@ export function anmeldungsWeg(e: {
           }
         : {
             satz: "Einem Semester zuordnen",
-            bei: zustaendig(e.darfEntscheiden, "Schulleitung"),
+            bei: zustaendig(e.darfZuordnen, "Schulleitung"),
             unterzeile: "Ohne Semester steht die Person auf keiner Teilnehmerliste.",
             dringlichkeit: "wait",
-            ziel: e.darfEntscheiden ? { text: "Zur Teilnehmerliste", href: "/verwaltung/teilnehmer" } : undefined,
+            ziel: e.darfZuordnen ? { text: "Zur Teilnehmerliste", href: "/verwaltung/teilnehmer" } : undefined,
           },
     };
   }
@@ -180,7 +182,7 @@ export function ausbildungsWeg(e: {
   gefaehrdung: string | null;
   /** Fächer ohne Note, sobald der letzte Abend vorbei ist; sonst 0. */
   notenOffen: number;
-  darf: { anmeldung: boolean; status: boolean; noten: boolean };
+  darf: { anmeldung: boolean; status: boolean; semester: boolean; noten: boolean };
   jetzt: Date;
 }): ProzessStand {
   const lehrjahr = e.laufend?.dabei && e.laufend.lehrjahr ? `Lehrjahr ${e.laufend.lehrjahr}` : undefined;
@@ -261,10 +263,10 @@ export function ausbildungsWeg(e: {
       schritte: reihe(schritte, 2),
       jetztDran: {
         satz: `Nicht im ${e.laufend.bezeichnung} eingeschrieben`,
-        bei: zustaendig(e.darf.status, "Schulleitung"),
+        bei: zustaendig(e.darf.semester, "Schulleitung"),
         unterzeile: "Wer mitmacht, wird auf der Teilnehmerliste ins laufende Semester übernommen.",
         dringlichkeit: "wait",
-        ziel: e.darf.status ? { text: "Zur Teilnehmerliste", href: "/verwaltung/teilnehmer" } : undefined,
+        ziel: e.darf.semester ? { text: "Zur Teilnehmerliste", href: "/verwaltung/teilnehmer" } : undefined,
       },
     };
   }
@@ -460,6 +462,7 @@ export function zeugnisWeg(e: {
   ausgestellt: number;
   /** Ausgestellt, aber noch nicht im DMS. */
   dmsOffen: number;
+  dmsEingerichtet: boolean;
   /** Der Sammellauf ist gesperrt (Abschluss vor dem 6. Semester …). */
   sperre: string | null;
   /** Warum es nichts auszustellen gibt, etwa weil niemand einen Abend besucht hat. */
@@ -504,6 +507,13 @@ export function zeugnisWeg(e: {
       satz: `${anzahl(e.auszustellen, "Dokument", "Dokumente")} ausstellen — die Noten sind vollständig`,
       bei: "Sie",
       unterzeile: "„Alle ausstellen …“ zeigt vorher, was entsteht. Hörer bekommen eine Teilnahmebescheinigung.",
+    });
+  }
+  if (e.dmsOffen > 0 && !e.dmsEingerichtet) {
+    return stand(3, {
+      satz: `Alles ausgestellt — ${anzahl(e.dmsOffen, "Dokument wartet", "Dokumente warten")} auf die DMS-Adresse`,
+      bei: "Administrator",
+      unterzeile: "Für die Schüler sind sie schon sichtbar. Ist die Adresse unter „Einstellungen“ eingetragen, lassen sie sich hier nachsenden.",
     });
   }
   if (e.dmsOffen > 0) {
@@ -557,6 +567,7 @@ export function honorarWeg(e: {
   freigegebenAm: Date | null;
   ausgezahltAm: Date | null;
   belegImDms: boolean;
+  dmsEingerichtet: boolean;
   hatBankverbindung: boolean;
   darfFreigeben: boolean;
   /** Akte des Dozenten, wenn der Betrachter sie öffnen darf. */
@@ -584,6 +595,17 @@ export function honorarWeg(e: {
             bei: zustaendig(e.darfFreigeben, "Verwaltung"),
             unterzeile: "Mit der Freigabe geht der Zahlungsbeleg mit IBAN an das DMS. Danach ändert sich der Betrag nicht mehr.",
           },
+    };
+  }
+  if (e.status === "FREIGEGEBEN" && !e.belegImDms && !e.dmsEingerichtet) {
+    return {
+      schritte: reihe(schritte, 2),
+      jetztDran: {
+        satz: "Der Zahlungsbeleg wartet auf die DMS-Adresse",
+        bei: "Administrator",
+        unterzeile: "Ist sie unter „Einstellungen“ eingetragen, lässt sich der Beleg rechts bei „DMS-Beleg“ nachsenden.",
+        dringlichkeit: "wait",
+      },
     };
   }
   if (e.status === "FREIGEGEBEN") {

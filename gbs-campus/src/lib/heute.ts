@@ -148,6 +148,15 @@ export function aufteilen<T>(liste: readonly T[], hoechstens: number): { einzeln
   return { einzeln: liste.slice(0, hoechstens), rest: liste.slice(hoechstens) };
 }
 
+/**
+ * Eigenes zuerst: Was bei jemand anderem liegt (`bei` gesetzt), bleibt sichtbar,
+ * steht aber hinten — „Jetzt dran“ zeigt sonst jemandem einen Schritt, den er
+ * gar nicht gehen kann. Innerhalb beider Gruppen bleibt die Reihenfolge.
+ */
+export function eigenesZuerst<T extends { bei?: string }>(aufgaben: readonly T[]): T[] {
+  return [...aufgaben.filter((a) => !a.bei), ...aufgaben.filter((a) => a.bei)];
+}
+
 // ---------------------------------------------------------------------------
 // Abende eines Semesters
 // ---------------------------------------------------------------------------
