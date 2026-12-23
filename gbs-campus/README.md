@@ -103,14 +103,13 @@ dieser Umgebung, die feststehenden Entscheidungen und was als Nächstes gebaut w
 - **Honorar (Release 0.2/0.3)**, **Dozenten- und Schülerbereich (0.3)**, **Noten und Zeugnisse (0.4)** —
   siehe die Abschnitte weiter unten.
 
-> ### 🟡 Neue Oberfläche (Branch `feat/oberflaeche`, 27.09.2026 nachts)
+> ### 🟢 Oberfläche wie im CREDO HR-Portal, „Klarer Weg“ (24.12.2026)
 >
-> Feste Leiste statt Kachel-Startseite, „Heute“ mit Aufgaben, Listen statt Karten, Lesen und Bearbeiten getrennt,
-> Handy zuerst für Dozenten und Teilnehmer, Anmeldeformular in Schritten. Rahmen in `src/components/rahmen/`,
-> Navigation in `src/lib/navigation.ts`, Bausteine in `src/components/ui/` (Seitenkopf, Segment, Liste,
-> StatusPunkt, Menü, Blatt, Hinweis, Anzeige). Geprüft: `tsc`, 1443 Prüfungen in 22 Skripten, `next build`;
-> Durchstich (`SOLL=851`) und `pruefen:db` stehen noch aus (Docker). Einzelheiten ganz oben in
-> [`UEBERGABE.md`](UEBERGABE.md).
+> Jeder Vorgang zeigt seine Schritte und im Kasten „Jetzt dran“ genau einen nächsten Schritt mit dem, bei dem er
+> liegt. Welcher das ist, entscheidet `src/lib/klarer-weg.ts` (ohne Datenbank, geprüft von
+> `scripts/pruefe-klarer-weg.ts`); gezeichnet wird er in `src/components/ui/prozessleiste.tsx`. Höchstens ein dunkler
+> Knopf je Seite. Rahmen in `src/components/rahmen/`, Navigation in `src/lib/navigation.ts`, Bausteine in
+> `src/components/ui/`. Regeln, Abweichungen vom HR-Portal und Prüfstand ganz oben in [`UEBERGABE.md`](UEBERGABE.md).
 
 > ### 🟢 Stand 27.09.2026: Code-Review 4 behoben, Anrede „Sie“, Schutz vor Massenanmeldungen, Semesterbetrieb
 >
@@ -175,10 +174,10 @@ frisch erzeugter `ENCRYPTION_KEY` macht bereits verschlüsselte Felder unlesbar.
 | `npm run db:deploy` | Migrationen einspielen (Produktion) |
 | `npm run db:seed` | Grunddaten setzen — idempotent, mehrfach ausführbar. Semester nur bei leerer Tabelle, Einwilligungstexte nur anlegen (bei Abweichung WARNUNG; bei einer neuen Fassung setzt er `aktivBis` der älteren), Statusschalter, Rechte, Vorlagen und Kursraster werden nachgezogen |
 | `npm run db:studio` | Prisma Studio |
-| `npm run pruefen` | **1574 Prüfungen in 21 DB-freien Skripten** (Stand 23.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
+| `npm run pruefen` | **1811 Prüfungen in 24 DB-freien Skripten** (Stand 24.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
 | `npm test` | dasselbe wie `npm run pruefen` |
-| `bash scripts/durchstich.sh` | **884 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
-| `npm run pruefen:db` | 19 + 18 + 72 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript), **braucht** eine örtliche Datenbank |
+| `bash scripts/durchstich.sh` | **885 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
+| `npm run pruefen:db` | 19 + 18 + 83 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript), **braucht** eine örtliche Datenbank |
 
 Die Soll-Zahlen je Skript stehen in [`UEBERGABE.md`](UEBERGABE.md) unter „Prüfzahlen“; jedes Skript prüft
 seine eigene (`ERWARTET`), der Durchstich `SOLL` am Skriptende. Neue Prüfskripte in `scripts/pruefe-alle.ts`
@@ -722,7 +721,7 @@ in `scripts/pruefe-herkunft.ts` und im Durchstich (Abschnitt 37).
   JSON, sondern mit einer HTML-Fehlerseite bzw. einem 303 zur Anmeldung (`downloadFehler` in `lib/api.ts`).
 - **Keine `loading.tsx`**, mit Absicht: Sie würde die `redirect()`/`notFound()`-Antworten der
   `force-dynamic`-Seiten bei direktem Aufruf zu HTTP 200 mit Meta-Refresh machen. Rückmeldung beim
-  Seitenwechsel gibt `<LadeHinweis />` (`useLinkStatus`) in Kachel und Zurück-Leiste.
+  Seitenwechsel gibt `<LadeHinweis />` (`useLinkStatus`) in Listen und Seitenkopf.
 
 ### Geteilte Bausteine (Stand 27.09.2026)
 
@@ -747,12 +746,14 @@ Neu bzw. zusammengeführt mit Code-Review 4 — vorher gab es für die meisten d
 | `src/lib/api.ts` | zusätzlich `mitFehlerbehandlung`, `nieErreicht`, `downloadFehler` |
 | `src/components/ui/meldung.tsx` | `MeldungsBox` mit dauerhaften Live-Regionen (Rückmeldungen werden vorgelesen) |
 | `src/components/ui/lade-hinweis.tsx` | `<LadeHinweis />` für Links |
+| `src/lib/klarer-weg.ts`, `src/components/ui/prozessleiste.tsx` | je Vorgang Schritte und „Jetzt dran“ (`Prozessleiste`, `JetztDranKasten`) |
+| `src/components/ui/kurzmeldung.tsx` | `kurzmeldung.ok()` (8 s) und `kurzmeldung.warnung()` (bleibt), überlebt das Neuladen der Seitendaten |
 | `src/components/ui/abmelden-knopf.tsx` | `AbmeldenKnopf` (vorher unter `src/app/verwaltung/`) |
 | `src/components/noten/noten-matrix.tsx` | `NotenMatrix` (vorher unter `src/app/verwaltung/noten/`) |
 
 Die ungenutzten `--color-status-*`-Tokens sind aus `globals.css` entfernt; Status-Tönungen kommen aus
-`components/ui/badges.tsx`. Jede Seite hat einen eigenen Tab-Titel („… · GBS Campus“) und eine Zurück-Leiste
-mit Krümelspur.
+`components/ui/badges.tsx`. Jede Seite hat einen eigenen Tab-Titel („… · GBS Campus“); Unterseiten haben im
+Seitenkopf einen Weg zurück.
 
 ### Selbstbestätigung der Anwesenheit (Release 0.2)
 

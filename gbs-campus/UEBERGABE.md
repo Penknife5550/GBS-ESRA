@@ -1,4 +1,4 @@
-# Übergabe — Stand 23.12.2026
+# Übergabe — Stand 24.12.2026
 
 Diese Datei ist der Einstieg in eine neue Arbeitssitzung. Sie enthält, was man wissen muss, ohne den
 bisherigen Gesprächsverlauf zu kennen: was zuerst zu tun ist, wie man das Projekt zum Laufen bringt,
@@ -13,7 +13,68 @@ Fachliche Fragen beantwortet [`../1_Bauplan.html`](../1_Bauplan.html), technisch
 
 ---
 
-## Neuester Stand (23.12.2026): Testrückmeldung der Schulleitung eingearbeitet
+## Neuester Stand (24.12.2026, nachts): Oberfläche wie im HR-Portal, „Klarer Weg“
+
+Auftrag des Projektverantwortlichen vom 23.12.: UI und UX des CREDO HR-Portals mit dem „klaren Weg“ übernehmen;
+Ziel ist, immer zu wissen, was der nächste Schritt ist (E-32 im Bauplan). Alle Seiten sind umgestellt: Verwaltung,
+Dozent, Teilnehmer, Anmeldeformular, Anmelden, Start. **Merge nach `main` und Deploy stehen aus**, Branch
+`claude/dazzling-dirac-of6kbd`.
+
+**Der Branch enthält auch `feat/oberflaeche`** (Oberflächenplan vom 27.09., Abschnitt weiter unten): Die neue
+Oberfläche baut auf dessen Bausteinen auf. Die Konflikte mit `main` sind gelöst, seine Entscheidung E-25 heißt jetzt
+E-31. Der Branch `feat/oberflaeche` wird danach nicht mehr gebraucht. Keine neuen Pakete, keine neuen Migrationen.
+
+**Wie es aufgebaut ist:**
+
+- **`src/lib/klarer-weg.ts`** (ohne Datenbank, ohne Uhr) hat je Vorgang einen Adapter: Anmeldung, Ausbildung,
+  Semester, Überleitung, Noten, Zeugnisse, Honorar, Formular, Mailversand, Betrieb, dazu Dozent und Teilnehmer. Er
+  liefert die Schritte und einen Satz „Jetzt dran“ mit dem, bei dem es liegt. Gezeichnet wird in
+  `src/components/ui/prozessleiste.tsx`.
+- **Regeln, die `pruefe-klarer-weg.ts` bei jedem Zustand prüft:** Liegt der Schritt bei jemand anderem, steht dessen
+  Rolle da. Bei „Niemand“ gibt es keinen Knopf und keine Dringlichkeit. Der Kasten bleibt nie leer.
+- **Höchstens ein dunkler Knopf je Seite:** der im Kasten „Jetzt dran“. Alles andere ist `sekundaer` oder `leise`.
+- **Zuständig ist, wer das Recht hat**, das die Route prüft. Einem Semester zuordnen darf `SEMESTER_VERWALTEN`, also
+  auch die Verwaltung; über Anmeldungen entscheidet nur `ANMELDUNG_ENTSCHEIDEN`. „Heute“ zeigt Eigenes zuerst
+  (`eigenesZuerst` in `src/lib/heute.ts`), der Rest trägt „Liegt bei der Schulleitung“.
+- **Kopf statt Leiste** (`src/components/rahmen/portal-kopf.tsx`): Hauptmenü ab 1180 px, darunter ein Menü. Dozenten
+  und Teilnehmer behalten am Handy die Leiste unten.
+- **Kurzmeldung** (`src/components/ui/kurzmeldung.tsx`): `kurzmeldung.ok(…)` verschwindet nach 8 Sekunden,
+  `kurzmeldung.warnung(…)` bleibt bis zum Schließen. Sie überlebt das Neuladen der Seitendaten, weil sie am Rahmen
+  hängt. Nach dem Aufnehmen lädt die Seite deshalb selbst neu und bietet „Nächste Anmeldung lesen“ an.
+
+**Geändertes Verhalten (nicht nur Aussehen):**
+
+- **Semesterwechsel:** Das laufende Semester stellt sich nicht von selbst um, und bis jetzt wies nichts darauf hin.
+  Hat das nächste begonnen, steht „… als laufendes Semester setzen“ auf „Heute“ ganz oben, auf der Semesterseite und
+  am neuen Semester (`semesterWechsel` in `klarer-weg.ts`). Umgestellt wird weiter von Hand, mit Rückfrage. Das erste
+  Mal ist das zum Frühlingssemester 2027 fällig (laut Grunddaten am **16.02.2027**, maßgeblich ist das Datum im Portal).
+- „Heute“ führt den nächsten Schritt des Semesters (Stundenplan, Dozenten, Noten, Zeugnisse) als Aufgabe, wenn er bei
+  einem selbst liegt.
+- Die Sammelübernahme lässt aus, wer schon für ein späteres Semester eingetragen ist (`fuerSpaeterEingetragen` in
+  `src/lib/ueberleitung-regel.ts`). Vorher stand so jemand als „fehlt noch in diesem Semester“ da und wäre mit einem
+  Klick in das laufende geraten. Einzeln übernehmen geht weiter.
+- Ohne DMS-Adresse verlangen Zeugnisse und Honorar kein Nachsenden mehr, sondern nennen den Administrator.
+
+**Bewusste Abweichungen vom HR-Portal:** Inhalt bis `max-w-7xl` statt `max-w-6xl` (breite Tabellen); Suche als Dialog;
+„Mein Unterricht“ der Schulleitung im Profil-Menü; eigene Icons und eigene Kurzmeldung statt zusätzlicher Pakete;
+`action-soft` etwas heller, damit der Kontrast 4,6 : 1 erreicht.
+
+**Geprüft:** `npm run pruefen` **1811 in 24 Skripten**, Image-Build, Durchstich **885/885**, `pruefen:db`
+19 + 18 + 83. Dazu jede Seite im Browser bei 1280 und 390 px (ohne waagerechten Überlauf, ohne Konsolenfehler), mit
+Schulleitung, Verwaltung, Administrator, Dozent und Teilnehmer, und durchgespielt: Anmeldeformular, Aufnehmen und
+Ablehnen, Überleitung starten, Semester umstellen, Anwesenheit erfassen, Abrechnen, Zeugnisse ausstellen. Das Image baute wie
+am 23.12. auf `node:24-bookworm` statt Alpine auf.
+
+**Offen (Schule bzw. Projektverantwortlicher):**
+
+- Soll das Semester sich zum Beginn von selbst umstellen? Heute erinnert das Portal, umstellen muss ein Mensch.
+- Soll „Angenommen“ zu Semesterbeginn von selbst „Aktiv“ werden? Heute stellt das jemand von Hand um; gezählt werden
+  beide gleich.
+- Wer mitten im Semester aufgenommen wird, macht die Anwesenheit aller zurückliegenden Abende wieder „offen“
+  (`offeneErfassung`: erfasst < gesamt). Altes Verhalten, fällt aber jetzt auf, weil „Heute“ es als Nächstes nennt.
+- Die Testanleitung der Schulleitung liegt nicht im Repo; ihre Klickwege passen nach dem Deploy nicht mehr überall.
+
+## Stand 23.12.2026: Testrückmeldung der Schulleitung eingearbeitet
 
 Die Schulleitung hat alle 18 Punkte der Testanleitung durchgespielt: 17 in Ordnung, ein Problem (T1), dazu
 Anmerkungen. Umgesetzt auf dem Branch `claude/dazzling-dirac-of6kbd`, Merge und Deploy stehen aus:
@@ -65,8 +126,7 @@ sudo docker exec gbs-db psql -U gbs -d gbs_campus -c "select id, email from pers
     nicht bestätigt.
   - [`../12_Datenmodell.html`](../12_Datenmodell.html): Übersicht aller Tabellen nach Modulen, kommt mit P6
     nach `main`.
-  - Branch `feat/oberflaeche`: hat Konflikte mit `main`, und seine Entscheidung E-25 kollidiert mit E-25 der
-    Mailversand-SPEC (Vorschlag: in E-31 umbenennen). Entscheidung des Projektverantwortlichen.
+  - Branch `feat/oberflaeche`: am 23.12.2026 in den Arbeitsbranch übernommen, siehe „Neuester Stand“.
   - Absage-Mail bei abgelehnter Anmeldung: Heute geht bei einer Ablehnung keine Mail hinaus. Entscheidung nach
     der Rückmeldung der Schulleitung.
 
@@ -189,13 +249,17 @@ Zurücksetzen der Drossel erklärt `DEPLOY.md`, Abschnitt „Störungen“.
 
 ## Stand 27.09.2026, nachts: neue Oberfläche nach dem Plan „Weniger suchen, schneller erledigt“
 
+> Fortgeführt am 23.12.2026 (siehe „Neuester Stand“): Aus der Leiste links wurde ein Kopf oben, der Durchstich und
+> `pruefen:db` sind nachgeholt. `kachel.tsx` und `zurueck-leiste.tsx` sind gelöscht. Was unten zu Seiten, Wegen und
+> bewussten Entscheidungen steht, gilt weiter.
+
 Auf dem Branch **`feat/oberflaeche`** ist der vom Projektverantwortlichen freigegebene Oberflächenplan umgesetzt
 (Vorher/Nachher-Plan als claude.ai-Artefakt „Oberflächenplan GBS Campus“). Funktionen, Rechte, API-Routen und Daten
 sind unverändert; geändert sind Menü, Anordnung, Texte und Wege.
 
 **Geprüft (Sandbox):** `tsc` 0 Fehler, **1443 Prüfungen in 22 Skripten** grün (neu `pruefe-navigation.ts` 39 und
 `pruefe-heute.ts` 63), `next build` grün (43 Seiten). **Noch nicht gelaufen**, weil Docker Desktop ausfiel (Platte
-voll): Docker-Build, **Durchstich** (angepasst, `SOLL=851`) und `pruefen:db`. **Vor dem Merge nach `main` nachholen.**
+voll): Docker-Build, Durchstich und `pruefen:db`; nachgeholt am 23./24.12.2026.
 
 - **Rahmen (Etappe 1):** feste Leiste links (`src/components/rahmen/`, Layouts unter `/verwaltung`, `/dozent`,
   `/meine-daten`), am Handy Kopfzeile mit Menü (Verwaltung) bzw. Leiste unten (Dozent, Teilnehmer). Welche Punkte
@@ -217,9 +281,6 @@ voll): Docker-Build, **Durchstich** (angepasst, `SOLL=851`) und `pruefen:db`. **
 - **Offen:** Die Einleitung der veröffentlichten Formularfassung sagt noch „ihnen stimmen Sie weiter unten gesondert
   zu“ (im Builder als neue Fassung anpassen). Die Quote spricht von „Abenden“, gezählt werden Unterrichtseinheiten.
   „Abende anlegen“ füllt Pausen auf (Rückfrage wäre sinnvoll). Das Protokoll zeigt Aktionscodes statt Klartext.
-  `kachel.tsx` und `zurueck-leiste.tsx` sind unbenutzt, werden aber noch von `pruefe-betrieb.ts` gelesen — beim
-  Aufräumen beides zusammen ändern. Lokal gebaute Kandidaten für gemeinsame Bausteine: `SemesterWahl`
-  (Honorar/Noten), `HandySeite`, eine `Zeile` als Knopf.
 
 ---
 
@@ -360,7 +421,7 @@ rotes Prüfskript bricht ihn also ab.
 bash scripts/durchstich.sh > /tmp/durchstich.log 2>&1; echo "Exit: $?"
 ```
 
-Soll: **884 Prüfungen, 0 fehlgeschlagen** (seit 23.12.2026; davor 880, 850, 787 und 766). Abschnitt 52 braucht
+Soll: **885 Prüfungen, 0 fehlgeschlagen** (seit 23.12.2026; davor 884, 880, 850, 787 und 766). Abschnitt 52 braucht
 zusätzlich das Image `axllent/mailpit:v1.35.1` und freie Ports 2525, 18025 und 3103. Voraussetzungen: die Dev-Datenbank auf Port 5434 **ohne eigene
 Zeitzone** (sie rechnet in UTC wie die Produktion; Abschnitt 0 prüft das zusammen mit der Container-Zeitzone
 und legt alle Daten relativ zum heutigen Berliner Kalendertag an) und das Image `gbs-campus-test:local`.
@@ -551,7 +612,7 @@ JSON. Weiter gilt: `erfolg()`/`fehler()`, Auth → Recht → Zod.
 
 **Bewusst keine `loading.tsx`.** Sie würde die `redirect()`/`notFound()`-Antworten der
 `force-dynamic`-Seiten bei direktem Aufruf zu HTTP 200 mit Meta-Refresh machen. Rückmeldung beim Seitenwechsel
-gibt `<LadeHinweis />` (`useLinkStatus`) in Kachel und Zurück-Leiste; weitere Links können ihn in ihren
+gibt `<LadeHinweis />` (`useLinkStatus`) in Listen und Seitenkopf; weitere Links können ihn in ihren
 `<Link>` setzen. **Die Fehlerseite zeigt jetzt einen Fehlercode** (`digest`), wenn es einen gibt. Wer einen
 Fehler meldet, nennt ihn; der Betrieb findet ihn im Server-Log (`docker compose logs app`).
 
@@ -865,22 +926,25 @@ partielle Indexe — die deckt nur der Migrationstest, nicht der Drift-Diff. Erg
 `scripts/pruefe-migrationen-pglite.mjs` o. ä. an (dann mit eigener `package.json`, damit die Abhängigkeit nicht
 ins Image wandert).
 
-### Prüfzahlen (Soll, Stand 27.09.2026, spät)
+### Prüfzahlen (Soll, Stand 24.12.2026)
 
 | Skript | Soll | Skript | Soll |
 |---|---:|---|---:|
-| formularlogik | 65 | selbstbestaetigung | 15 |
-| semesterlogik | 184 | honorar | 68 |
-| eigene-daten | 58 | honorar-abrechnung | 70 |
-| passwort | 38 | benutzerverwaltung | 97 |
-| auskunft | 55 | anonymisierung | 47 |
-| beitrag | 16 | herkunft | 42 |
-| faecher | 17 | anmeldung-antworten | 58 |
-| stundenplan | 45 | betrieb | 128 |
-| quote-schueler | 53 | anmelde-schutz | 52 |
-| | | **`npm run pruefen` gesamt** | **1341 in 20 Skripten** |
-| leistung | 67 | `npm run pruefen:db` (einstellungen + auskunft-db) | 19 + 18 |
-| zeugnis | 177 | `bash scripts/durchstich.sh` | **850** (grün 27.09. spät) |
+| formularlogik | 66 | honorar | 68 |
+| semesterlogik | 187 | honorar-abrechnung | 70 |
+| eigene-daten | 85 | benutzerverwaltung | 97 |
+| passwort | 38 | anonymisierung | 47 |
+| auskunft | 55 | herkunft | 42 |
+| beitrag | 16 | anmeldung-antworten | 58 |
+| faecher | 17 | betrieb | 136 |
+| stundenplan | 45 | anmelde-schutz | 52 |
+| quote-schueler | 53 | mailversand | 168 |
+| leistung | 67 | navigation | 39 |
+| zeugnis | 195 | heute | 65 |
+| selbstbestaetigung | 15 | klarer-weg | 130 |
+| | | **`npm run pruefen` gesamt** | **1811 in 24 Skripten** |
+| | | `npm run pruefen:db` (einstellungen + auskunft-db + mailversand-db) | 19 + 18 + 83 |
+| | | `bash scripts/durchstich.sh` | **885** |
 
 `pruefe-stundenplan.ts` muss in Europe/Berlin laufen (Abschnitt 8 prüft feste UTC-Zeitpunkte über die
 Zeitumstellung) und wird in UTC absichtlich rot; `pruefe-alle.ts` setzt die Zeitzone je Skript selbst. Jedes
@@ -1013,10 +1077,10 @@ eine eigene Soll-Zahl. Seit Code-Review 4 führt schon `docker build --target bu
 docker build -t gbs-campus-test:local . > /tmp/build.log 2>&1 && bash scripts/durchstich.sh
 ```
 
-Soll (Stand 23.12.2026): **884 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
+Soll (Stand 24.12.2026): **885 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
 (`docker start gbs-campus-db-dev`, ohne eigene Zeitzone, also UTC) und legt sich darin eine eigene Datenbank
 `gbs_durchstich` an. Für den Mailversand (Abschnitt 52) startet er Mailpit (`axllent/mailpit:v1.35.1`). Auch
-er zählt gegen eine Soll-Zahl (`SOLL=884` am Skriptende) — beim Ergänzen einer
+er zählt gegen eine Soll-Zahl (`SOLL=885` am Skriptende) — beim Ergänzen einer
 Prüfung mit anheben. Seit M19 ist er kalenderunabhängig und läuft an jedem Tag gleich.
 
 Drei Prüfungen sind maschinenabhängig und können auf einer belasteten Maschine ausschlagen: die

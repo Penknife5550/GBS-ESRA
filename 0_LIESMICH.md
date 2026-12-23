@@ -1,12 +1,16 @@
 # GBS Campus — Software für die Gemeindebibelschule Minden
 
-**Stand: 27.09.2026, Inbetriebnahme: 15.12.2026** · Träger: Christliches Werk Esra e.V. · Kursstart Jahrgang 2026–29: 15.09.2026
+**Stand: 24.12.2026, Inbetriebnahme: 15.12.2026** · Träger: Christliches Werk Esra e.V. · Kursstart Jahrgang 2026–29: 15.09.2026
 
 ---
 
 ## Wo das Projekt steht
 
-> **Neu (19.12.2026): Das Portal ist in Betrieb** (laut Projektverantwortlichem). Den Mailversand richtet der
+> **Neu (24.12.2026): Oberfläche wie im CREDO HR-Portal mit dem „klaren Weg“**, dazu die Testrückmeldung der
+> Schulleitung. Beides liegt geprüft auf dem Branch `claude/dazzling-dirac-of6kbd`; Merge nach `main` und Deploy
+> stehen aus.
+>
+> **19.12.2026: Das Portal ist in Betrieb** (laut Projektverantwortlichem). Den Mailversand richtet der
 > Admin unter Einstellungen → E-Mail-Versand ein; die `.env` ist dafür nur noch Rückfall
 > ([`11_SPEC-Mailversand-Einstellungen.md`](11_SPEC-Mailversand-Einstellungen.md), seit dem 17.12.2026 auf
 > `main`). Was zuletzt geschah und was offen ist, steht im Abschnitt „Neuester Stand“ von
@@ -20,10 +24,12 @@ geht aus dem Repo nicht hervor.
 
 Am **27.09.2026** hat ein viertes Code-Review ([`10_Code-Review-4.md`](10_Code-Review-4.md)) 19 MAJOR-Befunde
 ergeben, darunter drei, die den Betrieb komplett lahmlegen konnten, und zwei zur Löschzusage nach Art. 17.
-**Alle 19 und der größte Teil der MINOR-Befunde sind behoben** — auf dem Branch `fix/code-review-4`, noch nicht
-committet. Dazu kamen vier verbindliche Fachentscheidungen (Anonymisierung auch der Zeugnis-Snapshots; „bin raus“
-meldet die Teilnahme ab, nicht die Person; ABSOLVENT ist kein Endzustand; die Gemeindezugehörigkeit bleibt in
+**Alle 19 und der größte Teil der MINOR-Befunde sind behoben** und in `main`. Dazu
+kamen vier verbindliche Fachentscheidungen (Anonymisierung auch der Zeugnis-Snapshots; „bin raus“ meldet die Teilnahme ab, nicht die Person; ABSOLVENT ist kein Endzustand; die Gemeindezugehörigkeit bleibt in
 Export und Oberfläche).
+
+**Verifiziert (24.12.2026, Branch `claude/dazzling-dirac-of6kbd`):** 1811 Prüfungen der Fachlogik in 24 Skripten,
+Durchstich 885/885 gegen das gebaute Image, DB-Prüfungen 19 + 18 + 83.
 
 **Verifiziert (27.09.2026, spät):** **1341 Prüfungen der Fachlogik in 20 Skripten** grün, Produktionsbuild
 grün, alle 25 Migrationen fehlerfrei, zuletzt mit Docker gegen PostgreSQL 16 (frische Datenbank und
@@ -31,8 +37,7 @@ Aktualisierung einer bestehenden).
 
 > **🟢 Durchstich gegen das gebaute Image: 850/850 grün**, dazu die DB-Prüfungen (`pruefen:db`) 19 + 18 grün.
 > Code-Review 4, durchgängig „Sie“ und der Schutz vor Massenanmeldungen (Entscheidungen E-22/E-23) sind in
-> `main`; die sieben Empfehlungen für den Semesterbetrieb (E-24) sind umgesetzt und geprüft, aber noch nicht
-> committet — Befehle zum Wiederholen im Abschnitt „Stand 27.09.2026, spät“
+> `main`, ebenso die sieben Empfehlungen für den Semesterbetrieb (E-24). Befehle zum Wiederholen im Abschnitt „Stand 27.09.2026, spät“
 > in [`gbs-campus/UEBERGABE.md`](gbs-campus/UEBERGABE.md).
 
 | | |
@@ -109,7 +114,9 @@ der Plan zum UI-Umbau ([`8_UI-Neustrukturierung-Plan.html`](8_UI-Neustrukturieru
    E-Mail-Versand kommt an, und ein Konto ohne Admin-Rolle meldet sich per Anmeldelink an. Danach testet die
    Schulleitung fachlich. Einzelheiten im Abschnitt „Neuester Stand“ von
    [`gbs-campus/UEBERGABE.md`](gbs-campus/UEBERGABE.md).
-2. **Neuen Stand ausrollen** — `main` enthält Code-Review 4, Anrede „Sie“ und den Schutz vor
+2. **Branch `claude/dazzling-dirac-of6kbd` nach `main` mergen und ausrollen** — neue Oberfläche und Testrückmeldung,
+   keine neue Migration. Danach die Schulleitung das Zeugnis-Layout abnehmen lassen und Konten mit Umlaut in der
+   Adresse suchen (Befehl in UEBERGABE). Falls noch nicht geschehen: `main` enthält Code-Review 4, Anrede „Sie“ und den Schutz vor
    Massenanmeldungen; dazu kommen die Empfehlungen für den Semesterbetrieb (E-24, mit einer neuen Migration für
    den Zeugnis-Storno); alle Prüfungen grün (Durchstich 850). Nach dem Deploy das Anmeldeformular einmal neu
    veröffentlichen (Sie-Form, siehe UEBERGABE). Offene Fachentscheidungen stehen in [`gbs-campus/UEBERGABE.md`](gbs-campus/UEBERGABE.md).
