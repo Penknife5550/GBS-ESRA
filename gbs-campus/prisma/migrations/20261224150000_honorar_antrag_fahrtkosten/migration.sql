@@ -151,11 +151,14 @@ ALTER TABLE "fahrt_belege" ADD CONSTRAINT "fahrt_belege_fahrtId_fkey" FOREIGN KE
 
 
 -- -----------------------------------------------------------------------------
--- 2. Bestehende Abrechnungen: eingereicht, als sie erstellt wurden. Der Trigger
---    haelt die Spalte fest; er pausiert nur fuer diese eine Anweisung.
+-- 2. Bestehende Abrechnungen: eingereicht, als sie erstellt wurden. Bisher war der
+--    Beleg an das DMS-Postfach zugleich die Zahlungsanweisung: Was dort ankam, ist
+--    angewiesen und darf nicht noch einmal zum Nachsenden an die Buchhaltung
+--    auffordern. Der Trigger haelt die Spalten fest; er pausiert nur fuer diese
+--    eine Anweisung.
 -- -----------------------------------------------------------------------------
 ALTER TABLE "honorar_abrechnungen" DISABLE TRIGGER honorar_abrechnung_nur_statuskette;
-UPDATE "honorar_abrechnungen" SET "eingereichtAm" = "erstelltAm";
+UPDATE "honorar_abrechnungen" SET "eingereichtAm" = "erstelltAm", "fibuGesendetAm" = "dmsGesendetAm";
 ALTER TABLE "honorar_abrechnungen" ENABLE TRIGGER honorar_abrechnung_nur_statuskette;
 
 -- -----------------------------------------------------------------------------

@@ -33,7 +33,7 @@ import {
 import { einheitStand, gruppiereAbende } from "../src/lib/abendplan";
 import { berlinerTag, berlinerZeitpunkt, tagPlus, uhrzeit } from "../src/lib/datum";
 import { FERIEN_BIS, FERIEN_NRW, unterrichtsfrei } from "../src/lib/ferien";
-import { findetStatt, TERMIN_FINDET_STATT } from "../src/lib/termin-filter";
+import { findetStatt, TERMIN_FINDET_STATT, TERMIN_FUERS_HONORAR } from "../src/lib/termin-filter";
 
 let geprueft = 0;
 let fehlgeschlagen = 0;
@@ -89,12 +89,16 @@ console.log("\n1. Kein abgesagter Abend zählt mit: alle Abfragen im Quelltext")
   const benutzt = new Set<number>();
   const vergessen: string[] = [];
   let gefunden = 0;
+  const honorar: string[] = [];
+  const ohneHonorarFilter: string[] = [];
   for (const datei of dateien("src")) {
     const text = readFileSync(datei, "utf8");
     for (const t of text.matchAll(/unterrichtstermin\s*\.(findMany|findFirst|count|groupBy|aggregate)\(/g)) {
       gefunden++;
       const abfrage = aufruf(text, t.index);
-      if (abfrage.includes("TERMIN_FINDET_STATT")) continue;
+      // Fürs Honorar zählt noch strenger: siehe `TERMIN_FUERS_HONORAR`.
+      if (/^src\/lib\/honorar[\w-]*\.ts$/.test(datei)) (/TERMIN_FUERS_HONORAR|ausfallGemeldetAm: \{ not: null \}/.test(abfrage) ? honorar : ohneHonorarFilter).push(abfrage);
+      if (/TERMIN_FINDET_STATT|TERMIN_FUERS_HONORAR/.test(abfrage)) continue;
       const i = AUSNAHMEN.findIndex(([d, muster]) => d === datei && muster.test(abfrage));
       if (i >= 0) benutzt.add(i);
       else vergessen.push(`${datei}: ${abfrage.replace(/\s+/g, " ").slice(0, 120)}`);
@@ -103,6 +107,13 @@ console.log("\n1. Kein abgesagter Abend zählt mit: alle Abfragen im Quelltext")
   pruefe("jede Abfrage lässt abgesagte Abende aus oder steht mit Grund in der Liste", vergessen.length === 0, vergessen);
   pruefe("die Prüfung hat die Abfragen auch gefunden", gefunden >= 25, gefunden);
   pruefe("jede Ausnahme gibt es noch", benutzt.size === AUSNAHMEN.length, AUSNAHMEN.filter((_, i) => !benutzt.has(i)).map((a) => a.slice(0, 1).concat(a[2])));
+
+  pruefe(
+    "fürs Honorar zählt kein Abend mit offener Ausfallmeldung; nur der Beleg zum Satz listet alle Unterrichtstage",
+    honorar.length === 7 && ohneHonorarFilter.length === 1 && /where: TERMIN_FINDET_STATT,/.test(ohneHonorarFilter[0]) &&
+      TERMIN_FUERS_HONORAR.ausfallGemeldetAm === null && TERMIN_FUERS_HONORAR.abgesagtAm === null,
+    [honorar.length, ohneHonorarFilter],
+  );
 
   const zeugnis = readFileSync("src/lib/zeugnis-io.ts", "utf8");
   pruefe(
@@ -217,9 +228,11 @@ console.log("\n6b. „Ich falle aus“");
     t("2", "2026-10-06 20:20", "Dora", null),
     t("1", "2026-10-06 19:00", "Dora", "Bibelkunde"),
     t("4", "2026-10-06 19:00", "Emil", "Ethik"),
-  ]);
+  ], am("2026-10-01 12:00"));
   pruefe("eine Meldung je Tag und Dozent, der früheste Abend zuerst", meldungen.map((m) => `${m.tag} ${m.dozentName} ${m.terminIds.join("+")}`).join() === "2026-10-06 Dora 1+2,2026-10-06 Emil 4,2026-10-13 Dora 3", meldungen);
   pruefe("sie nennt die Einheiten mit Uhrzeit und Fach", meldungen[0].einheiten === "19:00 Bibelkunde, 20:20", meldungen[0].einheiten);
+  const spaeter = gruppiereAusfaelle([t("1", "2026-10-06 19:00", "Dora", null), t("2", "2026-10-06 20:20", "Dora", null), t("3", "2026-10-13 19:00", "Dora", null)], am("2026-10-06 19:30"));
+  pruefe("nach dem Beginn bleibt sie als „vorbei“ stehen, die kommenden gehen vor", spaeter.map((m) => `${m.tag} ${m.vorbei}`).join() === "2026-10-13 false,2026-10-06 true", spaeter);
 }
 
 console.log("\n7. Der Plan der Schule");
@@ -426,7 +439,7 @@ console.log("\n11. Links und Freitext gehören nicht ins Protokoll");
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 107;
+const ERWARTET = 109;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

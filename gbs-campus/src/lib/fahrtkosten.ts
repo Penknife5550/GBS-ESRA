@@ -63,6 +63,17 @@ export function kmSatzAm(tag: string, saetze: readonly KmSatz[]): number | null 
   return treffer ? treffer.centJeKm : null;
 }
 
+/**
+ * Die nächste Änderung nach `heute`: ihr Tag und der Satz, der dann gilt. Der Satz
+ * kommt aus `kmSatzAm`, damit eine Korrektur zum selben Tag auch in der Anzeige
+ * gewinnt und nicht nur in der Rechnung.
+ */
+export function naechsterKmSatz(heute: string, saetze: readonly KmSatz[]): { ab: string; centJeKm: number } | null {
+  const ab = saetze.map((s) => s.gueltigAb).filter((tag) => tag > heute).sort()[0];
+  const centJeKm = ab === undefined ? null : kmSatzAm(ab, saetze);
+  return ab === undefined || centJeKm === null ? null : { ab, centJeKm };
+}
+
 /** Kilometer mal Satz, auf ganze Cent kaufmännisch gerundet (wie der CHECK in der Datenbank). */
 export function kmBetragCent(kmZehntel: number, satzCent: number): number {
   return Math.round((kmZehntel * satzCent) / 10);

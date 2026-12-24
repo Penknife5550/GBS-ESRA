@@ -8,6 +8,8 @@
  * eintragen. Nach einem Grund wird nicht gefragt, damit keine Gesundheitsdaten
  * entstehen. Die Meldung gilt für den ganzen Tag und endet, wenn der Abend auf
  * einen anderen Tag rückt, ein anderer unterrichtet oder jemand sie zurücknimmt.
+ * Mit dem Abend endet sie nicht: Solange niemand sagt, wer unterrichtet hat,
+ * gibt es für ihn kein Honorar (`TERMIN_FUERS_HONORAR`), und die Aufgabe bleibt.
  */
 
 import { protokolliere } from "@/lib/audit";
@@ -134,7 +136,7 @@ export async function meldeAusfallAlsDozent(e: {
   return { gemeldet: true, erreicht: versand.gesendet > 0 || versand.ausgeschaltet };
 }
 
-/** Die Schule nimmt die Meldung zurück („Kommt doch“), etwa nach einem Anruf. */
+/** Die Schule nimmt die Meldung zurück: „Kommt doch“, nach dem Abend „Hat doch unterrichtet“. */
 export async function nimmAusfallZurueck(e: { terminIds: string[]; akteurId: string; headers: Headers }): Promise<{ geaendert: number }> {
   const { count } = await prisma.unterrichtstermin.updateMany({
     where: { id: { in: e.terminIds }, ausfallGemeldetAm: { not: null } },
@@ -153,10 +155,10 @@ export async function nimmAusfallZurueck(e: { terminIds: string[]; akteurId: str
   return { geaendert: count };
 }
 
-/** Gemeldete Ausfälle kommender Abende, über die noch niemand entschieden hat, der nächste zuerst. */
+/** Gemeldete Ausfälle, über die noch niemand entschieden hat — auch die schon vergangener Abende. */
 export async function ladeAusfallMeldungen(jetzt: Date): Promise<AusfallMeldung[]> {
   const termine = await prisma.unterrichtstermin.findMany({
-    where: { ausfallGemeldetAm: { not: null }, beginn: { gt: jetzt }, ...TERMIN_FINDET_STATT },
+    where: { ausfallGemeldetAm: { not: null }, ...TERMIN_FINDET_STATT },
     orderBy: { beginn: "asc" },
     select: {
       id: true,
@@ -176,5 +178,6 @@ export async function ladeAusfallMeldungen(jetzt: Date): Promise<AusfallMeldung[
       dozentName: t.dozent ? `${t.dozent.vorname} ${t.dozent.nachname}` : "Der Dozent",
       fach: t.kurseinheit?.fach.bezeichnung ?? null,
     })),
+    jetzt,
   );
 }

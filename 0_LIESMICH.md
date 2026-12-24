@@ -36,8 +36,8 @@ ergeben, darunter drei, die den Betrieb komplett lahmlegen konnten, und zwei zur
 kamen vier verbindliche Fachentscheidungen (Anonymisierung auch der Zeugnis-Snapshots; „bin raus“ meldet die Teilnahme ab, nicht die Person; ABSOLVENT ist kein Endzustand; die Gemeindezugehörigkeit bleibt in
 Export und Oberfläche).
 
-**Verifiziert (24.12.2026, Branch `claude/dazzling-dirac-of6kbd`):** 2184 Prüfungen der Fachlogik in 28 Skripten,
-Durchstich 934/934 gegen das gebaute Image, DB-Prüfungen 19 + 18 + 87 + 30 + 36 + 70 + 74.
+**Verifiziert (24.12.2026, Branch `claude/dazzling-dirac-of6kbd`):** 2199 Prüfungen der Fachlogik in 28 Skripten,
+Durchstich 936/936 gegen das gebaute Image, DB-Prüfungen 19 + 18 + 87 + 30 + 36 + 70 + 85.
 
 **Verifiziert (27.09.2026, spät):** **1341 Prüfungen der Fachlogik in 20 Skripten** grün, Produktionsbuild
 grün, alle 25 Migrationen fehlerfrei, zuletzt mit Docker gegen PostgreSQL 16 (frische Datenbank und

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { hatRecht, ladeAngemeldeten } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
@@ -11,6 +12,7 @@ import {
   istBelegVersand,
   nichtEingerichtetText,
   pruefeAbrechnungNachversand,
+  stornoRueckfrage,
   type BelegZiel,
 } from "@/lib/honorar-korrektur";
 import { Prozessleiste } from "@/components/ui/prozessleiste";
@@ -95,16 +97,25 @@ export default async function AbrechnungDetailSeite({
       haupt={haupt}
     />
   );
+  const akteHref = hatRecht(benutzer, RECHT.PERSON_LESEN_ALLE) ? `/verwaltung/personen/${a.dozentId}` : null;
   const hauptaktion =
-    a.status === "OFFEN" && sperre === null && a.hatBankverbindung ? (
-      <Entscheiden
-        abrechnungId={a.id}
-        stand={a.eingereichtAm.toISOString()}
-        gesamt={gesamtText(a)}
-        dozentName={a.dozentName.split(", ").reverse().join(" ")}
-        selbstEingereicht={a.selbstEingereicht}
-        fibuEingerichtet={fibu !== null}
-      />
+    a.status === "OFFEN" && sperre === null ? (
+      <>
+        <Entscheiden
+          abrechnungId={a.id}
+          stand={a.eingereichtAm.toISOString()}
+          gesamt={gesamtText(a)}
+          dozentName={a.dozentName.split(", ").reverse().join(" ")}
+          selbstEingereicht={a.selbstEingereicht}
+          fibuEingerichtet={fibu !== null}
+          genehmigbar={a.hatBankverbindung}
+        />
+        {!a.hatBankverbindung && akteHref && (
+          <Link href={akteHref} className={knopf("primaer")}>
+            Akte öffnen
+          </Link>
+        )}
+      </>
     ) : belegFehlt ? (
       fibu !== null && darfNachsenden ? nachsenden("FIBU", true) : undefined
     ) : a.status === "FREIGEGEBEN" && recht.abrechnen ? (
@@ -140,7 +151,7 @@ export default async function AbrechnungDetailSeite({
             darfNachsenden,
             selbstEingereicht: a.selbstEingereicht,
             darfAbrechnen: recht.abrechnen,
-            akteHref: hatRecht(benutzer, RECHT.PERSON_LESEN_ALLE) ? `/verwaltung/personen/${a.dozentId}` : null,
+            akteHref,
           })}
           aktion={hauptaktion}
         />
@@ -246,7 +257,17 @@ export default async function AbrechnungDetailSeite({
         {/* Selten und folgenreich: ruhig am Ende statt neben der Hauptaktion. */}
         {stornierbar && (
           <div className="mt-8">
-            <StornierenKnopf abrechnungId={a.id} semesterId={a.semesterId} abende={a.posten.length} betrag={gesamtText(a)} />
+            <StornierenKnopf
+              abrechnungId={a.id}
+              semesterId={a.semesterId}
+              rueckfrage={stornoRueckfrage({
+                gesamt: gesamtText(a),
+                abende: a.posten.length,
+                fahrten: a.fahrten.length,
+                belege: a.fahrten.reduce((n, f) => n + f.belege.length, 0),
+                selbstEingereicht: a.selbstEingereicht,
+              })}
+            />
           </div>
         )}
       </Inhalt>

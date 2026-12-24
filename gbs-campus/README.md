@@ -174,10 +174,10 @@ frisch erzeugter `ENCRYPTION_KEY` macht bereits verschlüsselte Felder unlesbar.
 | `npm run db:deploy` | Migrationen einspielen (Produktion) |
 | `npm run db:seed` | Grunddaten setzen — idempotent, mehrfach ausführbar. Semester nur bei leerer Tabelle, Einwilligungstexte nur anlegen (bei Abweichung WARNUNG; bei einer neuen Fassung setzt er `aktivBis` der älteren), Statusschalter, Rechte und Kursraster werden nachgezogen (Kursnamen nicht: die gehören der Schulleitung) |
 | `npm run db:studio` | Prisma Studio |
-| `npm run pruefen` | **2184 Prüfungen in 28 DB-freien Skripten** (Stand 24.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
+| `npm run pruefen` | **2199 Prüfungen in 28 DB-freien Skripten** (Stand 24.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
 | `npm test` | dasselbe wie `npm run pruefen` |
-| `bash scripts/durchstich.sh` | **934 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
-| `npm run pruefen:db` | 19 + 18 + 87 + 30 + 36 + 70 + 74 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript, Mailtexte, Gruppen und Infomails, Abende absagen und verlegen, Honorar-Antrag), **braucht** eine örtliche Datenbank |
+| `bash scripts/durchstich.sh` | **936 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
+| `npm run pruefen:db` | 19 + 18 + 87 + 30 + 36 + 70 + 85 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript, Mailtexte, Gruppen und Infomails, Abende absagen und verlegen, Honorar-Antrag), **braucht** eine örtliche Datenbank |
 
 Die Soll-Zahlen je Skript stehen in [`UEBERGABE.md`](UEBERGABE.md) unter „Prüfzahlen“; jedes Skript prüft
 seine eigene (`ERWARTET`), der Durchstich `SOLL` am Skriptende. Neue Prüfskripte in `scripts/pruefe-alle.ts`
@@ -1054,7 +1054,8 @@ Finanzbuchhaltung bekommt alles per E-Mail.
 - **Kommt sie nicht an**, bleibt die Genehmigung gültig. „Heute“ zeigt „Beleg nachsenden“, die Betriebsansicht zählt mit.
 - **Thema und Ausfall:** `PUT /api/dozent/termine/[id]/thema` und `…/ausfall` (`EIGENE_TERMINE_PFLEGEN`, nur eigene Abende).
   „Ich falle aus“ kennt kein Feld für einen Grund und ändert am Abend nichts: Die Schule entscheidet zwischen Vertretung,
-  Verlegen und Absagen. Teilnehmer erfahren es erst dadurch.
+  Verlegen und Absagen. Teilnehmer erfahren es erst dadurch. Entscheidet niemand, bleibt die Aufgabe auch nach dem Abend stehen,
+  und er zählt so lange nicht fürs Honorar (`TERMIN_FUERS_HONORAR` in `src/lib/termin-filter.ts`).
 
 ### Noten und Zeugnisse (Release 0.4)
 

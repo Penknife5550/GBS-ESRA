@@ -28,6 +28,7 @@ import {
   leseBetrag,
   leseKm,
   leseKmSatz,
+  naechsterKmSatz,
   pruefeAntrag,
   type AntragsTag,
   type TagEingabe,
@@ -63,6 +64,18 @@ console.log("\n1. Der Kilometersatz gilt am Tag der Fahrt");
   pruefe("vor dem ersten Satz gibt es keinen — und keinen stillen Ersatz", kmSatzAm("2025-12-31", saetze) === null && kmSatzAm("2026-05-05", []) === null);
   const korrigiert = [{ centJeKm: 35, gueltigAb: "2027-01-01", eingetragenAm: "2026-12-05T08:00:00Z" }, ...saetze];
   pruefe("eine Korrektur zum selben Tag gewinnt, gleich in welcher Reihenfolge", kmSatzAm("2027-02-01", korrigiert) === 35 && kmSatzAm("2027-02-01", [...korrigiert].reverse()) === 35);
+  const naechster = (heute: string, liste: typeof saetze) => JSON.stringify(naechsterKmSatz(heute, liste));
+  pruefe(
+    "angekündigt wird der nächste Satz, bei einer Korrektur zum selben Tag der berichtigte",
+    [korrigiert, [...korrigiert].reverse()].every((l) => naechster("2026-12-31", l) === '{"ab":"2027-01-01","centJeKm":35}'),
+    naechster("2026-12-31", korrigiert),
+  );
+  pruefe(
+    "von mehreren künftigen der früheste, ohne künftigen keiner",
+    naechster("2026-12-31", [{ centJeKm: 40, gueltigAb: "2028-01-01", eingetragenAm: "2026-12-06T08:00:00Z" }, ...saetze]) === '{"ab":"2027-01-01","centJeKm":38}' &&
+      naechsterKmSatz("2027-01-01", saetze) === null && naechsterKmSatz("2027-01-01", []) === null,
+  );
+  pruefe("die Einstellungsseite nimmt ihn", /const kuenftig = naechsterKmSatz\(heute, v\.saetze\)/.test(lies("src/app/verwaltung/einstellungen/fahrtkosten/verkehrsmittel.tsx")));
 }
 
 console.log("\n2. Rechnen und schreiben");
@@ -187,12 +200,17 @@ console.log("\n7. Verdrahtung (Quelltext)");
   const antragIo = lies("src/lib/honorar-antrag-io.ts");
   const audit = [...antragIo.matchAll(/protokolliere\(\{[\s\S]*?\n {2}\}\);/g)].map((m) => m[0]);
   pruefe("Bemerkung und Strecke stehen nicht im (unlöschbaren) Protokoll", audit.length === 2 && !audit.some((a) => /bemerkung|strecke|notiz|grund/i.test(a)), audit);
+  const formular = lies("src/app/dozent/honorar/antrag/antrags-formular.tsx");
+  pruefe(
+    "auch ohne wählbares Verkehrsmittel steht eine Fahrt aus dem Antrag da und lässt sich entfernen",
+    /\(verkehrsmittel\.length > 0 \|\| fahrten\.length > 0\) && \(/.test(formular) && /verkehrsmittel\.length > 0 \? "Bitte wählen\." : NICHTS_ZUR_WAHL/.test(formular),
+  );
   const seed = lies("prisma/seed.ts");
   pruefe("der Seed legt Startwerte nur an, wenn es noch kein Verkehrsmittel gibt — gepflegte Sätze überschreibt er nicht", /verkehrsmittel\.count\(\)/.test(seed));
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 52;
+const ERWARTET = 56;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

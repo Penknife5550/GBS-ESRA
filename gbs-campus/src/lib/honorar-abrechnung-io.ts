@@ -30,7 +30,7 @@ import { abrechnungStatusText, bauePosten, honorarBelegNr, satzFuer } from "@/li
 import { ladeSatzZeilen } from "@/lib/honorar-io";
 import { mitDmsSperre, sendeBelegAnDms } from "@/lib/dms";
 import { ladeAkteurNamen } from "@/lib/personen-namen";
-import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
+import { TERMIN_FUERS_HONORAR } from "@/lib/termin-filter";
 import {
   baueAbrechnungBelegBloecke,
   baueAbrechnungDmsMail,
@@ -90,7 +90,7 @@ export async function ladeAbrechnungsUebersicht(semesterId: string): Promise<Doz
   const [saetze, termine, abrechnungen] = await Promise.all([
     ladeSatzZeilen(),
     prisma.unterrichtstermin.findMany({
-      where: { semesterId, dozentId: { not: null }, beginn: { lte: jetzt }, ...TERMIN_FINDET_STATT },
+      where: { semesterId, dozentId: { not: null }, beginn: { lte: jetzt }, ...TERMIN_FUERS_HONORAR },
       select: { dozentId: true, beginn: true, abrechnungPosten: { select: { id: true } } },
     }),
     prisma.honorarAbrechnung.findMany({
@@ -225,7 +225,7 @@ export async function legeAbrechnungAn(
 ): Promise<{ id: string }> {
   const angelegt = await tx.honorarAbrechnung.create({ data: { ...daten, posten: { create: posten } }, select: { id: true } });
   const nochZugeordnet = await tx.unterrichtstermin.count({
-    where: { dozentId: daten.dozentId, ...TERMIN_FINDET_STATT, OR: posten.map((p) => ({ id: p.terminId, beginn: p.datum })) },
+    where: { dozentId: daten.dozentId, ...TERMIN_FUERS_HONORAR, OR: posten.map((p) => ({ id: p.terminId, beginn: p.datum })) },
   });
   if (nochZugeordnet !== posten.length) throw new ZuordnungGeaendert();
   return angelegt;
@@ -278,7 +278,7 @@ export async function erstelleAbrechnung(
   const [saetze, offene] = await Promise.all([
     ladeSatzZeilen(),
     prisma.unterrichtstermin.findMany({
-      where: { dozentId, semesterId, beginn: { lte: jetzt }, abrechnungPosten: { is: null }, ...TERMIN_FINDET_STATT },
+      where: { dozentId, semesterId, beginn: { lte: jetzt }, abrechnungPosten: { is: null }, ...TERMIN_FUERS_HONORAR },
       select: { id: true, beginn: true, kurseinheit: { select: { fach: { select: { bezeichnung: true } } } } },
       orderBy: { beginn: "asc" },
     }),

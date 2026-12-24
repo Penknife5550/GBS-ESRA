@@ -22,7 +22,7 @@ import { berlinerTag } from "@/lib/datum";
 import { satzFuer } from "@/lib/honorar";
 import { ladeSatzZeilen } from "@/lib/honorar-io";
 import { ladeVerkehrsmittel } from "@/lib/verkehrsmittel-io";
-import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
+import { TERMIN_FINDET_STATT, TERMIN_FUERS_HONORAR } from "@/lib/termin-filter";
 import type { KorrekturFehler } from "@/lib/honorar-korrektur";
 import {
   pruefeAntrag,
@@ -65,7 +65,7 @@ async function ladeAntragsTage(
   const [saetze, termine, andereFahrten] = await Promise.all([
     ladeSatzZeilen(client),
     client.unterrichtstermin.findMany({
-      where: { dozentId: e.dozentId, semesterId: e.semesterId, beginn: { lte: e.jetzt }, ...TERMIN_FINDET_STATT },
+      where: { dozentId: e.dozentId, semesterId: e.semesterId, beginn: { lte: e.jetzt }, ...TERMIN_FUERS_HONORAR },
       select: {
         id: true,
         beginn: true,
@@ -410,16 +410,22 @@ export type OffenesHonorar = {
   fahrtNachreichbar: number;
 };
 
-export type MeinHonorar = { hatBankverbindung: boolean; offen: OffenesHonorar[]; antraege: MeinAntrag[] };
+export type MeinHonorar = {
+  hatBankverbindung: boolean;
+  offen: OffenesHonorar[];
+  /** Tage, an denen er sich abgemeldet hat und die Schule noch nicht geklärt hat, wer unterrichtet hat. */
+  ungeklaert: Date[];
+  antraege: MeinAntrag[];
+};
 
 /** Alles, was ein Dozent über sein Honorar sieht: noch nicht beantragte Abende und seine Anträge. */
 export async function ladeMeinHonorar(dozentId: string): Promise<MeinHonorar> {
   const jetzt = new Date();
-  const [person, saetze, termine, antraege] = await Promise.all([
+  const [person, saetze, termine, ungeklaert, antraege] = await Promise.all([
     prisma.person.findUnique({ where: { id: dozentId }, select: { ibanVerschluesselt: true } }),
     ladeSatzZeilen(),
     prisma.unterrichtstermin.findMany({
-      where: { dozentId, beginn: { lte: jetzt }, ...TERMIN_FINDET_STATT },
+      where: { dozentId, beginn: { lte: jetzt }, ...TERMIN_FUERS_HONORAR },
       select: {
         id: true,
         beginn: true,
@@ -427,6 +433,11 @@ export async function ladeMeinHonorar(dozentId: string): Promise<MeinHonorar> {
         kurseinheit: { select: { fach: { select: { bezeichnung: true } } } },
         abrechnungPosten: { select: { id: true } },
       },
+      orderBy: { beginn: "asc" },
+    }),
+    prisma.unterrichtstermin.findMany({
+      where: { dozentId, beginn: { lte: jetzt }, ...TERMIN_FINDET_STATT, ausfallGemeldetAm: { not: null } },
+      select: { beginn: true },
       orderBy: { beginn: "asc" },
     }),
     prisma.honorarAbrechnung.findMany({
@@ -464,6 +475,7 @@ export async function ladeMeinHonorar(dozentId: string): Promise<MeinHonorar> {
     offen: [...semester.values()]
       .map(({ nachreichTage, ...s }) => ({ ...s, fahrtNachreichbar: nachreichTage.size }))
       .reverse(),
+    ungeklaert: [...new Map(ungeklaert.map((t) => [berlinerTag(t.beginn), t.beginn])).values()],
     antraege: antraege.map((a) => ({
       id: a.id,
       semester: a.semester.bezeichnung,

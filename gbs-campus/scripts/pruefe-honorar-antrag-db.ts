@@ -16,9 +16,9 @@
 
 import { anonymisierePerson } from "../src/lib/anonymisierung-io";
 import { ANONYM_PLATZHALTER } from "../src/lib/anonymisierung";
-import { verlegeAbend } from "../src/lib/abend-aenderung-io";
+import { raeumeAbmeldungenAuf, sageAbendAb, verlegeAbend } from "../src/lib/abend-aenderung-io";
 import { ROLLE, STATUS } from "../src/lib/constants";
-import { berlinerZeitpunkt } from "../src/lib/datum";
+import { berlinerTag, berlinerZeitpunkt } from "../src/lib/datum";
 import { prisma } from "../src/lib/db";
 import { ladeAusfallMeldungen, meldeAusfallAlsDozent, nimmAusfallZurueck, setzeThemaAlsDozent } from "../src/lib/dozent-abend-io";
 import { verschluesseln } from "../src/lib/encryption";
@@ -30,6 +30,7 @@ import {
   genehmigeAbrechnung,
   gibAntragZurueck,
   ladeAbrechnung,
+  ladeAbrechnungsUebersicht,
   markiereAusgezahlt,
   sendeAbrechnungsBelegNach,
   storniereAbrechnung,
@@ -409,6 +410,32 @@ async function main() {
     const verlegt = await verlegeAbend({ terminIds: [k1.id, k2.id], tag: "2025-11-18", beginn: "19:00", hinweis: null, akteurId: buero.id, headers });
     pruefe("ein verlegter Abend trägt die alte Meldung nicht weiter", !("nein" in verlegt) && (await prisma.unterrichtstermin.count({ where: { id: { in: [k1.id, k2.id] }, ausfallGemeldetAm: { not: null } } })) === 0, verlegt);
 
+    console.log("\n11b. Gemeldet und nicht entschieden: kein Honorar, bis klar ist, wer unterrichtet hat");
+    const [u1, u2] = [await termin("2025-11-25", "19:00", dozent.id), await termin("2025-11-25", "20:20", dozent.id)];
+    const zeile = async () => (await ladeAbrechnungsUebersicht(semester.id)).find((z) => z.dozentId === dozent.id);
+    const inFormular = async () => (await ladeAntragsFormular({ dozentId: dozent.id, semesterId: semester.id }))?.tage.some((t) => t.tag === "2025-11-25");
+    const beantragbar = async () => (await ladeMeinHonorar(dozent.id)).offen.flatMap((s) => s.einheiten).filter((x) => [u1.id, u2.id].includes(x.terminId)).length;
+    const vorMeldung = await zeile();
+    pruefe("ohne Meldung lässt sich der gehaltene Abend beantragen", (await beantragbar()) === 2 && (await inFormular()) === true);
+    await melde(true, jetzt, u1.id);
+    const nachMeldung = await zeile();
+    const danach = await ladeMeinHonorar(dozent.id);
+    pruefe("gemeldet steht er weder unter „Noch nicht beantragt“ noch im Antrag, sondern als ungeklärt", (await beantragbar()) === 0 && (await inFormular()) === false && danach.ungeklaert.length === 1 && berlinerTag(danach.ungeklaert[0]) === "2025-11-25", danach.ungeklaert);
+    pruefe("auch die Schule zählt ihn nicht als gehalten", (vorMeldung?.offenAbende ?? 0) - (nachMeldung?.offenAbende ?? 0) === 2 && (vorMeldung?.gehalten ?? 0) - (nachMeldung?.gehalten ?? 0) === 2, [vorMeldung, nachMeldung]);
+    const ohneAusfall = await erstelleAbrechnung(dozent.id, semester.id, { id: buero.id, darfGenehmigen: false }, headers);
+    pruefe("und rechnet ihn nicht ab", ohneAusfall.ok && ohneAusfall.abende === nachMeldung?.offenAbende && (await prisma.honorarAbrechnungPosten.count({ where: { terminId: { in: [u1.id, u2.id] } } })) === 0, ohneAusfall);
+    if (ohneAusfall.ok) await storniereAbrechnung(ohneAusfall.abrechnungId, buero.id, headers);
+    const nachher = (await ladeAusfallMeldungen(new Date())).filter((m) => m.semesterId === semester.id);
+    pruefe("„Heute“ nennt ihn nach dem Abend weiter, als vorbei", nachher.length === 1 && nachher[0].vorbei && nachher[0].terminIds.length === 2, nachher);
+    await raeumeAbmeldungenAuf(30, am("2026-03-01"));
+    pruefe("der Aufräumlauf macht daraus keinen gehaltenen Abend", (await beantragbar()) === 0 && (await ladeAusfallMeldungen(new Date())).some((m) => m.semesterId === semester.id));
+    await nimmAusfallZurueck({ terminIds: [u1.id, u2.id], akteurId: buero.id, headers });
+    pruefe("„Hat doch unterrichtet“: Er lässt sich wieder beantragen", (await beantragbar()) === 2 && (await ladeMeinHonorar(dozent.id)).ungeklaert.length === 0);
+    await melde(true, jetzt, u1.id);
+    const abgesagt = await sageAbendAb({ terminIds: [u1.id, u2.id], hinweis: null, akteurId: buero.id, headers });
+    await raeumeAbmeldungenAuf(30, am("2026-03-01"));
+    pruefe("abgesagt ist entschieden: keine Aufgabe, kein Honorar, und die Meldung läuft ab", !("nein" in abgesagt) && (await beantragbar()) === 0 && (await ladeMeinHonorar(dozent.id)).ungeklaert.length === 0 && (await prisma.unterrichtstermin.count({ where: { id: { in: [u1.id, u2.id] }, ausfallGemeldetAm: { not: null } } })) === 0, abgesagt);
+
     console.log("\n12. Anonymisieren");
     // Emil steht nirgends als Handelnder im Protokoll und lässt sich danach löschen.
     const fahrt = { verkehrsmittelId: bahnId, tag: new Date("2025-10-21"), bezeichnung: "Bahn", art: "BELEG" as const, betragCent: 500, strecke: "Emilhausen – Minden" };
@@ -416,7 +443,23 @@ async function main() {
     const bE = await lade(emil.id, "Emil Prüfling Karte.pdf", PDF);
     const frei = await lade(emil.id, "frei.pdf", PDF);
     await prisma.fahrtBeleg.update({ where: { id: bE.ok ? bE.beleg.id : "" }, data: { fahrtId: emils.fahrten[0].id } });
-    await gibAntragZurueck(emils.id, alsLeitung, { grund: "Emil, bitte prüfen", stand: emils.eingereichtAm }, headers);
+    const gesperrt = async () => {
+      const ergebnis = await anonymisierePerson(emil.id, leitung.id, headers);
+      const p = await prisma.person.findUniqueOrThrow({ where: { id: emil.id } });
+      return ergebnis.status === "honorar_offen" && p.vorname === "Emil" && p.ibanVerschluesselt !== null && p.statusCode === STATUS.AKTIV;
+    };
+    pruefe("wartet noch ein Antrag, wird nicht anonymisiert und nichts gelöscht", (await gesperrt()) && (await ladeBelegDatei(bE.ok ? bE.beleg.id : ""))?.inhalt != null);
+    await prisma.person.update({ where: { id: emil.id }, data: { ibanVerschluesselt: null } });
+    const ohneBank = await genehmigeAbrechnung(emils.id, alsLeitung, emils.eingereichtAm, headers);
+    const zurueckOhneBank = await gibAntragZurueck(emils.id, alsLeitung, { grund: "Emil, bitte prüfen", stand: emils.eingereichtAm }, headers);
+    pruefe("ohne Bankverbindung geht genehmigen nicht, zurückgeben schon", !ohneBank.ok && zurueckOhneBank.ok, [ohneBank, zurueckOhneBank]);
+    await prisma.person.update({ where: { id: emil.id }, data: { ibanVerschluesselt: verschluesseln(IBAN) } });
+    const zweite = await erstelleAbrechnung(emil.id, semester.id, { id: buero.id, darfGenehmigen: false }, headers);
+    const zweiteId = zweite.ok ? zweite.abrechnungId : "";
+    const zweiteStand = (await ladeAbrechnung(zweiteId))?.eingereichtAm ?? new Date();
+    const zweiteFrei = await genehmigeAbrechnung(zweiteId, alsLeitung, zweiteStand, headers);
+    pruefe("genehmigt, aber nicht ausgezahlt: auch dann nicht", zweiteFrei.ok && (await gesperrt()), zweiteFrei);
+    await markiereAusgezahlt(zweiteId, new Date("2025-11-20"), leitung.id, headers);
     const anonym = await anonymisierePerson(emil.id, leitung.id, headers);
     const rest = await prisma.honorarAbrechnung.findUniqueOrThrow({ where: { id: emils.id }, include: { fahrten: { include: { belege: true } } } });
     pruefe(
@@ -440,7 +483,7 @@ async function main() {
   }
 
   // Soll-Zahl wie in den übrigen Prüfskripten. Beim Ergänzen anheben.
-  const ERWARTET = 74;
+  const ERWARTET = 85;
   const gelaufen = geprueft + 1;
   pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
   console.log(`\n${geprueft} Prüfungen, ${fehlgeschlagen} fehlgeschlagen.`);

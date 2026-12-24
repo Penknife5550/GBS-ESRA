@@ -15,7 +15,9 @@ import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
  * „Jetzt dran“. Genehmigen mit Rückfrage, weil danach der Zahlungsbeleg samt
  * Anlagen das Haus verlässt; Zurückgeben mit Grund, weil der Dozent sonst nicht
  * weiß, was zu ändern ist. `stand` nennt die Fassung, die auf der Seite steht:
- * Reicht der Dozent dazwischen neu ein, lehnt der Server ab.
+ * Reicht der Dozent dazwischen neu ein, lehnt der Server ab. Ohne Bankverbindung
+ * lässt sich nicht genehmigen, zurückgeben aber schon — sonst hinge der Antrag
+ * fest, wenn der Dozent sie nie einträgt.
  */
 export function Entscheiden({
   abrechnungId,
@@ -24,6 +26,7 @@ export function Entscheiden({
   dozentName,
   selbstEingereicht,
   fibuEingerichtet,
+  genehmigbar,
 }: {
   abrechnungId: string;
   stand: string;
@@ -31,6 +34,7 @@ export function Entscheiden({
   dozentName: string;
   selbstEingereicht: boolean;
   fibuEingerichtet: boolean;
+  genehmigbar: boolean;
 }) {
   const router = useRouter();
   const [laeuft, setLaeuft] = useState<"genehmigen" | "zurueckgeben" | null>(null);
@@ -84,9 +88,11 @@ export function Entscheiden({
       <button type="button" onClick={() => setOffen(true)} disabled={laeuft !== null} className={knopf("sekundaer")}>
         Zurückgeben …
       </button>
-      <button type="button" onClick={genehmigen} disabled={laeuft !== null} className={knopf("primaer")}>
-        {laeuft === "genehmigen" ? "Wird genehmigt …" : "Genehmigen"}
-      </button>
+      {genehmigbar && (
+        <button type="button" onClick={genehmigen} disabled={laeuft !== null} className={knopf("primaer")}>
+          {laeuft === "genehmigen" ? "Wird genehmigt …" : "Genehmigen"}
+        </button>
+      )}
       {fehler && (
         <p role="alert" className="basis-full rounded-lg bg-critical-soft px-3 py-2 text-sm text-ink lg:max-w-sm">
           {fehler}

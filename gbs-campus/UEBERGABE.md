@@ -42,8 +42,21 @@ Aufbau und Regeln im [README](README.md), „Honorar und Fahrtkosten beantragen�
 **Geändert gegenüber vorher:** Abrechnungen genehmigt jetzt nur noch die Schulleitung (neues Recht `HONORAR_GENEHMIGEN`). Die
 Verwaltung legt weiter welche an und hält die Auszahlung fest.
 
-**Geprüft:** `npm run pruefen` **2184 in 28 Skripten** (neu: `pruefe-fahrtkosten.ts`), `pruefen:db` 19 + 18 + 87 + 30 + 36 + 70 + 74
-(neu: `pruefe-honorar-antrag-db.ts`), Image-Build, Durchstich **934/934** (neu: Abschnitt 56, mit den Anlagen in einem echten
+**Nachgebessert nach einem zweiten Durchgehen des Codes** (acht Fehler, alle behoben, je mit eigener Prüfung):
+
+| Was | Jetzt |
+|---|---|
+| Schon genehmigte Abrechnungen beim Einspielen | Die Migration übernimmt den alten Versandzeitpunkt. Sonst hätte „Heute“ aufgefordert, die Zahlungsanweisung ein zweites Mal zu senden |
+| „Ich falle aus“ gemeldet, aber nicht entschieden | Kein Honorar für den Abend, bis die Schule geklärt hat, wer unterrichtet hat. Die Aufgabe bleibt nach dem Abend stehen („Hat doch unterrichtet“, „Vertretung eintragen“, „Ist ausgefallen“) |
+| Anonymisieren mit offenem Honorar | Geht erst nach Auszahlung, Rückgabe oder Storno (409): Sonst fehlte die IBAN zum Überweisen |
+| Antrag ohne hinterlegte Bankverbindung | Genehmigen bleibt gesperrt, zurückgeben geht |
+| Alle Verkehrsmittel abgeschaltet | Eine Fahrt aus einem zurückgegebenen Antrag bleibt sichtbar und lässt sich entfernen |
+| Antrag eines Dozenten stornieren | Die Rückfrage nennt Fahrten und Belege, die verloren gehen, und dass er keine Nachricht bekommt |
+| Künftiger Kilometersatz berichtigt | Die Einstellungen zeigen den berichtigten Wert |
+| Betriebsansicht | Nennt dem Administrator die Schulleitung, statt ihn auf eine Seite ohne Zugriff zu schicken |
+
+**Geprüft:** `npm run pruefen` **2199 in 28 Skripten** (neu: `pruefe-fahrtkosten.ts`), `pruefen:db` 19 + 18 + 87 + 30 + 36 + 70 + 85
+(neu: `pruefe-honorar-antrag-db.ts`), die Migration gegen eine Datenbank mit genehmigten Abrechnungen, Image-Build, Durchstich **936/936** (neu: Abschnitt 56, mit den Anlagen in einem echten
 Postfach). Dazu im Browser durchgespielt, 1280 und 390 px, als Dozent, Schulleitung, Verwaltung und Teilnehmer. Nicht geprüft:
 der echte Mailserver und das echte Postfach der Finanzbuchhaltung.
 
@@ -805,7 +818,8 @@ erzwingt das Entfernen der Kennzeichnung, sobald eine Route eines davon prüft.
 
 Die Sperrreihenfolge ist dieselbe wie bei „Annehmen“ und Adressänderung (erst Anmeldungen und Tokens, dann die
 Person); ein gleichzeitiger Zugriff ergibt 409 statt Deadlock. Das letzte Administratorkonto lässt sich nicht
-anonymisieren (409). Die Rückfrage nennt Zeugnisse, geschlossene Anmeldungen und Rollen.
+anonymisieren (409), eine Person mit wartendem oder genehmigtem, aber nicht ausgezahltem Honorar auch nicht: Ohne IBAN
+könnte niemand mehr überweisen. Die Rückfrage nennt Zeugnisse, geschlossene Anmeldungen und Rollen.
 
 **Grenzen, bewusst:** Audit-Einträge **vor** dem 27.09.2026 enthalten noch Namen und Adressen (append-only,
 nicht bereinigbar); IP-Adressen in `audit_log` und `einwilligungen` bleiben; `ausgestelltVon` (Name des
@@ -1100,7 +1114,7 @@ ins Image wandert).
 | Skript | Soll | Skript | Soll |
 |---|---:|---|---:|
 | formularlogik | 67 | honorar | 68 |
-| semesterlogik | 189 | honorar-abrechnung | 90 |
+| semesterlogik | 189 | honorar-abrechnung | 96 |
 | eigene-daten | 85 | benutzerverwaltung | 97 |
 | passwort | 38 | anonymisierung | 56 |
 | auskunft | 61 | herkunft | 42 |
@@ -1110,12 +1124,12 @@ ins Image wandert).
 | quote-schueler | 53 | mailversand | 169 |
 | leistung | 67 | navigation | 45 |
 | zeugnis | 195 | heute | 67 |
-| selbstbestaetigung | 15 | klarer-weg | 155 |
+| selbstbestaetigung | 15 | klarer-weg | 158 |
 | mail-vorlagen | 58 | infomails | 52 |
-| abend-aenderung | 107 | fahrtkosten | 52 |
-| | | **`npm run pruefen` gesamt** | **2184 in 28 Skripten** |
-| | | `npm run pruefen:db` (einstellungen + auskunft-db + mailversand-db + mail-vorlagen-db + infomails-db + abend-aenderung-db + honorar-antrag-db) | 19 + 18 + 87 + 30 + 36 + 70 + 74 |
-| | | `bash scripts/durchstich.sh` | **934** |
+| abend-aenderung | 109 | fahrtkosten | 56 |
+| | | **`npm run pruefen` gesamt** | **2199 in 28 Skripten** |
+| | | `npm run pruefen:db` (einstellungen + auskunft-db + mailversand-db + mail-vorlagen-db + infomails-db + abend-aenderung-db + honorar-antrag-db) | 19 + 18 + 87 + 30 + 36 + 70 + 85 |
+| | | `bash scripts/durchstich.sh` | **936** |
 
 `pruefe-stundenplan.ts` muss in Europe/Berlin laufen (Abschnitt 8 prüft feste UTC-Zeitpunkte über die
 Zeitumstellung) und wird in UTC absichtlich rot; `pruefe-alle.ts` setzt die Zeitzone je Skript selbst. Jedes

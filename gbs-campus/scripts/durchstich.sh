@@ -4239,6 +4239,12 @@ HO_BELEGNR=$($PSQL "select \"belegNr\" from honorar_abrechnungen where id='${HO_
 HO_KRUMM=$(rumpf_und_status -X PUT "$M" -H "Cookie: ${KEKS_MAIL}" -H 'Content-Type: application/json' -d "$(mail_form '' 'GBS Campus' 'fibu')")
 HO_MAILK=$(rumpf_und_status -X PUT "$M" -H "Cookie: ${KEKS_MAIL}" -H 'Content-Type: application/json' -d "$(mail_form '' 'GBS Campus' "$HO_FIBU")")
 HO_HEUTE=$(da_heute)
+HO_BETRIEB=$(curl -s "${BASIS}/verwaltung/betrieb" -H "Cookie: ${KEKS_MAIL}")
+pruefe "Betrieb nennt dem Administrator die Schulleitung und schickt ihn nicht auf eine Seite, die er nicht oeffnen darf" \
+  "$([ "$(enthaelt "$HO_BETRIEB" 'Die Schulleitung sendet ihn in der Abrechnung nach')" = "1" ] && [ "$(fehlt_in "$HO_BETRIEB" 'href="/verwaltung/honorar')" = "1" ] && echo 1 || echo 0)"
+HO_ANON=$(status_von -X POST "${BASIS}/api/personen/${DA_DORA}/anonymisieren" -H "Cookie: ${KEKS_SL}")
+pruefe "vor der Auszahlung laesst sich der Dozent nicht anonymisieren (409): Seine Bankverbindung wird noch gebraucht" \
+  "$([ "$HO_ANON" = "409" ] && [ "$($PSQL "select (\"ibanVerschluesselt\" is not null) || '/' || vorname from personen where id='${DA_DORA}';")" = "true/Dora" ] && echo 1 || echo 0)" "$HO_ANON"
 HO_NACH=$(sende_nach "$HO_ID" "$KEKS_SL" FIBU)
 pruefe "ohne Adresse wird genehmigt und ehrlich gemeldet; eingetragen in den Einstellungen geht der Beleg per „erneut senden“ hinaus" \
   "$([ "${HO_FREI}/${HO_KRUMM}/${HO_MAILK}/${HO_NACH}" = "200/400/200/200" ] && [ "$(enthaelt "$HO_FREI_TEXT" '"fibu":"KEINE_ADRESSE"')" = "1" ] && [ "$(enthaelt "$HO_HEUTE" 'noch nicht bei der Finanzbuchhaltung')" = "1" ] && echo 1 || echo 0)" "${HO_FREI}/${HO_KRUMM}/${HO_MAILK}/${HO_NACH} $(cat /tmp/gbs-rumpf.txt)"
@@ -4265,10 +4271,10 @@ pruefe "weder das Server-Log noch das Worker-Log enthaelt das SMTP-Passwort" \
 docker rm -f gbs-durchstich-mailpit > /dev/null 2>&1
 rm -rf "${MAIL_ZERT}"
 
-# 933 Pruefungen plus diese eine, die sich selbst mitzaehlt. Der Aufruf in der
+# 935 Pruefungen plus diese eine, die sich selbst mitzaehlt. Der Aufruf in der
 # Protokoll-Schleife von Abschnitt 19 laeuft 17-mal. Kein Aufruf steht in einem
 # if-Zweig — die Zahl ist fest.
-SOLL=934
+SOLL=936
 pruefe "alle ${SOLL} Pruefungen sind gelaufen" "$(gleich "$((ok + fehler + 1))" "${SOLL}")" "$((ok + fehler + 1))"
 
 echo

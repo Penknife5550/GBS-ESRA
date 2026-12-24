@@ -550,22 +550,28 @@ export type AusfallMeldung = {
   terminIds: string[];
   /** „19:00 Dogmatik, 20:45 Ethik“. */
   einheiten: string;
+  /** Der Abend hat begonnen oder ist vorbei, und niemand hat entschieden: Wer hat unterrichtet? */
+  vorbei: boolean;
 };
 
+/** Die Meldungen, über die noch zu entscheiden ist: erst die kommenden (der nächste zuerst), dann die schon vergangenen. */
 export function gruppiereAusfaelle(
   termine: readonly { id: string; semesterId: string; beginn: Date; dozentId: string | null; dozentName: string; fach: string | null }[],
+  jetzt: Date,
 ): AusfallMeldung[] {
   const gruppen = new Map<string, typeof termine[number][]>();
   for (const t of [...termine].sort((a, b) => a.beginn.getTime() - b.beginn.getTime())) {
     const schluessel = `${berlinerTag(t.beginn)} ${t.dozentId}`;
     gruppen.set(schluessel, [...(gruppen.get(schluessel) ?? []), t]);
   }
-  return [...gruppen.values()].map((g) => ({
+  const meldungen = [...gruppen.values()].map((g) => ({
     semesterId: g[0].semesterId,
     tag: berlinerTag(g[0].beginn),
     beginn: g[0].beginn,
     dozentName: g[0].dozentName,
     terminIds: g.map((t) => t.id),
     einheiten: g.map((t) => [uhrzeit(t.beginn), t.fach].filter(Boolean).join(" ")).join(", "),
+    vorbei: g[0].beginn.getTime() <= jetzt.getTime(),
   }));
+  return [...meldungen.filter((m) => !m.vorbei), ...meldungen.filter((m) => m.vorbei)];
 }

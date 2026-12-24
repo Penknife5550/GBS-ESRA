@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ladeAngemeldeten, hatRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
-import { datum, tagKurz } from "@/lib/datum";
+import { datum, tagKurz, tagLang } from "@/lib/datum";
 import { gesamtText } from "@/lib/fahrtkosten";
 import { euro } from "@/lib/honorar";
 import { ladeMeinHonorar, type MeinAntrag, type OffenesHonorar } from "@/lib/honorar-antrag-io";
@@ -27,7 +27,7 @@ export default async function MeinHonorarSeite() {
   const benutzer = await ladeAngemeldeten();
   if (!benutzer || !hatRecht(benutzer, RECHT.HONORAR_BEANTRAGEN_EIGENE)) redirect("/anmelden");
 
-  const { hatBankverbindung, offen, antraege } = await ladeMeinHonorar(benutzer.id);
+  const { hatBankverbindung, offen, ungeklaert, antraege } = await ladeMeinHonorar(benutzer.id);
   const mitOffenen = offen.filter((s) => s.einheiten.length > 0);
   const summe = (s: OffenesHonorar) => s.einheiten.reduce((n, e) => n + e.betrag, 0);
   const mit = (...status: MeinAntrag["status"][]) => antraege.filter((a) => status.includes(a.status));
@@ -61,6 +61,12 @@ export default async function MeinHonorarSeite() {
           <Zahl titel="Wird überwiesen" wert={zusammen(mit("FREIGEGEBEN"))} />
           <Zahl titel="Ausgezahlt" wert={zusammen(ausgezahlte)} />
         </dl>
+      )}
+
+      {ungeklaert.length > 0 && (
+        <Hinweis ton="wait" className="mt-5">
+          {`Für ${new Intl.ListFormat("de").format(ungeklaert.map((t) => tagLang(t)))} hatten Sie Ihren Ausfall gemeldet. Honorar gibt es dafür erst, wenn die Schule geklärt hat, wer unterrichtet hat. Waren Sie doch da, sagen Sie dort bitte Bescheid.`}
+        </Hinweis>
       )}
 
       {mitOffenen.length === 0 && antraege.length === 0 && (

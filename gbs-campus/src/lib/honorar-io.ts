@@ -25,7 +25,7 @@ import { mitDmsSperre, sendeBelegAnDms } from "@/lib/dms";
 import { ladeAkteurNamen } from "@/lib/personen-namen";
 import { datum } from "@/lib/datum";
 import { euro, honorarBelegNr, satzFuer, HONORAR_SATZ_MIN, HONORAR_SATZ_MAX, type SatzZeile } from "@/lib/honorar";
-import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
+import { TERMIN_FINDET_STATT, TERMIN_FUERS_HONORAR } from "@/lib/termin-filter";
 import {
   baueHonorarBelegBloecke,
   baueSatzDmsMail,
@@ -101,7 +101,7 @@ export async function ladeHonorarUebersicht(semesterId: string): Promise<Honorar
   const [saetze, termine] = await Promise.all([
     ladeSatzZeilen(),
     prisma.unterrichtstermin.findMany({
-      where: { semesterId, dozentId: { not: null }, beginn: { lte: jetzt }, ...TERMIN_FINDET_STATT },
+      where: { semesterId, dozentId: { not: null }, beginn: { lte: jetzt }, ...TERMIN_FUERS_HONORAR },
       select: { dozentId: true, beginn: true, abrechnungPosten: { select: { betrag: true } } },
     }),
   ]);

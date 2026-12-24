@@ -6,38 +6,29 @@ import { sendeAnfrage } from "@/lib/api-client";
 import { kurzmeldung } from "@/components/ui/kurzmeldung";
 
 /**
- * Storniert eine OFFENE Abrechnung der Schule oder einen zurückgegebenen Antrag (M11): Die Abrechnung wird gelöscht, ihre
- * Abende sind wieder offen und lassen sich — etwa nach einer Korrektur der
- * Dozentenzuordnung im Stundenplan — neu abrechnen. Mit Rückfrage (Hausregel vor
- * destruktiven Aktionen); danach zurück zur Übersicht des Semesters, weil es die
+ * Storniert eine OFFENE Abrechnung der Schule oder einen zurückgegebenen Antrag
+ * (M11): Die Abrechnung wird gelöscht, ihre Abende sind wieder offen und lassen
+ * sich — etwa nach einer Korrektur der Dozentenzuordnung im Stundenplan — neu
+ * abrechnen. Mit Rückfrage (Hausregel vor destruktiven Aktionen), die nennt, was
+ * dabei verloren geht (`stornoRueckfrage`); danach zurück zur Übersicht des Semesters, weil es die
  * Detailseite nicht mehr gibt. Selten und folgenreich, deshalb ruhig am Ende der
  * Seite statt neben der Hauptaktion (Oberflächenplan 09/2026).
  */
 export function StornierenKnopf({
   abrechnungId,
   semesterId,
-  abende,
-  betrag,
+  rueckfrage,
 }: {
   abrechnungId: string;
   semesterId: string;
-  abende: number;
-  betrag: string;
+  rueckfrage: string;
 }) {
   const router = useRouter();
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
 
   async function stornieren() {
-    if (
-      !confirm(
-        `Abrechnung stornieren (${abende === 1 ? "1 Abend" : `${abende} Abende`}, ${betrag})? Die Abrechnung wird ` +
-          `gelöscht, ihre Abende sind danach wieder offen und lassen sich neu abrechnen — z. B. nach einer ` +
-          `Korrektur der Dozentenzuordnung im Stundenplan. Der Vorgang steht im Protokoll.`,
-      )
-    ) {
-      return;
-    }
+    if (!confirm(rueckfrage)) return;
     setLaeuft(true);
     setFehler(null);
 

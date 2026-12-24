@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { ladeMitRecht } from "@/lib/berechtigung";
+import { hatRecht, ladeMitRecht } from "@/lib/berechtigung";
 import { RECHT, ROLLE, STUNDE_MS } from "@/lib/constants";
 import { datumZeit } from "@/lib/datum";
 import { dmsAdresse, fibuAdresse } from "@/lib/mail-konfiguration-io";
@@ -67,6 +67,9 @@ const WORKER_GRENZE_MS = 26 * STUNDE_MS;
 export default async function BetriebSeite() {
   const benutzer = await ladeMitRecht(RECHT.SYSTEM_EINSTELLUNGEN);
   if (!benutzer) redirect("/anmelden");
+  // Dieselbe Bedingung wie die Abrechnungsseite: Ohne sie führte der Weg zum
+  // Nachsenden den Administrator auf die Anmeldeseite.
+  const darfHonorar = hatRecht(benutzer, RECHT.HONORAR_ABRECHNEN) || hatRecht(benutzer, RECHT.HONORAR_GENEHMIGEN);
 
   const jetzt = Date.now();
 
@@ -192,6 +195,7 @@ export default async function BetriebSeite() {
             dmsOffen,
             fibuFehlt: fibu === null,
             fibuOffen: ohneFibuBeleg,
+            darfHonorar,
             anmeldegrenze: gesamtgrenzeGegriffen,
           })}
         />
@@ -281,7 +285,10 @@ export default async function BetriebSeite() {
 
         <Abschnitt titel="Finanzbuchhaltung" />
         <Gruppe>
-          <LageZeile titel="Genehmigtes Honorar ohne Zahlungsbeleg" text="Nachsenden in der einzelnen Abrechnung (Honorar → Abrechnungen)">
+          <LageZeile
+            titel="Genehmigtes Honorar ohne Zahlungsbeleg"
+            text={darfHonorar ? "Nachsenden in der einzelnen Abrechnung (Honorar → Abrechnungen)" : "Die Schulleitung sendet ihn in der Abrechnung nach"}
+          >
             {ohneFibuBeleg > 0 ? <StatusPunkt ton="rot">{ohneFibuBeleg}</StatusPunkt> : <StatusPunkt ton="gruen">keins</StatusPunkt>}
           </LageZeile>
           <LageZeile titel="Adresse der Finanzbuchhaltung" text="Einstellungen → E-Mail-Versand">

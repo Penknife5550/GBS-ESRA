@@ -280,12 +280,14 @@ console.log("\n4. Noten, Zeugnisse, Unterricht");
   pruefe("beim Dozenten endet es dort, ohne Knopf", dozent.bei === "Schulleitung" && dozent.ziel === undefined);
   kasten("Noten ohne Schüler", notenJetzt({ faecher: [], zeugnisse: "/z" }));
 
-  const u = { semesterId: "s1", einheiten: 32, ausfaelle: [] as string[], mitteilungen: [] as string[], offen: [] as string[], ohneZuordnung: 0, naechsterAbend: "Di, 12. Januar" as string | null };
+  const u = { semesterId: "s1", einheiten: 32, ausfaelle: [] as { wer: string; vorbei: boolean }[], mitteilungen: [] as string[], offen: [] as string[], ohneZuordnung: 0, naechsterAbend: "Di, 12. Januar" as string | null };
   pruefe("Unterricht: ohne Abende zuerst anlegen", /^Legen Sie die Unterrichtsabende an/.test(kasten("Plan leer", unterrichtJetzt({ ...u, einheiten: 0 })).satz));
   const ungesagt = kasten("Plan ungesagt", unterrichtJetzt({ ...u, mitteilungen: ["Unterricht am Dienstag, 12. Januar fällt aus", "x"], offen: ["Di., 22.12. Bibelkunde"] }));
   pruefe("eine Absage ohne E-Mail kommt vor allem anderen", /^E-Mail fehlt noch: Unterricht am .* fällt aus$/.test(ungesagt.satz) && /noch 1 weitere Änderung\./.test(ungesagt.unterzeile ?? ""), ungesagt);
-  const krank = kasten("Plan Ausfall", unterrichtJetzt({ ...u, ausfaelle: ["Dienstag, 12. Januar (Daniel Lehrreich)", "x"], mitteilungen: ["y"] }));
-  pruefe("ein ausfallender Dozent geht sogar der E-Mail vor", /^Entscheiden: .*Daniel Lehrreich.* fällt aus$/.test(krank.satz) && /noch 1 weitere Meldung\./.test(krank.unterzeile ?? ""), krank);
+  const krank = kasten("Plan Ausfall", unterrichtJetzt({ ...u, ausfaelle: [{ wer: "Daniel Lehrreich am Dienstag, 12. Januar", vorbei: false }, { wer: "x", vorbei: true }], mitteilungen: ["y"] }));
+  pruefe("ein ausfallender Dozent geht sogar der E-Mail vor", /^Entscheiden: .*Daniel Lehrreich.* fällt aus$/.test(krank.satz) && /noch 1 weitere Meldung\./.test(krank.unterzeile ?? "") && krank.dringlichkeit === "critical", krank);
+  const ungeklaert = kasten("Plan Ausfall vorbei", unterrichtJetzt({ ...u, ausfaelle: [{ wer: "Daniel Lehrreich am Dienstag, 5. Januar", vorbei: true }] }));
+  pruefe("nach dem Abend heißt es klären, wer unterrichtet hat", /^Klären: .*Daniel Lehrreich/.test(ungeklaert.satz) && /Wer hat unterrichtet\?.*kein Honorar/.test(ungeklaert.unterzeile ?? ""), ungeklaert);
   const zwei = kasten("Plan offen", unterrichtJetzt({ ...u, offen: ["Di., 22.12. Bibelkunde", "Di., 22.12. Kirchengeschichte"], ohneZuordnung: 3 }));
   pruefe("offene Anwesenheit nennt die älteste und zählt den Rest", /Bibelkunde$/.test(zwei.satz) && /noch 1 weitere Einheit\./.test(zwei.unterzeile ?? ""), zwei);
   pruefe("dann fehlende Zuordnungen", /Fach oder Dozent$/.test(kasten("Plan Lücke", unterrichtJetzt({ ...u, ohneZuordnung: 1 })).satz));
@@ -340,6 +342,11 @@ console.log("\n6. Honorar");
   pruefe("eingereicht: genehmigen", weg("Honorar offen", honorarWeg(basis)).jetztDran?.bei === "Sie");
   pruefe("eingereicht ohne Adresse der Buchhaltung: genehmigen geht, der Hinweis steht dabei", /Adresse der Finanzbuchhaltung fehlt/.test(weg("Honorar offen ohne FiBu", honorarWeg({ ...basis, fibuEingerichtet: false })).jetztDran?.unterzeile ?? ""));
   pruefe("ohne Bankverbindung ist der Dozent dran", weg("Honorar ohne IBAN", honorarWeg({ ...basis, hatBankverbindung: false })).jetztDran?.bei === "Dozent");
+  pruefe(
+    "zurückgeben kann ihn die Schulleitung trotzdem, und nur ihr sagt es die Zeile",
+    /Zurückgeben können Sie trotzdem/.test(honorarWeg({ ...basis, hatBankverbindung: false }).jetztDran?.unterzeile ?? "") &&
+      !/Zurückgeben/.test(honorarWeg({ ...basis, hatBankverbindung: false, darfGenehmigen: false }).jetztDran?.unterzeile ?? ""),
+  );
   pruefe("ohne das Recht: Schulleitung", weg("Honorar ohne Recht", honorarWeg({ ...basis, darfGenehmigen: false })).jetztDran?.bei === "Schulleitung");
   pruefe("das Honorar der Schulleitung genehmigt die Verwaltung", weg("Honorar der Schulleitung", honorarWeg({ ...basis, darfGenehmigen: false, genehmiger: "Verwaltung" })).jetztDran?.bei === "Verwaltung");
   const zurueck = { ...basis, status: "ZURUECKGEGEBEN" as const };
@@ -410,10 +417,12 @@ console.log("\n7. Formular, Mailversand, Betrieb");
   pruefe("danach eingerichtet", weg("Mail fertig", mailversandWeg({ ...m, letzterErfolgAm: tag("2026-12-21") })).ende?.wort === "Eingerichtet");
   pruefe("Störung ist dringend, die Werte vom Server nicht", weg("Mail gestört", mailversandWeg({ ...m, art: "STOERUNG" })).jetztDran?.dringlichkeit === "critical" && weg("Mail .env", mailversandWeg({ ...m, art: "ENV" })).jetztDran?.dringlichkeit === undefined);
 
-  const b = { ohneEmpfaenger: false, workerAusgefallen: false, nichtZugestellt: 0, wartend: 0, dmsFehlt: false, dmsOffen: 0, fibuFehlt: false, fibuOffen: 0, anmeldegrenze: false };
+  const b = { ohneEmpfaenger: false, workerAusgefallen: false, nichtZugestellt: 0, wartend: 0, dmsFehlt: false, dmsOffen: 0, fibuFehlt: false, fibuOffen: 0, darfHonorar: true, anmeldegrenze: false };
   pruefe("Betrieb ruhig: „Alles läuft“", kasten("Betrieb ruhig", betriebJetzt(b)).bei === "Niemand");
   pruefe("fehlende Adresse der Buchhaltung: dringend erst, wenn Honorar wartet", kasten("Betrieb FiBu fehlt", betriebJetzt({ ...b, fibuFehlt: true })).dringlichkeit === "wait" && kasten("Betrieb FiBu wartet", betriebJetzt({ ...b, fibuFehlt: true, fibuOffen: 2 })).dringlichkeit === "critical");
   pruefe("mit Adresse heißt es „nachsenden“", /nachsenden$/.test(kasten("Betrieb FiBu offen", betriebJetzt({ ...b, fibuOffen: 1 })).satz));
+  const ohneRecht = kasten("Betrieb FiBu offen, Administrator", betriebJetzt({ ...b, fibuOffen: 1, darfHonorar: false }));
+  pruefe("wer keine Abrechnung öffnen darf, bekommt keinen Knopf dorthin, sondern den Zuständigen genannt", ohneRecht.bei === "Schulleitung" && ohneRecht.ziel === undefined && betriebJetzt({ ...b, fibuOffen: 1 }).ziel?.href === "/verwaltung/honorar/abrechnungen", ohneRecht);
   const viel = kasten("Betrieb viel", betriebJetzt({ ...b, workerAusgefallen: true, dmsFehlt: true, dmsOffen: 3 }));
   pruefe("das Dringendste zuerst, der Rest gezählt (Belege ohne DMS-Adresse nicht doppelt)", viel.dringlichkeit === "critical" && viel.frist === "Danach wartet noch 1 Punkt: Die DMS-Adresse eintragen", viel);
 }
@@ -560,7 +569,7 @@ console.log("\n12. Quelltext: ein Aufbau für alle Seiten");
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 155;
+const ERWARTET = 158;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

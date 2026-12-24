@@ -3,7 +3,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
-import { kmSatzText, leseKmSatz, VERKEHRSMITTEL_NAME_MAX, type FahrtArt, type VerkehrsmittelZeile } from "@/lib/fahrtkosten";
+import { kmSatzText, leseKmSatz, naechsterKmSatz, VERKEHRSMITTEL_NAME_MAX, type FahrtArt, type VerkehrsmittelZeile } from "@/lib/fahrtkosten";
 import { Icon } from "@/components/icons";
 import { Badge } from "@/components/ui/badges";
 import { Blatt } from "@/components/ui/blatt";
@@ -156,13 +156,13 @@ export function VerkehrsmittelZeileKnopf({ v, heute }: { v: VerkehrsmittelZeile 
   const [laeuft, setLaeuft] = useState(false);
   const [meldung, setMeldung] = useState<Meldung | null>(null);
 
-  const kuenftig = v.saetze.filter((s) => s.gueltigAb > heute).at(-1);
+  const kuenftig = naechsterKmSatz(heute, v.saetze);
   const unterzeile =
     v.art === "BELEG"
       ? "Erstattung nach Beleg"
       : [
           v.aktuell === null ? "Heute gilt noch kein Satz" : "Kilometergeld",
-          kuenftig ? `ab ${deutsch(kuenftig.gueltigAb)}: ${kmSatzText(kuenftig.centJeKm)}` : null,
+          kuenftig ? `ab ${deutsch(kuenftig.ab)}: ${kmSatzText(kuenftig.centJeKm)}` : null,
         ]
           .filter(Boolean)
           .join(" · ");

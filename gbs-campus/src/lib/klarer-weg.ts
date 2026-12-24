@@ -688,7 +688,9 @@ export function honorarWeg(
         ? {
             satz: "Der Dozent muss zuerst seine Bankverbindung eintragen",
             bei: "Dozent",
-            unterzeile: "Gesperrt: keine Bankverbindung hinterlegt. Eintragen kann sie nur der Dozent selbst unter „Meine Daten“.",
+            unterzeile: `Gesperrt: keine Bankverbindung hinterlegt. Eintragen kann sie nur der Dozent selbst unter „Meine Daten“.${
+              e.darfGenehmigen ? " Zurückgeben können Sie trotzdem." : ""
+            }`,
             dringlichkeit: "wait",
             ziel: e.akteHref ? { text: "Akte öffnen", href: e.akteHref } : undefined,
           }
@@ -1074,6 +1076,8 @@ export type BetriebsLage = {
   fibuFehlt: boolean;
   /** Genehmigte Abrechnungen, deren Zahlungsbeleg die Finanzbuchhaltung nicht hat. */
   fibuOffen: number;
+  /** Darf der Betrachter Abrechnungen öffnen? Der Administrator meist nicht. */
+  darfHonorar: boolean;
   anmeldegrenze: boolean;
 };
 
@@ -1110,10 +1114,12 @@ export function betriebJetzt(l: BetriebsLage): JetztDran {
   } else if (l.fibuOffen > 0) {
     punkte.push({
       satz: `${anzahl(l.fibuOffen, "Zahlungsbeleg", "Zahlungsbelege")} an die Finanzbuchhaltung nachsenden`,
-      bei: "Sie",
-      unterzeile: "Ohne ihn wird nicht überwiesen. Nachsenden geht in der einzelnen Abrechnung.",
+      bei: l.darfHonorar ? "Sie" : "Schulleitung",
+      unterzeile: l.darfHonorar
+        ? "Ohne ihn wird nicht überwiesen. Nachsenden geht in der einzelnen Abrechnung."
+        : "Ohne ihn wird nicht überwiesen. Die Schulleitung sieht das auf „Heute“ und kann ihn nachsenden. Woran es lag, steht unten.",
       dringlichkeit: "critical",
-      ziel: { text: "Zu den Abrechnungen", href: "/verwaltung/honorar/abrechnungen" },
+      ziel: l.darfHonorar ? { text: "Zu den Abrechnungen", href: "/verwaltung/honorar/abrechnungen" } : undefined,
     });
   }
   if (l.dmsFehlt) {
@@ -1445,8 +1451,8 @@ export function ueberleitungWeg(e: {
 export function unterrichtJetzt(e: {
   semesterId: string;
   einheiten: number;
-  /** Dozenten, die ihren Ausfall gemeldet haben, der nächste Abend zuerst: „Daniel Lehrreich am Dienstag, 12. Januar“. */
-  ausfaelle: readonly string[];
+  /** Gemeldete Ausfälle ohne Entscheidung, kommende zuerst: „Daniel Lehrreich am Dienstag, 12. Januar“. */
+  ausfaelle: readonly { wer: string; vorbei: boolean }[];
   /** Absagen und Verlegungen ohne E-Mail an die Teilnehmer, die eiligste zuerst (`offeneMitteilungen`). */
   mitteilungen: readonly string[];
   /** Gehaltene Einheiten ohne vollständige Anwesenheit; die älteste zuerst. */
@@ -1464,16 +1470,19 @@ export function unterrichtJetzt(e: {
   }
   // Vor allem anderen: Solange niemand entscheidet, glauben die Teilnehmer, dass der Abend stattfindet.
   if (e.ausfaelle.length > 0) {
+    const [a] = e.ausfaelle;
     return {
-      satz: `Entscheiden: ${e.ausfaelle[0]} fällt aus`,
+      satz: a.vorbei ? `Klären: Ausfall gemeldet hatte ${a.wer}` : `Entscheiden: ${a.wer} fällt aus`,
       bei: "Sie",
       unterzeile: [
-        "Absagen, verlegen oder an der Einheit jemand anderen eintragen. Die Teilnehmer wissen noch nichts.",
+        a.vorbei
+          ? "Wer hat unterrichtet? Solange das offen ist, lässt sich für den Abend kein Honorar beantragen."
+          : "Absagen, verlegen oder an der Einheit jemand anderen eintragen. Die Teilnehmer wissen noch nichts.",
         e.ausfaelle.length > 1 ? `Danach noch ${anzahl(e.ausfaelle.length - 1, "weitere Meldung", "weitere Meldungen")}.` : null,
       ]
         .filter(Boolean)
         .join(" "),
-      dringlichkeit: "critical",
+      dringlichkeit: a.vorbei ? "wait" : "critical",
     };
   }
   // Wer nichts davon weiß, steht am Abend vor verschlossener Tür.

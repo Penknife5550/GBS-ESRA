@@ -81,7 +81,7 @@ export function StundenplanClient({
   mailHref: string | null;
   /** Absagen und Verlegungen, zu denen die E-Mail an die Teilnehmer noch fehlt. */
   mitteilungen: OffeneMitteilung[];
-  /** Dozenten, die für einen kommenden Abend „Ich falle aus“ gemeldet haben. */
+  /** „Ich falle aus“-Meldungen, über die noch niemand entschieden hat; die kommenden Abende zuerst. */
   ausfaelle: AusfallMeldung[];
   /** Unter der Liste, etwa die Anwesenheit je Teilnehmer. */
   children?: ReactNode;
@@ -143,12 +143,16 @@ export function StundenplanClient({
     setVorhaben({ art, abend, nur });
   }
 
-  /** „Kommt doch“: Der Dozent hat angerufen, die Meldung gilt nicht mehr. */
+  /** „Kommt doch“ oder „Hat doch unterrichtet“: Die Meldung gilt nicht mehr. */
   async function kommtDoch(a: AusfallMeldung) {
     setMeldung(null);
     const antwort = await sendeAnfrage("/api/stundenplan/ausfall", { methode: "DELETE", rumpf: { terminIds: a.terminIds } });
     if (!antwort.ok) return setMeldung({ art: "fehler", text: antwort.meldung });
-    erledigt(`${a.dozentName} unterrichtet am ${tagLang(a.beginn)} wie geplant.`);
+    erledigt(
+      a.vorbei
+        ? `Festgehalten: ${a.dozentName} hat am ${tagLang(a.beginn)} unterrichtet.`
+        : `${a.dozentName} unterrichtet am ${tagLang(a.beginn)} wie geplant.`,
+    );
   }
 
   /** Was sich zu einer Ausfallmeldung entscheiden lässt. */
@@ -157,18 +161,20 @@ export function StundenplanClient({
     return (
       <>
         <button type="button" onClick={() => kommtDoch(a)} className={knopf("sekundaer")}>
-          Kommt doch
+          {a.vorbei ? "Hat doch unterrichtet" : "Kommt doch"}
         </button>
         <button type="button" onClick={() => setBearbeiten(a.terminIds[0])} className={knopf("sekundaer")}>
           Vertretung eintragen
         </button>
         {abend && (
           <>
-            <button type="button" onClick={() => plane("verlegen", abend, a.terminIds)} className={knopf("sekundaer")}>
-              Verlegen …
-            </button>
+            {!a.vorbei && (
+              <button type="button" onClick={() => plane("verlegen", abend, a.terminIds)} className={knopf("sekundaer")}>
+                Verlegen …
+              </button>
+            )}
             <button type="button" onClick={() => plane("absagen", abend, a.terminIds)} className={knopf("primaer")}>
-              Absagen …
+              {a.vorbei ? "Ist ausgefallen …" : "Absagen …"}
             </button>
           </>
         )}
@@ -241,7 +247,7 @@ export function StundenplanClient({
   const dran = unterrichtJetzt({
     semesterId: rahmen.id,
     einheiten: einheiten.length,
-    ausfaelle: ausfaelle.map((a) => `${a.dozentName} am ${tagLang(a.beginn)}`),
+    ausfaelle: ausfaelle.map((a) => ({ wer: `${a.dozentName} am ${tagLang(a.beginn)}`, vorbei: a.vorbei })),
     mitteilungen: mitteilungen.map((m) => m.satz),
     offen: offene.map((e) => [e.kurz, e.fach].filter(Boolean).join(" ")),
     ohneZuordnung: ohneZuordnung.length,
@@ -544,7 +550,7 @@ function EinheitZeile({ e, onOeffnen, onErfassen }: { e: Einheit; onOeffnen: () 
           {e.dozentName ?? "ohne Dozent"}
           {e.ausfallGemeldet && (
             <span className="mt-0.5 block">
-              <StatusPunkt ton="rot">kann nicht</StatusPunkt>
+              <StatusPunkt ton="rot">{e.kommend ? "kann nicht" : "Ausfall ungeklärt"}</StatusPunkt>
             </span>
           )}
           {e.abrechnung && <span className="block text-xs">abgerechnet</span>}

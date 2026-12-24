@@ -27,6 +27,7 @@ import {
   nachversandErgebnis,
   pruefeAbrechnungNachversand,
   statusFuer,
+  stornoRueckfrage,
 } from "../src/lib/honorar-korrektur";
 import { honorarWeg } from "../src/lib/klarer-weg";
 import { erzeugePdf } from "../src/lib/pdf";
@@ -385,7 +386,7 @@ const ohneIban = honorarWeg({
 pruefe(
   "ohne Bankverbindung gibt es kein „Genehmigen“, sondern den sichtbaren Grund — ohne role=\"alert\"",
   // Der Knopf hängt an der Bankverbindung, und er steht nur an dieser einen Stelle.
-  /a\.status === "OFFEN" && sperre === null && a\.hatBankverbindung \? \(\s*<Entscheiden\s/.test(detailSeite) &&
+  /genehmigbar=\{a\.hatBankverbindung\}/.test(detailSeite) &&
     detailSeite.split("<Entscheiden").length === 2 &&
     /hatBankverbindung: a\.hatBankverbindung,/.test(detailSeite) &&
     /^Gesperrt: keine Bankverbindung hinterlegt\./.test(ohneIban?.unterzeile ?? "") &&
@@ -396,7 +397,8 @@ pruefe(
   /unter „Meine Daten“/.test(ohneIban?.unterzeile ?? "") &&
     ohneIban?.bei === "Dozent" &&
     ohneIban?.ziel?.href === "/verwaltung/personen/dozent-1" &&
-    /akteHref: hatRecht\(benutzer, RECHT\.PERSON_LESEN_ALLE\) \? `\/verwaltung\/personen\/\$\{a\.dozentId\}` : null/.test(detailSeite),
+    /const akteHref = hatRecht\(benutzer, RECHT\.PERSON_LESEN_ALLE\) \? `\/verwaltung\/personen\/\$\{a\.dozentId\}` : null/.test(detailSeite) &&
+    /\{!a\.hatBankverbindung && akteHref && \(\s*<Link href=\{akteHref\}/.test(detailSeite),
 );
 pruefe(
   "ohne Adresse zeigt die Detailseite statt „Beleg erneut senden“ den Grund, je Ziel für sich",
@@ -408,6 +410,31 @@ pruefe(
   "fehlt der Beleg der Buchhaltung, ist Nachsenden die Hauptaktion und nicht „Als ausgezahlt markieren“",
   /const belegFehlt = a\.status === "FREIGEGEBEN" && a\.fibuGesendetAm === null;/.test(detailSeite) &&
     /\) : belegFehlt \? \(\s*fibu !== null && darfNachsenden \? nachsenden\("FIBU", true\) : undefined/.test(detailSeite),
+);
+pruefe(
+  "ohne Bankverbindung bleibt „Zurückgeben“ stehen, nur „Genehmigen“ fehlt",
+  /a\.status === "OFFEN" && sperre === null \? \(\s*<>\s*<Entscheiden/.test(detailSeite) &&
+    /\{genehmigbar && \(\s*<button type="button" onClick=\{genehmigen\}/.test(lies("src/app/verwaltung/honorar/abrechnungen/[id]/entscheiden.tsx")),
+);
+{
+  const eigene = stornoRueckfrage({ gesamt: "300 €", abende: 5, fahrten: 0, belege: 0, selbstEingereicht: false });
+  const antrag = { gesamt: "412,50 €", abende: 5, fahrten: 3, belege: 1, selbstEingereicht: true };
+  const text = stornoRueckfrage(antrag);
+  pruefe("Storno einer Abrechnung der Schule: Umfang, wieder offene Abende, kein Wort von Belegen", /5 Abende, 300 €/.test(eigene) && /wieder offen/.test(eigene) && !/Beleg|Nachricht/.test(eigene), eigene);
+  pruefe(
+    "Storno eines Antrags des Dozenten nennt Fahrten, Belege und dass er keine Nachricht bekommt",
+    /5 Abende, 412,50 €/.test(text) && /3 eingetragene Fahrten und 1 hochgeladener Beleg\./.test(text) && /Eine Nachricht bekommt er nicht/.test(text),
+    text,
+  );
+  pruefe(
+    "ohne Fahrten bleibt der Satz weg, ein reiner Fahrtkosten-Antrag nennt keine „0 Abende“",
+    !/Fahrtkosten:|0 /.test(stornoRueckfrage({ ...antrag, gesamt: "225 €", fahrten: 0, belege: 0 }).replace("Honorar und Fahrtkosten", "")) && /stornieren \(20,40 €\)/.test(stornoRueckfrage({ ...antrag, gesamt: "20,40 €", abende: 0 })),
+  );
+  pruefe("die Detailseite fragt damit nach", /rueckfrage=\{stornoRueckfrage\(\{[\s\S]*?selbstEingereicht: a\.selbstEingereicht,/.test(detailSeite));
+}
+pruefe(
+  "Altbestand: Was schon an das DMS-Postfach ging, war die Zahlungsanweisung und wird nicht noch einmal gesendet",
+  /UPDATE "honorar_abrechnungen" SET "eingereichtAm" = "erstelltAm", "fibuGesendetAm" = "dmsGesendetAm";/.test(lies("prisma/migrations/20261224150000_honorar_antrag_fahrtkosten/migration.sql")),
 );
 const abrechnenKnopf = lies("src/app/verwaltung/honorar/abrechnungen/abrechnen-knopf.tsx");
 const uebersichtAbr = lies("src/app/verwaltung/honorar/abrechnungen/page.tsx");
@@ -459,7 +486,7 @@ pruefe(
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 90;
+const ERWARTET = 96;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

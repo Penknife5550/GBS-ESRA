@@ -151,7 +151,7 @@ export default async function StundenplanSeite({
     : [];
   const ausfaelle = gruppiereAusfaelle(
     termineRoh
-      .filter((t) => t.ausfallGemeldetAm !== null && findetStatt(t) && !terminVergangen(t.beginn, jetzt))
+      .filter((t) => t.ausfallGemeldetAm !== null && findetStatt(t))
       .map((t) => ({
         id: t.id,
         semesterId: semester.id,
@@ -160,6 +160,7 @@ export default async function StundenplanSeite({
         dozentName: t.dozent ? `${t.dozent.vorname} ${t.dozent.nachname}` : "Der Dozent",
         fach: t.kurseinheit?.fach.bezeichnung ?? null,
       })),
+    jetzt,
   );
   const mailFehlt = new Set(mitteilungen.flatMap((m) => m.stand.map((s) => s.id)));
   const abende: AbendAnzeige[] = gruppiereAbende(termineRoh, jetzt).map((abend) => ({
@@ -200,7 +201,7 @@ export default async function StundenplanSeite({
       }),
       kommend: !terminVergangen(t.beginn, jetzt),
       abgesagt: t.abgesagtAm !== null,
-      ausfallGemeldet: t.ausfallGemeldetAm !== null && !t.abgesagtAm && !terminVergangen(t.beginn, jetzt),
+      ausfallGemeldet: t.ausfallGemeldetAm !== null && !t.abgesagtAm,
       verlegt: t.verlegtVon && !t.abgesagtAm ? verlegtText(t.verlegtVon, t.beginn) : null,
       hinweis: t.aenderungHinweis,
       onlineLink: t.onlineLink,

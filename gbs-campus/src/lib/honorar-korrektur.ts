@@ -85,6 +85,32 @@ export function dozentWechselSperre(
   return "Dieser Abend ist bereits in einer genehmigten Abrechnung enthalten — die Dozentenzuordnung lässt sich nicht mehr ändern.";
 }
 
+/**
+ * Die Rückfrage vor dem Storno. Bei einem Antrag, den der Dozent selbst gestellt
+ * hat, gehen auch seine Fahrten und hochgeladenen Belege verloren, und er erfährt
+ * es nicht von allein — das muss dastehen, bevor jemand zustimmt.
+ */
+export function stornoRueckfrage(a: { gesamt: string; abende: number; fahrten: number; belege: number; selbstEingereicht: boolean }): string {
+  const zahl = (n: number, eins: string, viele: string) => (n === 1 ? `1 ${eins}` : `${n} ${viele}`);
+  const umfang = [a.abende > 0 ? zahl(a.abende, "Abend", "Abende") : null, a.gesamt].filter(Boolean).join(", ");
+  if (!a.selbstEingereicht) {
+    return (
+      `Abrechnung stornieren (${umfang})? Sie wird gelöscht, ihre Abende sind danach wieder offen und lassen sich neu ` +
+      "abrechnen — z. B. nach einer Korrektur der Dozentenzuordnung im Stundenplan. Der Vorgang steht im Protokoll."
+    );
+  }
+  const verloren = [
+    a.fahrten > 0 ? zahl(a.fahrten, "eingetragene Fahrt", "eingetragene Fahrten") : null,
+    a.belege > 0 ? zahl(a.belege, "hochgeladener Beleg", "hochgeladene Belege") : null,
+  ].filter(Boolean);
+  return (
+    `Den Antrag des Dozenten stornieren (${umfang})? Er wird gelöscht` +
+    (verloren.length > 0 ? `, samt Fahrtkosten: ${verloren.join(" und ")}. Der Dozent müsste alles neu eintragen.` : ".") +
+    " Eine Nachricht bekommt er nicht, bitte sagen Sie ihm Bescheid." +
+    "\n\nHonorar und Fahrtkosten sind danach wieder offen. Der Vorgang steht im Protokoll."
+  );
+}
+
 // -----------------------------------------------------------------------------
 // Belegversand und Nachversand (M12)
 // -----------------------------------------------------------------------------

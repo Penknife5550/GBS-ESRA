@@ -260,23 +260,25 @@ export default async function HeuteSeite() {
     });
   }
 
-  // Ein Dozent kann nicht: Bis die Schule entscheidet, rechnen alle mit dem Abend.
+  // Ein Dozent kann nicht: Bis die Schule entscheidet, rechnen alle mit dem Abend — und danach weiß niemand, wer ihn gehalten hat.
   const ausfall = aufteilen(ausfaelle, HOECHSTENS_JE_ART);
   for (const a of ausfall.einzeln) {
     aufgaben.push({
       schluessel: `ausfall-${a.terminIds[0]}`,
       icon: "person-entfernen",
-      ton: "rot",
-      titel: `${a.dozentName} fällt am ${tagLang(a.beginn)} aus`,
-      text: `${a.einheiten} · absagen, verlegen oder eine Vertretung eintragen`,
-      knopf: { text: "Entscheiden", href: `/verwaltung/stundenplan?semester=${a.semesterId}` },
+      ton: a.vorbei ? "gelb" : "rot",
+      titel: a.vorbei ? `Wer hat am ${tagLang(a.beginn)} unterrichtet?` : `${a.dozentName} fällt am ${tagLang(a.beginn)} aus`,
+      text: a.vorbei
+        ? `${a.dozentName} hatte den Ausfall gemeldet · ${a.einheiten} · bis zur Klärung gibt es dafür kein Honorar`
+        : `${a.einheiten} · absagen, verlegen oder eine Vertretung eintragen`,
+      knopf: { text: a.vorbei ? "Klären" : "Entscheiden", href: `/verwaltung/stundenplan?semester=${a.semesterId}` },
     });
   }
   if (ausfall.rest.length > 0) {
     aufgaben.push({
       schluessel: "ausfall-rest",
       icon: "person-entfernen",
-      ton: "rot",
+      ton: ausfall.rest.some((a) => !a.vorbei) ? "rot" : "gelb",
       titel: anzahl(ausfall.rest.length, "weiterer Ausfall gemeldet", "weitere Ausfälle gemeldet"),
       text: ausfall.rest.map((a) => `${a.dozentName}, ${tagMonat(a.beginn)}`).join(" · "),
       knopf: { text: "Stundenplan", href: `/verwaltung/stundenplan?semester=${ausfall.rest[0].semesterId}` },

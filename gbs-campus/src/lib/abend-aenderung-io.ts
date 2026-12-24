@@ -609,12 +609,20 @@ async function aendereAbmeldung(
   return { abgemeldet: !kommt };
 }
 
-/** Löscht Abmeldungen und Ausfallmeldungen, deren Abend länger als `tage` zurückliegt (Aufräumlauf). */
+/**
+ * Löscht Abmeldungen und Ausfallmeldungen, deren Abend länger als `tage`
+ * zurückliegt (Aufräumlauf). Eine Ausfallmeldung geht nur, wenn der Abend
+ * abgesagt ist: Ohne sie zählte ein ungeklärter Abend auf einmal als gehalten
+ * und ließe sich abrechnen (`TERMIN_FUERS_HONORAR`).
+ */
 export async function raeumeAbmeldungenAuf(tage: number, jetzt: Date): Promise<number> {
   const beginn = { lt: new Date(jetzt.getTime() - tage * TAG_MS) };
   const [teilnehmer, dozenten] = await Promise.all([
     prisma.abendAbmeldung.deleteMany({ where: { termin: { beginn } } }),
-    prisma.unterrichtstermin.updateMany({ where: { beginn, ausfallGemeldetAm: { not: null } }, data: { ausfallGemeldetAm: null } }),
+    prisma.unterrichtstermin.updateMany({
+      where: { beginn, ausfallGemeldetAm: { not: null }, abgesagtAm: { not: null } },
+      data: { ausfallGemeldetAm: null },
+    }),
   ]);
   return teilnehmer.count + dozenten.count;
 }

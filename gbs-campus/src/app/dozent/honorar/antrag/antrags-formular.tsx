@@ -46,6 +46,9 @@ type Fahrt = {
 type Tag = { dabei: boolean; fahrten: Fahrt[] };
 type FahrtFehler = { mittel?: string; km?: string; betrag?: string; beleg?: string };
 
+/** Fahrt aus einem zurückgegebenen Antrag, während die Schule alle Verkehrsmittel abgeschaltet hat. */
+const NICHTS_ZUR_WAHL = "Dafür steht gerade kein Verkehrsmittel zur Wahl. Bitte entfernen Sie die Fahrt.";
+
 const FELD = "mt-1 h-11 w-full rounded-lg border bg-card px-3 text-base sm:text-sm lg:h-10";
 const feld = (fehler?: string) => `${FELD} ${fehler ? "border-critical" : "border-ink-2"}`;
 
@@ -147,7 +150,7 @@ export function AntragsFormular({
 
   function fehlerVon(tag: string, f: Fahrt): FahrtFehler {
     const v = mittel(f.verkehrsmittelId);
-    if (!v) return { mittel: "Bitte wählen." };
+    if (!v) return { mittel: verkehrsmittel.length > 0 ? "Bitte wählen." : NICHTS_ZUR_WAHL };
     if (v.art === "BELEG") {
       const betrag = leseBetrag(f.betrag);
       return {
@@ -273,7 +276,9 @@ export function AntragsFormular({
     >
       {verkehrsmittel.length === 0 ? (
         <Hinweis className="mb-6">
-          Fahrtkosten lassen sich gerade nicht beantragen: Die Schule hat noch kein Verkehrsmittel eingerichtet.
+          {alleFahrten.length > 0
+            ? "Fahrtkosten lassen sich gerade nicht beantragen: Die Schule bietet zurzeit kein Verkehrsmittel an. Entfernen Sie bitte die Fahrten, das Honorar können Sie dann einreichen."
+            : "Fahrtkosten lassen sich gerade nicht beantragen: Die Schule bietet zurzeit kein Verkehrsmittel an."}
         </Hinweis>
       ) : (
         moeglich.length > 1 && (
@@ -341,7 +346,8 @@ export function AntragsFormular({
                 (t.fahrtSchonBeantragt ? (
                   <p className="mt-3 border-t border-hairline pt-3 text-sm text-ink-2">Fahrtkosten für diesen Tag sind schon beantragt.</p>
                 ) : (
-                  verkehrsmittel.length > 0 && (
+                  // Auch ohne Auswahl: Eine Fahrt, die im Antrag steht, muss sich entfernen lassen.
+                  (verkehrsmittel.length > 0 || fahrten.length > 0) && (
                     <div className="mt-3 grid gap-4 border-t border-hairline pt-3">
                       {fahrten.map((f, i) => {
                         const v = mittel(f.verkehrsmittelId);
@@ -352,48 +358,55 @@ export function AntragsFormular({
                         return (
                           <fieldset key={f.schluessel} className={i > 0 ? "border-t border-dashed border-ink-3/60 pt-4" : ""}>
                             <legend className="sr-only">{`Fahrt ${i + 1} am ${datumText}`}</legend>
-                            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8.5rem_minmax(0,1.2fr)]">
-                              <MittelWahl
-                                id={`${id}-mittel`}
-                                verkehrsmittel={verkehrsmittel}
-                                wert={f.verkehrsmittelId}
-                                fehler={probleme.mittel}
-                                onWahl={(verkehrsmittelId) => aendereFahrt(t.tag, f.schluessel, () => ({ verkehrsmittelId }))}
-                              />
-                              {v?.art === "BELEG" ? (
-                                <div>
-                                  <label htmlFor={`${id}-betrag`} className="text-sm text-ink-2">
-                                    Betrag in €
-                                  </label>
-                                  <input
-                                    id={`${id}-betrag`}
-                                    inputMode="decimal"
-                                    autoComplete="off"
-                                    placeholder="12,50"
-                                    value={f.betrag}
-                                    aria-invalid={probleme.betrag ? true : undefined}
-                                    onChange={(e) => {
-                                      const betrag = e.target.value;
-                                      aendereFahrt(t.tag, f.schluessel, () => ({ betrag }));
-                                    }}
-                                    className={`${feld(probleme.betrag)} tabular-nums`}
-                                  />
-                                </div>
-                              ) : (
-                                <KmFeld
-                                  id={`${id}-km`}
-                                  wert={f.km}
-                                  fehler={probleme.km}
-                                  onEingabe={(km) => aendereFahrt(t.tag, f.schluessel, () => ({ km }))}
+                            {verkehrsmittel.length === 0 ? (
+                              <p className="text-sm text-ink">
+                                {f.strecke && <span className="font-semibold">{`${f.strecke}: `}</span>}
+                                {NICHTS_ZUR_WAHL}
+                              </p>
+                            ) : (
+                              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8.5rem_minmax(0,1.2fr)]">
+                                <MittelWahl
+                                  id={`${id}-mittel`}
+                                  verkehrsmittel={verkehrsmittel}
+                                  wert={f.verkehrsmittelId}
+                                  fehler={probleme.mittel}
+                                  onWahl={(verkehrsmittelId) => aendereFahrt(t.tag, f.schluessel, () => ({ verkehrsmittelId }))}
                                 />
-                              )}
-                              <StreckeFeld
-                                id={`${id}-strecke`}
-                                wert={f.strecke}
-                                onEingabe={(strecke) => aendereFahrt(t.tag, f.schluessel, () => ({ strecke }))}
-                              />
-                            </div>
-                            {(probleme.mittel ?? probleme.km ?? probleme.betrag) && (
+                                {v?.art === "BELEG" ? (
+                                  <div>
+                                    <label htmlFor={`${id}-betrag`} className="text-sm text-ink-2">
+                                      Betrag in €
+                                    </label>
+                                    <input
+                                      id={`${id}-betrag`}
+                                      inputMode="decimal"
+                                      autoComplete="off"
+                                      placeholder="12,50"
+                                      value={f.betrag}
+                                      aria-invalid={probleme.betrag ? true : undefined}
+                                      onChange={(e) => {
+                                        const betrag = e.target.value;
+                                        aendereFahrt(t.tag, f.schluessel, () => ({ betrag }));
+                                      }}
+                                      className={`${feld(probleme.betrag)} tabular-nums`}
+                                    />
+                                  </div>
+                                ) : (
+                                  <KmFeld
+                                    id={`${id}-km`}
+                                    wert={f.km}
+                                    fehler={probleme.km}
+                                    onEingabe={(km) => aendereFahrt(t.tag, f.schluessel, () => ({ km }))}
+                                  />
+                                )}
+                                <StreckeFeld
+                                  id={`${id}-strecke`}
+                                  wert={f.strecke}
+                                  onEingabe={(strecke) => aendereFahrt(t.tag, f.schluessel, () => ({ strecke }))}
+                                />
+                              </div>
+                            )}
+                            {verkehrsmittel.length > 0 && (probleme.mittel ?? probleme.km ?? probleme.betrag) && (
                               <p className="mt-1.5 text-sm font-medium text-critical">{probleme.mittel ?? probleme.km ?? probleme.betrag}</p>
                             )}
                             {v?.art === "BELEG" && (
@@ -430,7 +443,7 @@ export function AntragsFormular({
                           </fieldset>
                         );
                       })}
-                      {fahrten.length < FAHRTEN_JE_TAG_MAX && (
+                      {verkehrsmittel.length > 0 && fahrten.length < FAHRTEN_JE_TAG_MAX && (
                         <button
                           type="button"
                           onClick={() =>

@@ -329,7 +329,7 @@ Zusammengetragen aus [`UEBERGABE.md`](UEBERGABE.md). Der Laientest ist nur der e
 
 ### Inhalt und Daten
 - [ ] Laientest durchgeführt, Blocker-Findings behoben
-- [ ] Durchstich gegen das gebaute Image grün (Soll 934) und `npm run pruefen:db` grün — zuletzt am 24.12.2026,
+- [ ] Durchstich gegen das gebaute Image grün (Soll 936) und `npm run pruefen:db` grün — zuletzt am 24.12.2026,
   siehe [`UEBERGABE.md`](UEBERGABE.md)
 - [ ] Handprüfungen aus Teil 5 erledigt
 - [ ] Mindestens **ein Semester** in der Produktivdatenbank angelegt und als laufend gesetzt (bei leerer
@@ -439,6 +439,8 @@ dort seinen `__Host-`-Namen.
   mit einem Teilnehmerkonto prüfen: Die Freigabe regelt Teams, nicht das Portal.
 - [ ] Als Dozent am Handy eine Fahrkarte fotografieren und an den Antrag hängen.
 - [ ] Als Dozent „Ich falle aus“ tippen: Die Schule bekommt eine E-Mail und sieht es auf „Heute“. „Ich komme doch“ nimmt es zurück.
+- [ ] Bleibt so eine Meldung über den Abend hinaus liegen, fragt „Heute“ „Wer hat am … unterrichtet?“, und der Dozent kann den Abend
+  erst beantragen, wenn das geklärt ist.
 - [ ] Nach einer IBAN-Änderung in „Meine Daten“ geht die Hinweis-Mail an die hinterlegte Adresse (im Test: Log).
 - [ ] Die Einladung und die Erinnerungen der Überleitung nennen die Antwortfrist.
 
