@@ -119,10 +119,9 @@ export function pruefeHilfeAnfrage(eingabe: HilfeAnfrage): HilfeErgebnis {
 /**
  * Die Platzhalterwerte der Meldung.
  *
- * Der Versand läuft über eine Vorlage aus `email_vorlagen`, damit der Text ohne
- * Deploy änderbar bleibt. Ohne diese Werte stünde in einer selbst angelegten
- * Vorlage zwar ein schöner Satz, aber nicht, um wen es geht — die Meldung wäre
- * unbrauchbar, ohne dass es jemandem auffiele.
+ * Der Text steht im Mailkatalog und lässt sich in den Einstellungen anpassen;
+ * Name und Erreichbarkeit sind dort Pflicht. Sonst stünde in der Meldung zwar ein
+ * schöner Satz, aber nicht, um wen es geht.
  */
 export function hilfeWerte(anfrage: GepruefteAnfrage): Record<string, string> {
   return {
@@ -131,35 +130,4 @@ export function hilfeWerte(anfrage: GepruefteAnfrage): Record<string, string> {
     bisherigeEmail: anfrage.bisherigeEmail ?? "unbekannt",
     mitteilung: anfrage.nachricht ?? "—",
   };
-}
-
-/**
- * Der Meldungstext für Schulleitung und Verwaltung.
- *
- * Bewusst mit dem ausdrücklichen Hinweis, dass die Angaben ungeprüft sind: Die
- * Meldung kommt aus einem öffentlichen Formular, jeder kann jeden Namen
- * eintragen. Wer daraufhin eine Adresse ändert, muss wissen, dass er die Person
- * vorher erkennen muss.
- */
-export function hilfeMeldung(anfrage: GepruefteAnfrage): string {
-  const werte = hilfeWerte(anfrage);
-  const zeilen = [
-    `${werte.name} kommt nicht mehr ins Portal.`,
-    "",
-    `Erreichbar unter: ${werte.erreichbar}`,
-    `Bisher hinterlegte Adresse laut eigener Angabe: ${werte.bisherigeEmail}`,
-  ];
-
-  if (anfrage.nachricht) {
-    zeilen.push("", "Mitteilung:", anfrage.nachricht);
-  }
-
-  zeilen.push(
-    "",
-    "ACHTUNG: Diese Angaben stammen aus einem öffentlichen Formular und sind ungeprüft.",
-    "Bitte erst die Person erkennen (Anruf, persönlich), dann unter Verwaltung → Personen die",
-    "E-Mail-Adresse ändern und den Anmeldelink schicken.",
-  );
-
-  return zeilen.join("\n");
 }

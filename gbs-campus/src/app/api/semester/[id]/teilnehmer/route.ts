@@ -5,6 +5,7 @@ import { pruefeZugriff, type AngemeldeteBenutzer } from "@/lib/berechtigung";
 import { protokolliere } from "@/lib/audit";
 import { erfolg, fehler } from "@/lib/api";
 import { RECHT, ROLLE } from "@/lib/constants";
+import { dabeiAbBeiEintritt } from "@/lib/stundenplan-io";
 import { ladeUebernahmeKandidat, teileNochNichtZugeordnete } from "@/lib/teilnehmerliste";
 
 /** Ohne Rumpf (oder `{}`) die Sammelübernahme, mit `{ personId }` die Einzelübernahme. */
@@ -117,8 +118,9 @@ async function uebernimmEinzeln(
     if (!kandidat) return { status: "nicht_offen" as const };
     if (!kandidat.teilnahmeform) return { status: "ohne_form" as const };
 
+    const dabeiAb = await dabeiAbBeiEintritt(tx, semester.id, new Date());
     const angelegt = await tx.teilnahme.createManyAndReturn({
-      data: [{ personId, semesterId: semester.id, teilnahmeform: kandidat.teilnahmeform }],
+      data: [{ personId, semesterId: semester.id, teilnahmeform: kandidat.teilnahmeform, dabeiAb }],
       skipDuplicates: true,
       select: { id: true },
     });

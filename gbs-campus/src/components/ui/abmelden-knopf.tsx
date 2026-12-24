@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { sendeAnfrage } from "@/lib/api-client";
+import { knopf } from "@/components/ui/knopf";
 
 /**
  * Abmelden. Fehlte vorher vollständig — in einer Schule mit geteiltem iPad und
@@ -42,12 +43,12 @@ export function AbmeldenKnopf() {
         type="button"
         disabled={laeuft}
         onClick={abmelden}
-        className="rounded-lg border border-input px-4 py-2 text-sm font-medium disabled:opacity-60"
+        className={knopf("sekundaer")}
       >
         {laeuft ? "Wird abgemeldet …" : "Abmelden"}
       </button>
       {fehler && (
-        <span role="alert" className="max-w-[16rem] text-right text-xs text-credo-rot">
+        <span role="alert" className="max-w-[16rem] text-right text-xs text-critical">
           {fehler}
         </span>
       )}

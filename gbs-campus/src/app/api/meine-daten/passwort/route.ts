@@ -7,7 +7,7 @@ import { erfolg, fehler } from "@/lib/api";
 import { MAIL_VORLAGE, RECHT } from "@/lib/constants";
 import { zahl } from "@/lib/einstellungen";
 import { hashePasswort, pruefePasswort } from "@/lib/passwort";
-import { fuelleVorlage, sendeMail } from "@/lib/mailer";
+import { versendeVorlage } from "@/lib/mail-vorlagen-io";
 import { sitzungAnlegen } from "@/lib/session";
 
 const schema = z.object({ passwort: z.string() });
@@ -132,21 +132,11 @@ async function benachrichtige(auftrag: {
   email: string;
   vorgang: string;
 }): Promise<boolean> {
-  try {
-    const vorlage = await prisma.emailVorlage.findUnique({ where: { code: MAIL_VORLAGE.PASSWORT_GEAENDERT } });
-    const werte = { vorname: auftrag.vorname, vorgang: auftrag.vorgang };
-    const versand = await sendeMail({
-      an: auftrag.email,
-      personId: auftrag.personId,
-      vorlageCode: MAIL_VORLAGE.PASSWORT_GEAENDERT,
-      betreff: fuelleVorlage(vorlage?.betreff ?? "Ihr Passwort wurde geändert", werte),
-      text: fuelleVorlage(vorlage?.textMd ?? "Hallo {{vorname}},\n\nfür Ihr Konto wurde {{vorgang}}.", werte),
-    });
-    return versand.gesendet;
-  } catch (ausnahme) {
-    // Der Hinweis ist wichtig, aber er darf die bereits gespeicherte Änderung
-    // nicht zurücknehmen. Fehlversand steht im Versandprotokoll.
-    console.error("[PASSWORT] Hinweis konnte nicht verschickt werden:", auftrag.personId, ausnahme);
-    return false;
-  }
+  const { gesendet } = await versendeVorlage({
+    code: MAIL_VORLAGE.PASSWORT_GEAENDERT,
+    an: auftrag.email,
+    personId: auftrag.personId,
+    werte: { vorname: auftrag.vorname, vorgang: auftrag.vorgang },
+  });
+  return gesendet;
 }

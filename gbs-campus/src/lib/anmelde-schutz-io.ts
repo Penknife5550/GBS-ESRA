@@ -15,7 +15,7 @@
  */
 
 import { prisma } from "@/lib/db";
-import { MAIL_VORLAGE, ROLLE, STUNDE_MS, TAG_MS } from "@/lib/constants";
+import { MAIL_VORLAGE, STUNDE_MS, TAG_MS } from "@/lib/constants";
 import { zahl } from "@/lib/einstellungen";
 import { drosselUeberschritten } from "@/lib/magic-link";
 import { sendeAnRollen } from "@/lib/verteiler";
@@ -102,18 +102,7 @@ export async function warneBeiGesamtgrenze(fenster: Fenster, grenzen: Grenzen): 
     if (await drosselUeberschritten(SCHLUESSEL_WARNUNG, 1, 60)) return;
     const grenze = grenzeAlsText(fenster, grenzen);
     const link = `${process.env.APP_URL ?? ""}/verwaltung/anmeldungen`;
-    await sendeAnRollen({
-      rollen: [ROLLE.SCHULLEITER, ROLLE.VERWALTUNG],
-      vorlageCode: MAIL_VORLAGE.ANMELDUNG_GEDROSSELT,
-      werte: { grenze, link },
-      ersatzBetreff: "Anmeldeformular: ungewöhnlich viele Anmeldungen",
-      ersatzText:
-        `Im öffentlichen Anmeldeformular ist die Obergrenze erreicht: ${grenze}. Weitere Anmeldungen ` +
-        "werden vorerst abgewiesen; die Absender sehen den Hinweis, es später erneut zu versuchen.\n\n" +
-        `Bitte prüfen Sie die zuletzt eingegangenen Anmeldungen: ${link}\n\n` +
-        "Handelt es sich um echte Bewerbungen, können Sie die Grenze unter Verwaltung → Einstellungen " +
-        "anheben. Diese Nachricht geht höchstens einmal pro Stunde hinaus.",
-    });
+    await sendeAnRollen({ vorlageCode: MAIL_VORLAGE.ANMELDUNG_GEDROSSELT, werte: { grenze, link } });
   } catch (fehler) {
     console.error("[ANMELDESCHUTZ] Warnung an die Verwaltung gescheitert:", fehler);
   }

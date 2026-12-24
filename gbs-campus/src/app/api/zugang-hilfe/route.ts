@@ -5,9 +5,9 @@ import { protokolliere } from "@/lib/audit";
 import { zahl } from "@/lib/einstellungen";
 import { drosselUeberschritten } from "@/lib/magic-link";
 import { drosselSchluesselFuerIp, ermittleRequestKontext } from "@/lib/request-kontext";
-import { ROLLE } from "@/lib/constants";
+import { MAIL_VORLAGE } from "@/lib/constants";
 import { sendeAnRollen } from "@/lib/verteiler";
-import { hilfeMeldung, hilfeWerte, pruefeHilfeAnfrage } from "@/lib/zugang-hilfe";
+import { hilfeWerte, pruefeHilfeAnfrage } from "@/lib/zugang-hilfe";
 
 /**
  * Obergrenzen für die einzelnen Felder — dieselben Werte wie in
@@ -34,12 +34,6 @@ const schema = z.object({
  * Feldgrenzen im Schema den Rest ab.
  */
 const MAX_RUMPF_BYTES = 64 * 1024;
-
-/**
- * Vorlage für die Meldung. Der Code darf in `email_vorlagen` fehlen: Dann
- * greifen `ersatzBetreff`/`ersatzText`, und die Meldung geht trotzdem raus.
- */
-const VORLAGE_CODE = "ZUGANG_HILFE_MELDUNG";
 
 /**
  * Meldung „Ich komme nicht mehr ins Portal".
@@ -110,19 +104,11 @@ export async function POST(request: NextRequest) {
 
   const { werte } = ergebnis;
 
-  // An Schulleitung UND Verwaltung: Wer ausgesperrt ist, darf nicht warten
+  // An Schulleitung UND Verwaltung (Standard im Mailkatalog): Wer ausgesperrt ist, darf nicht warten
   // müssen, bis eine bestimmte Person wieder am Schreibtisch sitzt. Der
   // Verteiler hinterlässt auch dann eine sichtbare Spur in `email_versand`,
   // wenn es niemanden mit diesen Rollen gibt.
-  const versand = await sendeAnRollen({
-    rollen: [ROLLE.SCHULLEITER, ROLLE.VERWALTUNG],
-    vorlageCode: VORLAGE_CODE,
-    werte: hilfeWerte(werte),
-    // Ohne Namen, wie die Vorlage im Seed: Der Betreff steht im
-    // Versandprotokoll und in der Betriebsansicht (Code-Review 4, M6b).
-    ersatzBetreff: "Meldung zum Portalzugang",
-    ersatzText: hilfeMeldung(werte),
-  });
+  const versand = await sendeAnRollen({ vorlageCode: MAIL_VORLAGE.ZUGANG_HILFE_MELDUNG, werte: hilfeWerte(werte) });
 
   // Bewusst OHNE die Angaben aus dem Formular: Hier trägt ein Unangemeldeter
   // Namen, zwei Adressen und eine Telefonnummer beliebiger Dritter ein, und das

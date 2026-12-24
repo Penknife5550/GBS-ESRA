@@ -30,12 +30,12 @@ export function PersonKopf({
   rechts?: ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-card p-5">
+    <div className="rounded-xl bg-card ring-1 ring-hairline p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 gap-4">
           <span
             aria-hidden="true"
-            className="flex h-14 w-14 flex-none items-center justify-center rounded-full bg-primary text-lg font-bold text-primary-foreground"
+            className="flex h-14 w-14 flex-none items-center justify-center rounded-full bg-action text-lg font-bold text-action-foreground"
           >
             {initialen(vorname, nachname)}
           </span>
@@ -44,17 +44,17 @@ export function PersonKopf({
               {vorname} {nachname}
             </h1>
             {badges && <div className="mt-1.5 flex flex-wrap items-center gap-2">{badges}</div>}
-            {kontakt && <div className="mt-1.5 break-words text-sm text-muted-foreground">{kontakt}</div>}
+            {kontakt && <div className="mt-1.5 break-words text-sm text-ink-2">{kontakt}</div>}
           </div>
         </div>
         {rechts && <div className="flex-none">{rechts}</div>}
       </div>
 
       {facts.length > 0 && (
-        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-border pt-4 sm:grid-cols-4">
+        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-hairline pt-4 sm:grid-cols-4">
           {facts.map((f) => (
             <div key={f.bezeichnung} className="min-w-0">
-              <dt className="text-xs font-semibold uppercase tracking-[0.04em] text-muted-foreground">{f.bezeichnung}</dt>
+              <dt className="text-2xs font-semibold uppercase tracking-label text-ink-2">{f.bezeichnung}</dt>
               <dd className="mt-0.5 break-words text-sm font-medium">{f.wert}</dd>
             </div>
           ))}

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { sendeAnfrage } from "@/lib/api-client";
+import { knopf } from "@/components/ui/knopf";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
 
 export type OffenerEmailAntrag = {
@@ -70,14 +71,14 @@ export function EmailAendern({
   }
 
   return (
-    <form onSubmit={beantragen} className="rounded-lg border border-border bg-card p-5">
+    <form onSubmit={beantragen} className="flex flex-col">
       <p className="text-sm">
         Hinterlegt ist <span className="font-medium break-all">{bisherige}</span>. Über diese Adresse läuft
         Ihr Zugang zum Portal.
       </p>
 
       {offenerAntrag && (
-        <p className="mt-4 max-w-prose rounded-lg bg-credo-gelb/15 px-3 py-2 text-sm">
+        <p className="mt-4 max-w-prose rounded-lg bg-wait-soft px-3 py-2 text-sm">
           Es läuft bereits ein Antrag auf{" "}
           <span className="font-medium break-all">{offenerAntrag.neueEmail}</span>. Der Bestätigungslink in
           der Mail an diese Adresse gilt bis {offenerAntrag.gueltigBis}. Bis Sie ihn anklicken, bleibt Ihre
@@ -85,7 +86,7 @@ export function EmailAendern({
         </p>
       )}
 
-      <label htmlFor="neue-email" className="mt-4 block text-sm font-medium">
+      <label htmlFor="neue-email" className="mt-4 block text-sm font-semibold text-ink">
         Neue E-Mail-Adresse
       </label>
       <input
@@ -99,9 +100,9 @@ export function EmailAendern({
           setMeldung(null);
         }}
         aria-describedby="neue-email-hinweis"
-        className="mt-1.5 min-h-11 w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm sm:max-w-md"
+        className="mt-1.5 min-h-11 w-full rounded-lg border border-ink-2 bg-card px-3.5 py-2.5 text-base sm:text-sm"
       />
-      <p id="neue-email-hinweis" className="mt-1 max-w-prose text-xs text-muted-foreground">
+      <p id="neue-email-hinweis" className="mt-1 max-w-prose text-xs text-ink-2">
         Wir schicken einen Bestätigungslink an die neue Adresse. Bis Sie ihn anklicken, bleibt alles beim
         Alten — so kann ein Tippfehler Sie nicht aussperren.
       </p>
@@ -109,12 +110,12 @@ export function EmailAendern({
       <button
         type="submit"
         disabled={laeuft || email.trim().length === 0}
-        className="mt-4 min-h-11 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
+        className={`${knopf("primaer")} mt-4 w-full sm:w-auto sm:self-end`}
       >
         {laeuft ? "Wird gesendet …" : "Bestätigungslink anfordern"}
       </button>
 
-      <MeldungsBox meldung={meldung} className="mt-4 max-w-prose" />
+      <MeldungsBox meldung={meldung} className="mt-4" />
     </form>
   );
 }

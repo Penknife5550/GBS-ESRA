@@ -54,6 +54,7 @@ export function anonymePersonFelder(personId: string, jetzt: Date) {
     ermaessigungCode: null,
     teilnahmeform: null,
     notiz: null,
+    infomailAbbestelltAm: null,
   };
 }
 
@@ -105,6 +106,26 @@ export function betreffSuchbegriffe(person: { vorname: string; nachname: string;
   if (vorname.length > 0 && nachname.length > 0) gruppen.push([vorname, nachname]);
   if (email.includes("@")) gruppen.push([email]);
   return gruppen;
+}
+
+const REGEX_SONDERZEICHEN = /[.*+?^${}()|[\]\\]/g;
+
+/**
+ * Suchmuster für den Klarnamen und die Adresse in einer selbst geschriebenen
+ * Mail („Herzlichen Glückwunsch, Anna Probe!“). Anders als beim Betreff wird dort
+ * nur die Stelle ersetzt, nicht der ganze Text — er ging auch an andere.
+ *
+ * Gültig für `regexp_replace` in Postgres und für `RegExp`. Vor- und Nachname nur
+ * gemeinsam und als ganze Wörter: „Anna Li“ darf „Anna Lindner“ nicht treffen.
+ * Null, wenn es nichts zu suchen gibt.
+ */
+export function textMuster(person: { vorname: string; nachname: string; email: string }): string | null {
+  const woerter = (teile: string[]) =>
+    teile.join(" ").split(/\s+/).map((w) => w.replace(REGEX_SONDERZEICHEN, "\\$&")).join("\\s+");
+  const muster = betreffSuchbegriffe(person).flatMap((begriffe) =>
+    begriffe.length === 2 ? [woerter(begriffe), `${woerter([begriffe[1]])},\\s*${woerter([begriffe[0]])}`] : [woerter(begriffe)],
+  );
+  return muster.length > 0 ? `(?<!\\w)(${muster.join("|")})(?!\\w)` : null;
 }
 
 function gleicherWert(a: unknown, b: unknown): boolean {

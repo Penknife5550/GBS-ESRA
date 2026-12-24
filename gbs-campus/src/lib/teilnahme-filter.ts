@@ -16,6 +16,9 @@
  * mischt diesen Filter ein — `scripts/pruefe-semesterlogik.ts` prüft die
  * bekannten Stellen im Quelltext nach.
  */
+
+import { STATUS } from "@/lib/constants";
+
 export const TEILNAHME_ZAEHLT = { abgemeldetAm: null } as const;
 
 /**
@@ -29,3 +32,12 @@ export const TEILNAHME_ZAEHLT = { abgemeldetAm: null } as const;
  * einschließt.)
  */
 export const PERSON_ZAEHLT_AKTIV = { status: { istAktiv: true } } as const;
+
+/**
+ * Filter „sichtbare Anmeldung": Anmeldungen anonymisierter Personen sind
+ * geschlossen (Code-Review 4, M7) und fallen aus Liste, „Heute" und der Zahl im
+ * Kopf heraus — überall mit demselben Filter, sonst widersprechen sich die Zahlen.
+ */
+export const ANMELDUNG_SICHTBAR = {
+  OR: [{ personId: null }, { person: { statusCode: { not: STATUS.ANONYMISIERT } } }],
+};

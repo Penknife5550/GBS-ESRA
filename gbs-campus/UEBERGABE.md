@@ -1,4 +1,4 @@
-# Übergabe — Stand 19.12.2026
+# Übergabe — Stand 24.12.2026
 
 Diese Datei ist der Einstieg in eine neue Arbeitssitzung. Sie enthält, was man wissen muss, ohne den
 bisherigen Gesprächsverlauf zu kennen: was zuerst zu tun ist, wie man das Projekt zum Laufen bringt,
@@ -13,7 +13,161 @@ Fachliche Fragen beantwortet [`../1_Bauplan.html`](../1_Bauplan.html), technisch
 
 ---
 
-## Neuester Stand (19.12.2026): in Betrieb, Mailversand über die Einstellungen
+## Neuester Stand (24.12.2026, mittags): Infomails und Gruppen
+
+Auftrag des Projektverantwortlichen vom 24.12.: Infomails an einen Kurs, an alle Schüler oder an Interessenten, einfach
+auszuwählen, nachzuverfolgen samt Text beim Schüler und im Gesamtprotokoll; dazu Gruppen, die sich einfach bilden und
+füllen lassen (E-39, E-40 im Bauplan). Beides gab es nicht: Das Recht `MAIL_VERTEILER_SENDEN` hatte keine Funktion.
+Umgesetzt auf dem Branch `claude/dazzling-dirac-of6kbd`. **Merge nach `main` und Deploy stehen aus.**
+
+| Was | Wo |
+|---|---|
+| Schreiben | Personen → „E-Mail an alle“, Unterricht → „E-Mail an alle“, Gruppe, Akte (Menü „…“), Verwaltung → E-Mails |
+| Auswählen | Gruppen als Häkchen, dazu Suche und Filter (Kurs/Semester, Schüler/Hörer, Status), „Alle Treffer“; in der Personenliste ankreuzen, die Auswahl bleibt beim Wechsel der Liste stehen |
+| Gruppen | Personen → Gruppen. Die üblichen ergeben sich von selbst; eigene aus der Liste („Zu Gruppe …“), auf der Gruppenseite oder in der Akte |
+| Nachlesen | Akte → E-Mails (mit Text), Verwaltung → E-Mails (Infomails / Alle E-Mails, Suche, Filter), Protokoll → Infomails, Auskunft Abschnitt 10 |
+
+Aufbau und Regeln im [README](README.md), „Infomails und Gruppen“. **Eine Migration** (`20261224120000_gruppen_infomails`),
+nur ergänzend; geprüft auf leerer Datenbank und auf dem Stand davor.
+
+**Geprüft:** `npm run pruefen` **1960 in 26 Skripten** (neu: `pruefe-infomails.ts`), `pruefen:db` 19 + 18 + 83 + 30 + 36
+(neu: `pruefe-infomails-db.ts`), Image-Build, Durchstich **910/910** (neu: Abschnitt 54 mit echtem Versand über Mailpit).
+Dazu im Browser durchgespielt, 1280 und 390 px, als Schulleitung, Verwaltung, Administrator und Dozent.
+
+**Offen und Grenzen:**
+
+- **Werbung an Interessenten** (etwa „Melden Sie sich zum nächsten Jahrgang an“) braucht nach § 7 UWG eine Einwilligung. Das
+  Anmeldeformular fragt sie nicht ab; der Link zum Abbestellen ersetzt sie nicht. Vor der ersten solchen Mail mit dem
+  Datenschutzbeauftragten klären. Sachliche Auskünfte zur laufenden Anmeldung sind davon nicht betroffen.
+- „Kurs“ meint alle Teilnehmer des Semesters: Eine Einschreibung je Kurs kennt das Portal nicht.
+- Reine Textmails, keine Anhänge.
+- „Verschickt“ heißt, der Mailserver hat angenommen. Rückläufer landen im Postfach der Schule, das Portal liest sie nicht.
+- Automatische Mails stehen ohne Text in der Akte (Anmeldelinks), nur mit Betreff und Zeitpunkt.
+- [`../12_Datenmodell.html`](../12_Datenmodell.html) zeigt den Stand von `main` mit 26 Migrationen; nach dem Merge neu erzeugen.
+
+## Stand 24.12.2026, vormittags: Mailtexte in den Einstellungen und fünf Entscheidungen
+
+Antworten des Projektverantwortlichen auf die offenen Fragen (E-33 bis E-38 im Bauplan), umgesetzt auf dem Branch
+`claude/dazzling-dirac-of6kbd`. **Merge nach `main` und Deploy stehen aus.**
+
+| Entscheidung | Umsetzung |
+|---|---|
+| Mails je Vorgang anpassbar, wie im HR-Portal | Einstellungen → E-Mails: 19 Mails, Filter je Vorgang, Suche, Vorschau, Testmail, Empfänger, An/Aus, Standardtext. Aufbau im [README](README.md), „Automatische Mails“. |
+| Absage bei Ablehnung | Mail `ANMELDUNG_ABGELEHNT`, ohne den internen Grund, im Einzelfall abwählbar. |
+| „Angenommen“ → „Aktiv“ | `aktiviereAngenommene` (`src/lib/ueberleitung.ts`), im Worker und im Cron nach der Abmeldung ohne Rückmeldung. Je Person und Semester einmal; eine Umstellung von Hand gewinnt. |
+| Frühere Abende zählen nicht | `Teilnahme.dabeiAb`, Regel `terminZaehlt`. Aufbau im README, „Später dazugekommen“. |
+| Kurse benennt die Schulleitung | Einstellungen → Kurse, neues Recht `KURSE_BEARBEITEN`. Der Seed fasst Kursnamen nicht mehr an. |
+| Semester erinnert nur | keine Änderung |
+
+**Zwei Migrationen** (`20261224100000_mail_anpassungen`, `20261224110000_teilnahme_dabei_ab`), beide nur ergänzend; geprüft
+auf leerer Datenbank und auf dem Stand davor.
+
+**Beim Umbau gefunden:** Der Seed überschrieb die Mailtexte bei jedem Containerstart; eine Änderung in der Datenbank hätte
+keinen Deploy überlebt. Die Schulleitung kam bisher gar nicht in die Einstellungen (jetzt: E-Mails und Kurse; die
+technischen Werte bleiben beim Administrator). Der Hinweis auf eine neue Anmeldung nannte „SCHUELER“ statt „Schüler“.
+
+**Geprüft:** `npm run pruefen` **1902 in 25 Skripten**, `pruefen:db` 19 + 18 + 83 + 30, Image-Build, Durchstich **899/899**
+(neu: Abschnitt 53). Dazu im Browser durchgespielt, 1280 und 390 px: filtern, suchen, Text ändern, Platzhalter, Testmail,
+speichern, ausschalten, zurücksetzen, ablehnen mit und ohne Mail, Kurs umbenennen, Aufnahme mitten im Semester samt
+Stundenplan, Dozenten- und Teilnehmersicht. Das Image baute wieder auf `node:24-bookworm` statt Alpine auf.
+
+**Offen:**
+
+- **Nach dem Deploy:** Die Schulleitung liest einmal die Absage und die Zusage unter Einstellungen → E-Mails und gibt den
+  gleichnamigen Kursen („Dogmatik“, „NT-Bibelkunde & -Zeitgeschichte“) eigene Namen, vor den ersten Abschlusszeugnissen.
+- **Schon laufende Fälle:** `dabeiAb` ist im Bestand leer. Wer in diesem Semester später dazukam, bekommt den Tag in der
+  Akte von Hand („Später dazugekommen?“).
+- `email_vorlagen` ist ohne Nutzer und bleibt nur für einen Rückweg stehen; mit der nächsten Migration entfernen.
+- Die Mails bleiben reine Textmails (kein Logo, keine Formatierung), anders als im HR-Portal.
+
+## Stand 24.12.2026, nachts: Oberfläche wie im HR-Portal, „Klarer Weg“
+
+Auftrag des Projektverantwortlichen vom 23.12.: UI und UX des CREDO HR-Portals mit dem „klaren Weg“ übernehmen;
+Ziel ist, immer zu wissen, was der nächste Schritt ist (E-32 im Bauplan). Alle Seiten sind umgestellt: Verwaltung,
+Dozent, Teilnehmer, Anmeldeformular, Anmelden, Start. **Merge nach `main` und Deploy stehen aus**, Branch
+`claude/dazzling-dirac-of6kbd`.
+
+**Der Branch enthält auch `feat/oberflaeche`** (Oberflächenplan vom 27.09., Abschnitt weiter unten): Die neue
+Oberfläche baut auf dessen Bausteinen auf. Die Konflikte mit `main` sind gelöst, seine Entscheidung E-25 heißt jetzt
+E-31. Der Branch `feat/oberflaeche` wird danach nicht mehr gebraucht. Keine neuen Pakete, keine neuen Migrationen.
+
+**Wie es aufgebaut ist:**
+
+- **`src/lib/klarer-weg.ts`** (ohne Datenbank, ohne Uhr) hat je Vorgang einen Adapter: Anmeldung, Ausbildung,
+  Semester, Überleitung, Noten, Zeugnisse, Honorar, Formular, Mailversand, Betrieb, dazu Dozent und Teilnehmer. Er
+  liefert die Schritte und einen Satz „Jetzt dran“ mit dem, bei dem es liegt. Gezeichnet wird in
+  `src/components/ui/prozessleiste.tsx`.
+- **Regeln, die `pruefe-klarer-weg.ts` bei jedem Zustand prüft:** Liegt der Schritt bei jemand anderem, steht dessen
+  Rolle da. Bei „Niemand“ gibt es keinen Knopf und keine Dringlichkeit. Der Kasten bleibt nie leer.
+- **Höchstens ein dunkler Knopf je Seite:** der im Kasten „Jetzt dran“. Alles andere ist `sekundaer` oder `leise`.
+- **Zuständig ist, wer das Recht hat**, das die Route prüft. Einem Semester zuordnen darf `SEMESTER_VERWALTEN`, also
+  auch die Verwaltung; über Anmeldungen entscheidet nur `ANMELDUNG_ENTSCHEIDEN`. „Heute“ zeigt Eigenes zuerst
+  (`eigenesZuerst` in `src/lib/heute.ts`), der Rest trägt „Liegt bei der Schulleitung“.
+- **Kopf statt Leiste** (`src/components/rahmen/portal-kopf.tsx`): Hauptmenü ab 1180 px, darunter ein Menü. Dozenten
+  und Teilnehmer behalten am Handy die Leiste unten.
+- **Kurzmeldung** (`src/components/ui/kurzmeldung.tsx`): `kurzmeldung.ok(…)` verschwindet nach 8 Sekunden,
+  `kurzmeldung.warnung(…)` bleibt bis zum Schließen. Sie überlebt das Neuladen der Seitendaten, weil sie am Rahmen
+  hängt. Nach dem Aufnehmen lädt die Seite deshalb selbst neu und bietet „Nächste Anmeldung lesen“ an.
+
+**Geändertes Verhalten (nicht nur Aussehen):**
+
+- **Semesterwechsel:** Das laufende Semester stellt sich nicht von selbst um, und bis jetzt wies nichts darauf hin.
+  Hat das nächste begonnen, steht „… als laufendes Semester setzen“ auf „Heute“ ganz oben, auf der Semesterseite und
+  am neuen Semester (`semesterWechsel` in `klarer-weg.ts`). Umgestellt wird weiter von Hand, mit Rückfrage. Das erste
+  Mal ist das zum Frühlingssemester 2027 fällig (laut Grunddaten am **16.02.2027**, maßgeblich ist das Datum im Portal).
+- „Heute“ führt den nächsten Schritt des Semesters (Stundenplan, Dozenten, Noten, Zeugnisse) als Aufgabe, wenn er bei
+  einem selbst liegt.
+- Die Sammelübernahme lässt aus, wer schon für ein späteres Semester eingetragen ist (`fuerSpaeterEingetragen` in
+  `src/lib/ueberleitung-regel.ts`). Vorher stand so jemand als „fehlt noch in diesem Semester“ da und wäre mit einem
+  Klick in das laufende geraten. Einzeln übernehmen geht weiter.
+- Ohne DMS-Adresse verlangen Zeugnisse und Honorar kein Nachsenden mehr, sondern nennen den Administrator.
+
+**Bewusste Abweichungen vom HR-Portal:** Inhalt bis `max-w-7xl` statt `max-w-6xl` (breite Tabellen); Suche als Dialog;
+„Mein Unterricht“ der Schulleitung im Profil-Menü; eigene Icons und eigene Kurzmeldung statt zusätzlicher Pakete;
+`action-soft` etwas heller, damit der Kontrast 4,6 : 1 erreicht.
+
+**Geprüft:** `npm run pruefen` **1811 in 24 Skripten**, Image-Build, Durchstich **885/885**, `pruefen:db`
+19 + 18 + 83. Dazu jede Seite im Browser bei 1280 und 390 px (ohne waagerechten Überlauf, ohne Konsolenfehler), mit
+Schulleitung, Verwaltung, Administrator, Dozent und Teilnehmer, und durchgespielt: Anmeldeformular, Aufnehmen und
+Ablehnen, Überleitung starten, Semester umstellen, Anwesenheit erfassen, Abrechnen, Zeugnisse ausstellen. Das Image baute wie
+am 23.12. auf `node:24-bookworm` statt Alpine auf.
+
+**Offen** (die drei Fragen zu Semesterwechsel, „Aktiv“ und früheren Abenden sind entschieden, siehe oben):
+
+- Die Testanleitung der Schulleitung liegt nicht im Repo; ihre Klickwege passen nach dem Deploy nicht mehr überall.
+
+## Stand 23.12.2026: Testrückmeldung der Schulleitung eingearbeitet
+
+Die Schulleitung hat alle 18 Punkte der Testanleitung durchgespielt: 17 in Ordnung, ein Problem (T1), dazu
+Anmerkungen. Umgesetzt auf dem Branch `claude/dazzling-dirac-of6kbd`, Merge und Deploy stehen aus:
+
+| Punkt | Befund | Umsetzung |
+|---|---|---|
+| T1 | Eine Adresse mit „ü“ vor dem @ nahm das Anmeldeformular an, die Anmeldung wies sie ab. Die Akte entstand, die Person kam nie hinein. | Eine gemeinsame Regel für Formular, Person anlegen, Adresse ändern und Anmeldung: `pruefeEmailAdresse` in `src/lib/pruefwerte.ts`. Umlaut vor dem @ → Meldung am Feld mit dem Zeichen. Umlaut in der Domain bleibt erlaubt und wird als `xn--…` gespeichert. |
+| T1 | Von einer neuen Anmeldung erfuhr nur die Verwaltung per Mail, obwohl die Schulleitung entscheidet. | Die Hinweismail geht an beide Rollen. Der Hinweis auf eine doppelte Anmeldung geht weiter nur an die Verwaltung. |
+| T2 | „Meine Akte“ und „Meine Daten“ für denselben Bereich | Überall „Meine Daten“. |
+| T4 | Zeugnis-Layout überarbeiten | Neues Layout, Muster: `npx tsx scripts/muster-zeugnis.ts <pfad.pdf>`. Eigener Commit, damit er sich einzeln zurücknehmen lässt. |
+| S5 | Das Protokoll zeigt einen Code statt des Namens. | Der Name wird beim Anzeigen nachgeschlagen (`ladeBetroffenePersonen`) und führt in die Akte. Das Audit-Log bleibt unverändert, damit eine Anonymisierung auch dort wirkt. |
+| D1 | Dozenten haben kein „entschuldigt“. | Keine Änderung: so gewollt, die Schulleitung findet es besser. |
+| T5 | DSGVO-Auskunft nur stichprobenartig geprüft | Gegen das Schema abgeglichen: keine neue Lücke; offen bleibt `E-auskunft-protokolldaten` (siehe unten). |
+
+Geprüft mit Docker gegen PostgreSQL 16: `npm run pruefen` **1574 in 21 Skripten**, Durchstich **884/884**,
+`pruefen:db` 19 + 18 + 83. Das Image dafür baute auf `node:24-bookworm` statt Alpine auf (die Alpine-Paketquelle war
+in der Umgebung gesperrt); den Alpine-Build prüft erst der nächste Deploy.
+
+**Nach dem Deploy zu tun:** Konten, die vorher mit Umlaut in der Adresse entstanden sind, bleiben ausgesperrt. So
+findet man sie; die Adresse dann in der Akte ändern (oder ein Testkonto anonymisieren):
+
+```bash
+sudo docker exec gbs-db psql -U gbs -d gbs_campus -c "select id, email from personen where octet_length(email) <> length(email)"
+```
+
+**Offen aus der Rückmeldung (Schule fragen):**
+
+- Zeugnis-Layout abnehmen. Logo oder Siegel fehlen: Es gibt keine Datei, und `pdf.ts` kann noch keine Bilder.
+- Gleichnamige Kurse und Absage-Mail: entschieden am 24.12.2026, siehe oben.
+
+## Stand 19.12.2026: in Betrieb, Mailversand über die Einstellungen
 
 - **Mailversand in der Oberfläche:** [Pull Request #1](https://github.com/Penknife5550/GBS-ESRA/pull/1) ist am
   17.12.2026 nach `main` gemerged (Planung und Stand: [`../11_SPEC-Mailversand-Einstellungen.md`](../11_SPEC-Mailversand-Einstellungen.md)).
@@ -28,14 +182,12 @@ Fachliche Fragen beantwortet [`../1_Bauplan.html`](../1_Bauplan.html), technisch
   im Repo.
 - **Offen:**
   - Nachtrag P6 (Abschnitt 10 der Mailversand-SPEC): Ein einzelner Lesefehler der Datenbank soll den Versand
-    nicht mehr bis zu 30 Sekunden lahmlegen. Freigegeben und umgesetzt am 19.12.2026, Merge und Deploy stehen
-    aus.
+    nicht mehr bis zu 30 Sekunden lahmlegen. Umgesetzt am 19.12.2026, in `main` seit Pull Request #2; Deploy
+    nicht bestätigt.
   - [`../12_Datenmodell.html`](../12_Datenmodell.html): Übersicht aller Tabellen nach Modulen, kommt mit P6
     nach `main`.
-  - Branch `feat/oberflaeche`: hat Konflikte mit `main`, und seine Entscheidung E-25 kollidiert mit E-25 der
-    Mailversand-SPEC (Vorschlag: in E-31 umbenennen). Entscheidung des Projektverantwortlichen.
-  - Absage-Mail bei abgelehnter Anmeldung: Heute geht bei einer Ablehnung keine Mail hinaus. Entscheidung nach
-    der Rückmeldung der Schulleitung.
+  - Branch `feat/oberflaeche`: am 23.12.2026 in den Arbeitsbranch übernommen, siehe „Neuester Stand“.
+  - Absage-Mail bei abgelehnter Anmeldung: entschieden am 24.12.2026, siehe oben.
 
 ## Stand 15.12.2026 (überholt): Inbetriebnahme — damals fehlte SMTP
 
@@ -153,6 +305,43 @@ Zurücksetzen der Drossel erklärt `DEPLOY.md`, Abschnitt „Störungen“.
   - „Was fertig ist“ nennt Traefik als Docker-Stack.
   - „Was als Nächstes ansteht“ plant Staging mit dem Traefik-Netz `gbs_edge`.
   - Standard ist seit November der Betrieb hinter Caddy.
+
+## Stand 27.09.2026, nachts: neue Oberfläche nach dem Plan „Weniger suchen, schneller erledigt“
+
+> Fortgeführt am 23.12.2026 (siehe „Neuester Stand“): Aus der Leiste links wurde ein Kopf oben, der Durchstich und
+> `pruefen:db` sind nachgeholt. `kachel.tsx` und `zurueck-leiste.tsx` sind gelöscht. Was unten zu Seiten, Wegen und
+> bewussten Entscheidungen steht, gilt weiter.
+
+Auf dem Branch **`feat/oberflaeche`** ist der vom Projektverantwortlichen freigegebene Oberflächenplan umgesetzt
+(Vorher/Nachher-Plan als claude.ai-Artefakt „Oberflächenplan GBS Campus“). Funktionen, Rechte, API-Routen und Daten
+sind unverändert; geändert sind Menü, Anordnung, Texte und Wege.
+
+**Geprüft (Sandbox):** `tsc` 0 Fehler, **1443 Prüfungen in 22 Skripten** grün (neu `pruefe-navigation.ts` 39 und
+`pruefe-heute.ts` 63), `next build` grün (43 Seiten). **Noch nicht gelaufen**, weil Docker Desktop ausfiel (Platte
+voll): Docker-Build, Durchstich und `pruefen:db`; nachgeholt am 23./24.12.2026.
+
+- **Rahmen (Etappe 1):** feste Leiste links (`src/components/rahmen/`, Layouts unter `/verwaltung`, `/dozent`,
+  `/meine-daten`), am Handy Kopfzeile mit Menü (Verwaltung) bzw. Leiste unten (Dozent, Teilnehmer). Welche Punkte
+  jemand sieht, regelt `src/lib/navigation.ts` mit denselben Rechten wie früher die Kacheln; die Suche links führt
+  in die Personenliste (`ansicht=alle&suche=…`). „Mein Unterricht“ steht jetzt auch für die Schulleitung im Menü.
+- **Bausteine** in `src/components/ui/`: `knopf.ts`, `seitenkopf.tsx` (+ `Inhalt`), `segment.tsx`, `liste.tsx`,
+  `status-punkt.tsx`, `menue.tsx` („…“), `blatt.tsx` (natives `<dialog>`), `hinweis.tsx`, `anzeige.tsx` (Kalenderblock,
+  Balken, Ring). Neue Theme-Farben `leiste`, `linie`, `dezent`, `feld`. Keine neuen Pakete.
+- **Seiten:** „Heute“ statt Kachelwand (Aufgaben mit Knopf); Personen mit Umschalter „Dieses Semester · Interessenten
+  · Alle“ (`/verwaltung/teilnehmer` ist „Dieses Semester“); Anmeldungen als Postfach mit Entscheidung oben;
+  Personenakte als Leseansicht mit „Bearbeiten“ und Menü „…“; Unterricht als Plan nach Abenden (Anker
+  `#termin-<id>` öffnet die Erfassung); Noten & Zeugnisse mit Umschalter und einer Sammelaktion; Semester mit
+  Zeitleiste zur Einladung; Honorar, Formulare, Einstellungen, Protokoll, Betrieb im neuen Aufbau; Dozent und
+  Teilnehmer am Handy (`/dozent`, `/dozent/noten`, `/meine-daten`, `/meine-daten/abende`, `/meine-daten/ich`);
+  öffentliches Formular in Schritten (ein Schritt je Abschnitt + „Prüfen und absenden“), Start und Login neu.
+- **Bewusste Entscheidungen beim Umbau:** Die Anmeldeliste zeigt keine Motivationszeile (Art. 9, jeder Abruf wird
+  protokolliert) und öffnet keine Anmeldung von selbst. Freitext-Gründe im Verlauf der Akte sieht nur, wer den
+  Status ändern darf (Schulleitung). „Person anlegen“ bleibt beim Recht `BENUTZER_VERWALTEN`.
+- **Offen:** Die Einleitung der veröffentlichten Formularfassung sagt noch „ihnen stimmen Sie weiter unten gesondert
+  zu“ (im Builder als neue Fassung anpassen). Die Quote spricht von „Abenden“, gezählt werden Unterrichtseinheiten.
+  „Abende anlegen“ füllt Pausen auf (Rückfrage wäre sinnvoll). Das Protokoll zeigt Aktionscodes statt Klartext.
+
+---
 
 ## Stand 27.09.2026, spät: Empfehlungen für den Semesterbetrieb
 
@@ -291,7 +480,7 @@ rotes Prüfskript bricht ihn also ab.
 bash scripts/durchstich.sh > /tmp/durchstich.log 2>&1; echo "Exit: $?"
 ```
 
-Soll: **880 Prüfungen, 0 fehlgeschlagen** (seit P5 der Mailversand-SPEC am 17.12.2026; davor 850, 787 und 766). Abschnitt 52 braucht
+Soll: **910 Prüfungen, 0 fehlgeschlagen** (seit 24.12.2026; davor 899, 885, 884, 880, 850, 787 und 766). Abschnitt 52 braucht
 zusätzlich das Image `axllent/mailpit:v1.35.1` und freie Ports 2525, 18025 und 3103. Voraussetzungen: die Dev-Datenbank auf Port 5434 **ohne eigene
 Zeitzone** (sie rechnet in UTC wie die Produktion; Abschnitt 0 prüft das zusammen mit der Container-Zeitzone
 und legt alle Daten relativ zum heutigen Berliner Kalendertag an) und das Image `gbs-campus-test:local`.
@@ -421,7 +610,7 @@ Datum, Bezeichnung, Lehrjahr/Halbjahr dem Betrieb und überleben jeden Neustart,
 `/verwaltung/semester` (das Kürzel ist nach dem Anlegen fest). Einwilligungstexte legt der Seed nur an; weicht
 eine Fassung in der Datenbank vom Seed ab, schreibt er eine **WARNUNG** ins Log und ändert nichts. Weiterhin
 bei jedem Start nachgezogen werden Statusschalter, Rechtematrix (aus `RECHT` in `src/lib/constants.ts`),
-Mailvorlagen, Kursraster und die Beschreibung der Einstellungen (offene Entscheidung
+Kursraster (ohne die Kursnamen) und die Beschreibung der Einstellungen (offene Entscheidung
 ARCH-seed-ueberschreibt-konfiguration). Deshalb wirken die neuen Vorlagen-Betreffs ohne Namen, der neue Text
 von `BANKVERBINDUNG_GEAENDERT` und die Beitragsbeschreibung „Wird derzeit nicht eingezogen.“ nach dem nächsten
 Container-Start von selbst; der Altbestand im Versandprotokoll ist durch die Migration
@@ -482,12 +671,12 @@ JSON. Weiter gilt: `erfolg()`/`fehler()`, Auth → Recht → Zod.
 
 **Bewusst keine `loading.tsx`.** Sie würde die `redirect()`/`notFound()`-Antworten der
 `force-dynamic`-Seiten bei direktem Aufruf zu HTTP 200 mit Meta-Refresh machen. Rückmeldung beim Seitenwechsel
-gibt `<LadeHinweis />` (`useLinkStatus`) in Kachel und Zurück-Leiste; weitere Links können ihn in ihren
+gibt `<LadeHinweis />` (`useLinkStatus`) in Listen und Seitenkopf; weitere Links können ihn in ihren
 `<Link>` setzen. **Die Fehlerseite zeigt jetzt einen Fehlercode** (`digest`), wenn es einen gibt. Wer einen
 Fehler meldet, nennt ihn; der Betrieb findet ihn im Server-Log (`docker compose logs app`).
 
-**Rechte ohne Funktion.** Der Seed legt die Rechte aus `RECHT` an; vier tragen „(noch ohne Funktion)“:
-`MAIL_VERTEILER_SENDEN`, `MAIL_VORLAGEN_BEARBEITEN`, `FINANZ_DATEN_LESEN`, `IMPERSONATION`. Die Prüfung
+**Rechte ohne Funktion.** Der Seed legt die Rechte aus `RECHT` an; zwei tragen „(noch ohne Funktion)“:
+`FINANZ_DATEN_LESEN`, `IMPERSONATION`. Die Prüfung
 erzwingt das Entfernen der Kennzeichnung, sobald eine Route eines davon prüft.
 
 ### Löschkonzept: Umfang und Grenzen der Anonymisierung
@@ -796,22 +985,26 @@ partielle Indexe — die deckt nur der Migrationstest, nicht der Drift-Diff. Erg
 `scripts/pruefe-migrationen-pglite.mjs` o. ä. an (dann mit eigener `package.json`, damit die Abhängigkeit nicht
 ins Image wandert).
 
-### Prüfzahlen (Soll, Stand 27.09.2026, spät)
+### Prüfzahlen (Soll, Stand 24.12.2026)
 
 | Skript | Soll | Skript | Soll |
 |---|---:|---|---:|
-| formularlogik | 65 | selbstbestaetigung | 15 |
-| semesterlogik | 184 | honorar | 68 |
-| eigene-daten | 58 | honorar-abrechnung | 70 |
-| passwort | 38 | benutzerverwaltung | 97 |
-| auskunft | 55 | anonymisierung | 47 |
-| beitrag | 16 | herkunft | 42 |
-| faecher | 17 | anmeldung-antworten | 58 |
-| stundenplan | 45 | betrieb | 128 |
-| quote-schueler | 53 | anmelde-schutz | 52 |
-| | | **`npm run pruefen` gesamt** | **1341 in 20 Skripten** |
-| leistung | 67 | `npm run pruefen:db` (einstellungen + auskunft-db) | 19 + 18 |
-| zeugnis | 177 | `bash scripts/durchstich.sh` | **850** (grün 27.09. spät) |
+| formularlogik | 66 | honorar | 68 |
+| semesterlogik | 189 | honorar-abrechnung | 70 |
+| eigene-daten | 85 | benutzerverwaltung | 97 |
+| passwort | 38 | anonymisierung | 52 |
+| auskunft | 56 | herkunft | 42 |
+| beitrag | 16 | anmeldung-antworten | 58 |
+| faecher | 24 | betrieb | 137 |
+| stundenplan | 60 | anmelde-schutz | 52 |
+| quote-schueler | 53 | mailversand | 168 |
+| leistung | 67 | navigation | 44 |
+| zeugnis | 195 | heute | 65 |
+| selbstbestaetigung | 15 | klarer-weg | 133 |
+| mail-vorlagen | 58 | infomails | 52 |
+| | | **`npm run pruefen` gesamt** | **1960 in 26 Skripten** |
+| | | `npm run pruefen:db` (einstellungen + auskunft-db + mailversand-db + mail-vorlagen-db + infomails-db) | 19 + 18 + 83 + 30 + 36 |
+| | | `bash scripts/durchstich.sh` | **910** |
 
 `pruefe-stundenplan.ts` muss in Europe/Berlin laufen (Abschnitt 8 prüft feste UTC-Zeitpunkte über die
 Zeitumstellung) und wird in UTC absichtlich rot; `pruefe-alle.ts` setzt die Zeitzone je Skript selbst. Jedes
@@ -830,7 +1023,7 @@ Fix-Runden; die Empfehlung ist ein Vorschlag, keine Festlegung.
 | E1-iban-freigabesperre | Reicht nach einem IBAN-Wechsel die Hinweis-Mail? | Freigabe zeigt „Bankverbindung seit letzter Abrechnung geändert“ und verlangt eine Bestätigung (Rückruf) |
 | AUTH-serverseitiger-widerruf | Ein kopiertes Sitzungscookie bleibt bis Max-Age gültig. | Knopf „Überall abmelden“ in „Meine Daten“ |
 | E-betrieb-migrationsdienst | Eigentümer-Passwort ganz aus dem App-Container nehmen? | eigener Init-Dienst `migrate`, `app` nur mit `gbs_app` (macht `gbs_app` zur Pflicht); danach Abschnitt 49 umdrehen |
-| E3-rechte-ohne-funktion | Vier Rechte ohne Prüfstelle | behalten und kennzeichnen (umgesetzt); über das Entfernen von `IMPERSONATION` vor dem GoLive entscheiden |
+| E3-rechte-ohne-funktion | Drei Rechte ohne Prüfstelle | behalten und kennzeichnen (umgesetzt); über das Entfernen von `IMPERSONATION` vor dem GoLive entscheiden |
 | E5-ipv6-praefix | IPv6-Anschluss als /64 | /64 belassen |
 | ERR-anmeldelink-ip-drossel, PER-ip-drossel-anmeldelink | Der Anmeldelink der Verwaltung zählt gegen das IP-Kontingent des Büros (am Semesterstart drohen 429). | eigenes Kontingent je Akteur bzw. IP-Drossel für den Verwaltungsweg aussetzen |
 | **Datenschutz** | | |
@@ -846,7 +1039,7 @@ Fix-Runden; die Empfehlung ist ein Vorschlag, keine Festlegung.
 | BETR-einwilligung-tippfehler | Einwilligungstexte v1 mit „fuer“/„ausdruecklich“ | **erledigt 27.09.:** Fassung 2 korrigiert, Fassung 1 abgelöst |
 | E2-personenname-im-seitentitel | Name der Person im Tab-Titel? | nein, feste Titel beibehalten (umgesetzt) |
 | **Betrieb und Architektur** | | |
-| ARCH-seed-ueberschreibt-konfiguration | Seed überschreibt Statusschalter, Rechtematrix, Vorlagen, Raster; Kommentare versprechen Änderbarkeit. | jetzt Kommentare korrigieren (Code-Konfiguration offiziell), mit einem Editor „Seed nur anlegen“ |
+| ARCH-seed-ueberschreibt-konfiguration | Seed überschreibt Statusschalter, Rechtematrix, Raster (Mailtexte und Kursnamen seit 24.12.2026 nicht mehr); Kommentare versprechen Änderbarkeit. | jetzt Kommentare korrigieren (Code-Konfiguration offiziell), mit einem Editor „Seed nur anlegen“ |
 | ARCH-status-schalter-tot | `anwesenheitZaehlt`/`beitragLaeuft` werden nicht gelesen; ANGENOMMEN zählt entgegen dem Schalter. | Schalter nutzen (Verhalten gleich), `beitragLaeuft` kommentieren |
 | PERF-belegdaten-ungebunden | Was soll der Satz-Beleg dokumentieren? | nur die Abende, deren Betrag dieser Satz bestimmt |
 | E-betrieb-pdf-nichtlateinische-schrift | Kyrillisch/Griechisch im PDF als „?“ | belassen, lateinische Ausweisschreibweise erfassen |
@@ -944,10 +1137,10 @@ eine eigene Soll-Zahl. Seit Code-Review 4 führt schon `docker build --target bu
 docker build -t gbs-campus-test:local . > /tmp/build.log 2>&1 && bash scripts/durchstich.sh
 ```
 
-Soll (Stand 17.12.2026): **880 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
+Soll (Stand 24.12.2026): **910 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
 (`docker start gbs-campus-db-dev`, ohne eigene Zeitzone, also UTC) und legt sich darin eine eigene Datenbank
 `gbs_durchstich` an. Für den Mailversand (Abschnitt 52) startet er Mailpit (`axllent/mailpit:v1.35.1`). Auch
-er zählt gegen eine Soll-Zahl (`SOLL=880` am Skriptende) — beim Ergänzen einer
+er zählt gegen eine Soll-Zahl (`SOLL=910` am Skriptende) — beim Ergänzen einer
 Prüfung mit anheben. Seit M19 ist er kalenderunabhängig und läuft an jedem Tag gleich.
 
 Drei Prüfungen sind maschinenabhängig und können auf einer belasteten Maschine ausschlagen: die
@@ -1190,7 +1383,7 @@ Nicht neu aufrollen — sie sind begründet und im Bauplan dokumentiert.
 | **Material bleibt in Teams** | Zweimal im Interview bestätigt. Keine Materialplattform in 0.1 oder 0.2. |
 | **Formular-Builder wird gebaut** | Steht wörtlich im Interview. War kurzzeitig gestrichen — die Streichung beruhte auf einer zu engen Lesart und ist zurückgenommen. |
 | **Ehepartner-Rabatt 50 %** | Existiert. Als konfigurierbare Tabelle umgesetzt, nicht als fest verdrahteter Satz. |
-| **Keine automatische Absage-Mail** | Eine Absage an jemanden, der sich für eine Bibelschule beworben hat, formuliert der Schulleiter selbst. |
+| **Absage-Mail bei Ablehnung** (seit 24.12.2026, vorher bewusst keine) | Der Projektverantwortliche hat neu entschieden (E-37). Den Text pflegt die Schulleitung, der interne Grund bleibt intern, im Einzelfall abwählbar. |
 | **Anonymisierung erfasst auch Zeugnis-Snapshots** (27.09.2026) | Name und Geburtsdatum werden überschrieben, das Zeugnis bleibt als namenloser Nachweis. Name + Bibelschule ist eine Angabe mit Art.-9-Bezug. |
 | **„Bin raus“ / keine Rückmeldung meldet die Teilnahme ab, nicht die Person** (27.09.2026) | Ein Semester auszusetzen ist kein Abbruch. Gespeichert an der Teilnahme, alle Semesterlisten filtern mit `TEILNAHME_ZAEHLT`. |
 | **ABSOLVENT ist kein Endzustand** (27.09.2026) | Absolventen brauchen den Zugang für Abschlusszeugnis und eigene Daten; sie zählen nicht als aktiv und bekommen keine Automatik-Mails. |

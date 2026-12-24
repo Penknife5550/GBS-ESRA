@@ -26,7 +26,8 @@ dieser Umgebung, die feststehenden Entscheidungen und was als Nächstes gebaut w
   Anmeldelink verschicken können
 - **Passwort als zweiter Anmeldeweg** — freiwillig, scrypt, `/anmelden/passwort`; damit deckt sich
   jeder einzelne Verlust selbst ab (Passwort vergessen → Anmeldelink; Postfach verloren → Passwort)
-- **Betriebssichtbarkeit** — `/verwaltung/protokoll` (Audit-Log), Betriebsansicht mit hängenden Mails,
+- **Betriebssichtbarkeit** — `/verwaltung/protokoll` (Audit-Log; den Namen zu einer Kennung löst erst die
+  Anzeige auf), Betriebsansicht mit hängenden Mails,
   Empfängerzahl für Verwaltungsmeldungen und letztem Aufräumlauf
 - **DSGVO-Auskunft (Art. 15)** — `/verwaltung/personen` → „DSGVO-Auskunft senden" (Recht
   `PERSON_EXPORTIEREN`): die Person erhält einen persönlichen, 3 Tage gültigen Abruf-Link und lädt ihre
@@ -102,6 +103,14 @@ dieser Umgebung, die feststehenden Entscheidungen und was als Nächstes gebaut w
 - **Honorar (Release 0.2/0.3)**, **Dozenten- und Schülerbereich (0.3)**, **Noten und Zeugnisse (0.4)** —
   siehe die Abschnitte weiter unten.
 
+> ### 🟢 Oberfläche wie im CREDO HR-Portal, „Klarer Weg“ (24.12.2026)
+>
+> Jeder Vorgang zeigt seine Schritte und im Kasten „Jetzt dran“ genau einen nächsten Schritt mit dem, bei dem er
+> liegt. Welcher das ist, entscheidet `src/lib/klarer-weg.ts` (ohne Datenbank, geprüft von
+> `scripts/pruefe-klarer-weg.ts`); gezeichnet wird er in `src/components/ui/prozessleiste.tsx`. Höchstens ein dunkler
+> Knopf je Seite. Rahmen in `src/components/rahmen/`, Navigation in `src/lib/navigation.ts`, Bausteine in
+> `src/components/ui/`. Regeln, Abweichungen vom HR-Portal und Prüfstand ganz oben in [`UEBERGABE.md`](UEBERGABE.md).
+
 > ### 🟢 Stand 27.09.2026: Code-Review 4 behoben, Anrede „Sie“, Schutz vor Massenanmeldungen, Semesterbetrieb
 >
 > Alle 19 MAJOR-Befunde aus [`../10_Code-Review-4.md`](../10_Code-Review-4.md) und der größte Teil der
@@ -163,12 +172,12 @@ frisch erzeugter `ENCRYPTION_KEY` macht bereits verschlüsselte Felder unlesbar.
 | `npm run typecheck` | TypeScript ohne Emit prüfen |
 | `npm run db:migrate` | Migration erzeugen und einspielen |
 | `npm run db:deploy` | Migrationen einspielen (Produktion) |
-| `npm run db:seed` | Grunddaten setzen — idempotent, mehrfach ausführbar. Semester nur bei leerer Tabelle, Einwilligungstexte nur anlegen (bei Abweichung WARNUNG; bei einer neuen Fassung setzt er `aktivBis` der älteren), Statusschalter, Rechte, Vorlagen und Kursraster werden nachgezogen |
+| `npm run db:seed` | Grunddaten setzen — idempotent, mehrfach ausführbar. Semester nur bei leerer Tabelle, Einwilligungstexte nur anlegen (bei Abweichung WARNUNG; bei einer neuen Fassung setzt er `aktivBis` der älteren), Statusschalter, Rechte und Kursraster werden nachgezogen (Kursnamen nicht: die gehören der Schulleitung) |
 | `npm run db:studio` | Prisma Studio |
-| `npm run pruefen` | **1526 Prüfungen in 21 DB-freien Skripten** (Stand 17.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
+| `npm run pruefen` | **1960 Prüfungen in 26 DB-freien Skripten** (Stand 24.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
 | `npm test` | dasselbe wie `npm run pruefen` |
-| `bash scripts/durchstich.sh` | **880 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
-| `npm run pruefen:db` | 19 + 18 + 72 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript), **braucht** eine örtliche Datenbank |
+| `bash scripts/durchstich.sh` | **910 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
+| `npm run pruefen:db` | 19 + 18 + 83 + 30 + 36 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript, Mailtexte, Gruppen und Infomails), **braucht** eine örtliche Datenbank |
 
 Die Soll-Zahlen je Skript stehen in [`UEBERGABE.md`](UEBERGABE.md) unter „Prüfzahlen“; jedes Skript prüft
 seine eigene (`ERWARTET`), der Durchstich `SOLL` am Skriptende. Neue Prüfskripte in `scripts/pruefe-alle.ts`
@@ -279,23 +288,24 @@ weder per Status noch per Anonymisierung noch per Rollenentzug aussperren (409).
 
 ### Rechtematrix als Daten
 
-`rollen`, `rechte` und `rolle_recht` liegen in der Datenbank. Sechs Rollen und — Stand 27.09.2026 — 27
+`rollen`, `rechte` und `rolle_recht` liegen in der Datenbank. Sechs Rollen und — Stand 24.12.2026 — 29
 Rechte. Die Codes stehen zusätzlich in `src/lib/constants.ts` (`RECHT`), und der Seed legt die Rechte genau
 daraus an — ein Tippfehler in einem Recht-String erzeugt sonst keinen Compile-Fehler, sondern lautlosen
 Rechteentzug. Seit Code-Review 4 nehmen `pruefeZugriff`, `ladeMitRecht` und `hatRecht` nur noch den Typ
 `RechtCode`. Bewusst getrennt: `FINANZ_DATEN_LESEN` (Beitragsstatus) und
 `BANKVERBINDUNG_LESEN` (IBAN) — der Schulleiter sieht den Status, die IBAN sieht nur die Verwaltung.
 
-Vier Rechte tragen in der Bezeichnung „(noch ohne Funktion)“, weil keine Route sie prüft:
-`MAIL_VERTEILER_SENDEN`, `MAIL_VORLAGEN_BEARBEITEN`, `FINANZ_DATEN_LESEN`, `IMPERSONATION`. Eine Prüfung
+Zwei Rechte tragen in der Bezeichnung „(noch ohne Funktion)“, weil keine Route sie prüft:
+`FINANZ_DATEN_LESEN`, `IMPERSONATION`. Eine Prüfung
 erzwingt, die Kennzeichnung zu entfernen, sobald eine Prüfstelle entsteht.
 
 Die Rollen `DOZENT` und `GASTDOZENT` waren über `aktivAbRelease = "0.2"` markiert; `DOZENT` ist seit 0.2/0.3
 in Gebrauch, `GASTDOZENT` hat bewusst keine Rechte.
 
-Die Rechtematrix, Statusschalter, Mailvorlagen und das Kursraster zieht der Seed bei jedem Start nach — sie
+Die Rechtematrix, die Statusschalter und das Kursraster zieht der Seed bei jedem Start nach — sie
 sind heute Code-Konfiguration, auch wo Kommentare Änderbarkeit versprechen (offene Entscheidung
-ARCH-seed-ueberschreibt-konfiguration). Semester und Einwilligungstexte legt der Seed dagegen nur an.
+ARCH-seed-ueberschreibt-konfiguration). Ausgenommen sind seit dem 24.12.2026 die Kursnamen; die Mailtexte
+fasst der Seed gar nicht mehr an. Semester und Einwilligungstexte legt der Seed dagegen nur an.
 
 ### Audit-Log wirklich append-only
 
@@ -422,9 +432,9 @@ Auswahlgruppen. Die Art.-9-Einwilligung steht zusätzlich im Platzhalter der ver
 Freischalten gibt es eine Live-Ansage, und der Fokus springt dorthin. Die IBAN-Bestätigung steht in Textfarbe
 auf grüner Tönung (ausreichender Kontrast).
 
-Die Absage bei einer Ablehnung verschickt das System **nicht** automatisch — sie hält nur den internen
-Grund fest. Eine Absage an jemanden, der sich für eine Bibelschule beworben hat, formuliert der
-Schulleiter selbst; das war die ausdrückliche Linie im Interview.
+Bei einer Ablehnung geht seit dem 24.12.2026 eine **Absage per Mail** raus (E-37, vorher ausdrücklich nicht).
+Der interne Grund steht nicht darin. Vor dem Ablehnen lässt sich der Text ansehen und die Mail im Einzelfall
+abwählen; ihr Wortlaut steht unter Einstellungen → E-Mails.
 
 **Vor der Entscheidung die Bewerbung lesen** (seit Code-Review 4, M13): `/verwaltung/anmeldungen/[id]`
 („Antworten ansehen“) zeigt die Antworten nach den Abschnitten der verwendeten Formularfassung, mit den
@@ -460,6 +470,60 @@ blockiert.
 
 Der Seed zieht Beschriftung, Grenzen und Einheit bei jedem Start nach, **überschreibt aber nie den
 eingestellten Wert** — was der Betrieb gesetzt hat, darf ein Deployment nicht zurückdrehen.
+
+### Automatische Mails: Standardtext im Code, Anpassung in der Datenbank
+
+Unter Einstellungen → E-Mails stehen alle 19 Mails, die das Portal von selbst verschickt, nach Vorgang geordnet und
+gefiltert (Anmeldung und Aufnahme, Semesterwechsel, Zugang, Persönliche Daten). Recht: `MAIL_VORLAGEN_BEARBEITEN`
+(Schulleitung, Administrator). Je Mail: Betreff und Text mit Platzhaltern, Vorschau mit Beispieldaten, Testmail an die
+eigene Adresse, Kopie und Antwortadresse, bei Mails an die Schule die empfangenden Rollen, An/Aus, zurück zum Standard.
+
+- **`src/lib/mail-vorlagen.ts`** ist der Katalog (ohne Datenbank): Standardtext, Anlass, Empfänger, Platzhalter und die
+  Prüfung einer Eingabe (`pruefeAnpassung`). Eine neue Mail entsteht hier und nirgends sonst.
+- **`mail_anpassungen`** hält nur Abweichungen. Keine Zeile = Standard; wer alles zurückstellt, löscht die Zeile. Ein
+  Deploy ändert deshalb nie einen Text der Schule, verbesserte Standardtexte kommen trotzdem an.
+- **`versendeVorlage`** (`mail-vorlagen-io.ts`) und `sendeAnRollen` (`verteiler.ts`) sind die einzigen Wege hinaus. Eine
+  Anpassung, die nicht mehr passt (etwa ein weggefallener Platzhalter), sperrt niemanden aus: Dann geht der Standardtext
+  raus, und die Liste zeigt „Text prüfen“.
+- **Abschaltbar sind sechs Mails** (Eingangsbestätigung, Zusage, Absage und drei Hinweise an die Schule). Die übrigen
+  tragen einen Link, warnen den Kontoinhaber oder stehen nirgends sonst; warum, sagt `immerAn` je Mail. Mails mit
+  persönlichem Link gehen nie in Kopie, und ihr Link muss im Text bleiben.
+- Kopien sind eigene Mails; die Person sieht deren Adressen nicht. Testmails tragen `[TEST]` und zählen weder als
+  Versand der Vorlage noch als „nicht zugestellt“ (`src/lib/versandprotokoll.ts`).
+
+### Infomails und Gruppen
+
+„E-Mail schreiben“ geht an Gruppen, an angekreuzte Personen oder an beides (Recht `MAIL_VERTEILER_SENDEN`: Schulleitung,
+Verwaltung). Gruppen pflegt, wer Personen bearbeiten darf (`PERSON_BEARBEITEN_ALLE`).
+
+- **Gruppen.** `src/lib/gruppen.ts` berechnet die üblichen (`AUTO_GRUPPEN`) aus Semester, Status und Rolle; sie stehen
+  nirgends gespeichert und können deshalb nicht veralten. Nur eigene Gruppen haben eine Tabelle (`gruppen`,
+  `gruppen_mitglieder`). Die Bausteine zum Suchen, Filtern und Ankreuzen liegen in `src/components/auswahl/` und sind
+  überall dieselben.
+- **Versand** (`src/lib/infomail-io.ts`). „Senden“ legt die Infomail und je Person eine wartende Zeile in `email_versand`
+  an und antwortet sofort. Danach geht im Hintergrund eine Mail nach der anderen raus, höchstens 25 in der Minute
+  (Microsoft 365 nimmt 30). Startet die App dazwischen neu, sendet der Worker den Rest beim nächsten Lauf (spätestens nach
+  einer Stunde), oder jemand drückt „Weiter senden“.
+- **Nichts doppelt.** Der Browser vergibt die Id der Infomail beim Öffnen der Seite; ein zweiter Klick trifft dieselbe.
+  Jede Zeile wird vor dem Senden belegt (`versuchAm`). Bricht der Prozess genau dann ab, gilt sie als „unklar“ und wird
+  nicht auf Verdacht wiederholt.
+- **Nachlesen.** `email_versand.text` hält den Text, den genau diese Person bekam: in der Akte, unter
+  `/verwaltung/emails` und in der Auskunft nach Art. 15. Das Protokoll (`INFOMAIL_VERSENDET`) schlägt Betreff und Text dort
+  nach, statt sie zu kopieren, denn es ist unlöschbar. Bei automatischen Mails bleibt `text` leer: Darin stehen
+  Anmeldelinks.
+- **Abbestellen.** Wer nicht (mehr) zur Schule gehört, bekommt unter jeder Infomail einen persönlichen Link. Er braucht
+  keine Anmeldung und kann nichts anderes. Teilnehmer, Dozenten und Verwaltung bekommen Infomails immer. Wer abbestellt,
+  während eine Infomail noch wartet, bekommt sie nicht mehr: Die Zeile steht dann auf `AUSGELASSEN` („Nicht gesendet“).
+- **Anonymisieren** löscht die Mitgliedschaften und den eigenen Text und ersetzt den Namen in Texten an andere
+  (`textMuster`).
+
+### Später dazugekommen: ab wann die Abende zählen
+
+`Teilnahme.dabeiAb` (Kalendertag, `null` = von Anfang an). Die eine Regel ist `terminZaehlt` in `src/lib/stundenplan.ts`:
+Ein Abend vor diesem Tag zählt nur, wenn die Person dort schon als anwesend erfasst ist. Aufnahme, Einzelübernahme und
+Wiederaufnahme setzen den Tag selbst (`dabeiAbBeiEintritt`), sobald im Semester schon ein Abend war. Die
+**Sammelübernahme setzt ihn nicht**: Sie trägt Leute nach, die von Anfang an da waren. Ändern: Akte → Semester →
+„Beginn ändern“ bzw. „Später dazugekommen?“ (`SEMESTER_VERWALTEN`).
 
 ### Ermäßigungen: kein Prozentsatz im Code
 
@@ -712,7 +776,7 @@ in `scripts/pruefe-herkunft.ts` und im Durchstich (Abschnitt 37).
   JSON, sondern mit einer HTML-Fehlerseite bzw. einem 303 zur Anmeldung (`downloadFehler` in `lib/api.ts`).
 - **Keine `loading.tsx`**, mit Absicht: Sie würde die `redirect()`/`notFound()`-Antworten der
   `force-dynamic`-Seiten bei direktem Aufruf zu HTTP 200 mit Meta-Refresh machen. Rückmeldung beim
-  Seitenwechsel gibt `<LadeHinweis />` (`useLinkStatus`) in Kachel und Zurück-Leiste.
+  Seitenwechsel gibt `<LadeHinweis />` (`useLinkStatus`) in Listen und Seitenkopf.
 
 ### Geteilte Bausteine (Stand 27.09.2026)
 
@@ -737,12 +801,14 @@ Neu bzw. zusammengeführt mit Code-Review 4 — vorher gab es für die meisten d
 | `src/lib/api.ts` | zusätzlich `mitFehlerbehandlung`, `nieErreicht`, `downloadFehler` |
 | `src/components/ui/meldung.tsx` | `MeldungsBox` mit dauerhaften Live-Regionen (Rückmeldungen werden vorgelesen) |
 | `src/components/ui/lade-hinweis.tsx` | `<LadeHinweis />` für Links |
+| `src/lib/klarer-weg.ts`, `src/components/ui/prozessleiste.tsx` | je Vorgang Schritte und „Jetzt dran“ (`Prozessleiste`, `JetztDranKasten`) |
+| `src/components/ui/kurzmeldung.tsx` | `kurzmeldung.ok()` (8 s) und `kurzmeldung.warnung()` (bleibt), überlebt das Neuladen der Seitendaten |
 | `src/components/ui/abmelden-knopf.tsx` | `AbmeldenKnopf` (vorher unter `src/app/verwaltung/`) |
 | `src/components/noten/noten-matrix.tsx` | `NotenMatrix` (vorher unter `src/app/verwaltung/noten/`) |
 
 Die ungenutzten `--color-status-*`-Tokens sind aus `globals.css` entfernt; Status-Tönungen kommen aus
-`components/ui/badges.tsx`. Jede Seite hat einen eigenen Tab-Titel („… · GBS Campus“) und eine Zurück-Leiste
-mit Krümelspur.
+`components/ui/badges.tsx`. Jede Seite hat einen eigenen Tab-Titel („… · GBS Campus“); Unterseiten haben im
+Seitenkopf einen Weg zurück.
 
 ### Selbstbestätigung der Anwesenheit (Release 0.2)
 
@@ -765,7 +831,7 @@ nach (409 statt Überschreiben).
 
 In `/meine-daten` → „Meine Anwesenheit" sieht jeder Teilnehmer je Semester **seine eigene Quote** — die
 Prüfungsberechtigung hängt an der 80-%-Schwelle, bisher sah nur die Verwaltung die Zahl. Gemessen wird
-über **alle Abende des Semesters** (Modell A), nicht nur die schon erfassten, mit drei Zuständen:
+über **alle Abende des Semesters** (Modell A; bei später Dazugekommenen ab ihrem ersten Tag), nicht nur die schon erfassten, mit drei Zuständen:
 **Erfüllt** (schon genug Teilnahmen — nicht mehr verlierbar), **Noch offen** (mit Klartext „Es dürfen noch
 N Abende fehlen.“) und **Nicht mehr erreichbar**. Ein noch **nicht erfasster** vergangener Abend zählt
 bewusst als *offen*, nicht als Fehltag: Die Erfassung passiert im Betrieb oft verspätet, ein Abend ohne
@@ -928,7 +994,10 @@ Belegfehler nicht zurückgerollt (`dmsGesendetAm` bleibt leer, Versand sichtbar 
 Leistungen erfassen Dozent (eigene Abende je Kurseinheit und Semester) und Schulleitung (Recht
 `NOTEN_VERWALTEN`); Schüler sehen ihre Noten und Zeugnisse unter „Meine Daten“. Zeugnisse (Semester- und
 Abschlusszeugnis, Hörer-Bescheinigung) werden als eingefrorener Snapshot ausgestellt, als PDF abgerufen und als
-Archivkopie ans DMS geschickt. Seit Code-Review 4 gilt:
+Archivkopie ans DMS geschickt. Layout (seit 23.12.2026): Briefkopf, Name in der Mitte, Leistungen als Tabelle,
+Unterschrift und Beleg-Nr. unten; ein Muster erzeugt `npx tsx scripts/muster-zeugnis.ts <pfad.pdf>`. Gestaltet wird
+beim Drucken — ältere Zeugnisse erscheinen im Nachdruck im heutigen Layout, mit unverändertem Inhalt. Seit
+Code-Review 4 gilt:
 
 - **Hörer werden nicht benotet** („Hörer fällt aus jeder Prüfungsautomatik“): Sie stehen nicht in Notenmatrix
   und Noten-Editor, Noten für Hörer → 400, für abgemeldete Teilnahmen → 409. Das Abschlusszeugnis zählt nur
@@ -1134,7 +1203,7 @@ Zusätzlich am laufenden Server durchgespielt:
 | Consent-Protokoll | beide Einwilligungen mit Textversion und **echter Client-IP** (`203.0.113.7`, nicht der Proxy) |
 | Zweite Anmeldung auf dieselbe Adresse mit fremden Daten | neutrale `200`, keine zweite Person, **bestehende Daten unverändert** |
 | Entwurf speichern und über den Link wieder aufrufen | Eingaben wiederhergestellt |
-| Verwaltung wird über neue Anmeldung informiert | Mail an alle Personen mit Rolle `VERWALTUNG` |
+| Schulleitung und Verwaltung werden über neue Anmeldung informiert | Mail an alle Personen mit Rolle `SCHULLEITER` oder `VERWALTUNG` (Schulleitung seit 23.12.2026) |
 | Aufnehmen durch die Schulleitung | Status `INTERESSENT → ANGENOMMEN`, Beitragslauf aktiv, Aufnahmemail |
 | Ein zweites Mal über dieselbe Anmeldung entscheiden | `409` |
 | Drosselung des öffentlichen Formulars | zweite Anfrage derselben IP `429`, andere IP weiterhin `200` |

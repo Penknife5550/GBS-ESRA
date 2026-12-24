@@ -1,48 +1,97 @@
 @import "tailwindcss";
 
 /* ============================================================================
-   GBS Campus — CREDO Corporate Design
-   Keine Farbverlaeufe. Primaerfarbe Dunkelgrau, dazu die vier Akzentfarben der
-   CREDO-Linie. Schrift: Montserrat mit Arial als Rueckfallebene.
+   GBS Campus — Oberfläche „Klarer Weg“ (Design des CREDO HR-Portals)
+
+   Vier Dinge, vier Farbgruppen — dieselbe Regel wie im HR-Portal:
+     Marke        = CREDO-Linie (--color-credo-*), nur für die Linie
+     Fläche/Text  = surface, card, ink, ink-2, hairline
+     Interaktion  = action (CI-Dunkelgrau) — die EINE Farbe für Knöpfe und „aktiv“
+     Zustand      = ok / wait / critical / info — funktional, keine CI-Farben,
+                    immer zusammen mit einem Wort (WCAG 1.4.1)
+
+   Die Zustandstöne erreichen auf ihrem „-soft“-Grund 4,5:1 (WCAG AA), auch auf
+   `surface`; gemessen in scripts/pruefe-klarer-weg.ts. ink-3 ist KEIN Textton
+   (2,8:1) — auch nicht für Platzhalter, dafür ink-2.
+
+   Keine Farbverläufe. Schrift: Montserrat mit Arial als Rückfallebene.
    ========================================================================== */
 
 @theme {
-  /* Wird in layout.tsx ueber next/font geladen und selbst ausgeliefert. */
+  /* Wird in layout.tsx über next/font geladen und selbst ausgeliefert. */
   --font-sans: var(--font-montserrat), Montserrat, Arial, Helvetica, sans-serif;
 
-  /* CREDO-Grundfarben */
-  --color-primary: #575756;
-  --color-primary-foreground: #ffffff;
-
+  /* Marke: nur die CREDO-Linie */
+  --color-credo-grau: #dadada;
   --color-credo-gelb: #fbc900;
   --color-credo-gruen: #6baa24;
   --color-credo-rot: #e2001a;
   --color-credo-blau: #009ac6;
 
-  /* Flaechen und Linien */
-  --color-background: #ffffff;
-  --color-foreground: #2b2b2b;
-  --color-muted: #f6f6f5;
-  --color-muted-foreground: #6b6b6a;
+  /* Fläche und Text */
+  --color-surface: #f5f5f4;
   --color-card: #ffffff;
-  --color-border: #e2e2e0;
-  --color-input: #dadada;
+  --color-ink: #1c1c1a;
+  --color-ink-2: #666662;
+  --color-ink-3: #9a9a95;
+  --color-hairline: rgb(0 0 0 / 0.08);
 
-  /* Status-Tints nehmen die CREDO-Akzentfarben direkt (components/ui/badges.tsx).
-     Die frueheren --color-status-* waren Kopien davon und nirgends genutzt. */
+  /* Interaktion */
+  --color-action: #575756;
+  --color-action-foreground: #ffffff;
+  --color-action-soft: rgb(87 87 86 / 0.1);
+
+  /* Zustand */
+  --color-ok: #27702b;
+  --color-ok-soft: rgb(46 125 50 / 0.13);
+  --color-wait: #a34a08;
+  --color-wait-soft: rgb(217 119 6 / 0.14);
+  --color-critical: #b42318;
+  --color-critical-foreground: #ffffff;
+  --color-critical-hover: #9a1e14;
+  --color-critical-soft: rgb(180 35 24 / 0.1);
+  --color-info: #1a6494;
+  --color-info-soft: rgb(29 111 165 / 0.12);
+  --color-neutral-soft: rgb(0 0 0 / 0.06);
+  --color-scrim: rgb(0 0 0 / 0.4);
+
+  /* Schatten nur für Dialog und Menü — Gruppen tragen eine Haarlinie. */
+  --shadow-overlay: 0 12px 34px rgb(0 0 0 / 0.22);
+
+  /* Seitentitel 28 px, Gruppentitel 11 px Versalien; Inhalt ist text-sm (14 px). */
+  --text-titel: 1.75rem;
+  --text-titel--line-height: 2.125rem;
+  --tracking-titel: -0.01em;
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --tracking-label: 0.06em;
 }
 
 @layer base {
+  :root {
+    color-scheme: only light;
+  }
+
   body {
-    background-color: var(--color-background);
-    color: var(--color-foreground);
+    background-color: var(--color-surface);
+    color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
 
+  /* Tailwind blendet Platzhalter auf 50 % ab — das liegt unter 4,5:1. */
+  ::placeholder {
+    color: var(--color-ink-2);
+  }
+
   /* Fokus muss immer sichtbar sein — WCAG 2.1 AA, Querschnittsanforderung */
   :focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--color-action);
     outline-offset: 2px;
+  }
+
+  /* Blatt (components/ui/blatt.tsx): natives <dialog>, am Handy von unten */
+  dialog.blatt::backdrop {
+    background: var(--color-scrim);
   }
 }

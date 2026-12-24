@@ -6,7 +6,7 @@ import { erfolg, fehler } from "@/lib/api";
 import { RECHT, STATUS, MAIL_VORLAGE } from "@/lib/constants";
 import { pruefeNeueEmail } from "@/lib/eigene-daten";
 import { gueltigkeitAlsText } from "@/lib/magic-link";
-import { sendeNachVorlage } from "@/lib/selbstpflege";
+import { versendeVorlage } from "@/lib/mail-vorlagen-io";
 import { erzeugeAuskunftToken, AUSKUNFT_GUELTIG_MINUTEN } from "@/lib/auskunft";
 
 /**
@@ -59,17 +59,15 @@ export async function POST(request: NextRequest, kontext: { params: Promise<{ id
   // zu sehen. Die Abrufseite liest ihn clientseitig.
   const link = `${basis}/auskunft/token#token=${token}`;
 
-  // Ab hier steht der Token in der Datenbank. `sendeNachVorlage` wirft nie —
+  // Ab hier steht der Token in der Datenbank. `versendeVorlage` wirft nie —
   // eine unlesbare Vorlage oder ein hakendes SMTP wird zu `gesendet: false`
   // statt zu einem 500, und das Protokoll unten entsteht in jedem Fall
   // (Code-Review 4). Es bleibt hinter dem Versand, damit es dessen Ausgang trägt.
-  const { gesendet } = await sendeNachVorlage({
+  const { gesendet } = await versendeVorlage({
     an: person.email,
     personId: person.id,
-    vorlageCode: MAIL_VORLAGE.AUSKUNFT_BEREIT,
+    code: MAIL_VORLAGE.AUSKUNFT_BEREIT,
     werte: { vorname: person.vorname, link, gueltigkeit: gueltigkeitAlsText(AUSKUNFT_GUELTIG_MINUTEN) },
-    ersatzBetreff: "Ihre Datenauskunft steht bereit",
-    ersatzText: "Hallo {{vorname}},\n\n{{link}}",
   });
 
   await protokolliere({

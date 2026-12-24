@@ -18,7 +18,7 @@
 
 import { createHash, randomUUID } from "crypto";
 import { prisma } from "@/lib/db";
-import { fuelleVorlage, sendeMail } from "@/lib/mailer";
+import { versendeVorlage } from "@/lib/mail-vorlagen-io";
 import { zahl } from "@/lib/einstellungen";
 import { raeumeGelegentlichAuf } from "@/lib/aufraeumen";
 import { MAIL_VORLAGE, MINUTE_MS } from "@/lib/constants";
@@ -195,19 +195,11 @@ export async function fordereMagicLinkAn(
   // der die URL vorab abruft, bekommt den Token damit gar nicht erst zu sehen.
   const link = `${basis}/anmelden/token#token=${token}`;
 
-  const vorlage = await prisma.emailVorlage.findUnique({ where: { code: MAIL_VORLAGE.MAGIC_LINK } });
-  const werte = {
-    vorname: person.vorname,
-    link,
-    gueltigkeit: gueltigkeitAlsText(gueltigMinuten),
-  };
-
-  const { gesendet } = await sendeMail({
+  const { gesendet } = await versendeVorlage({
+    code: MAIL_VORLAGE.MAGIC_LINK,
     an: person.email,
     personId: person.id,
-    vorlageCode: MAIL_VORLAGE.MAGIC_LINK,
-    betreff: fuelleVorlage(vorlage?.betreff ?? "Ihr Zugang zu GBS Campus", werte),
-    text: fuelleVorlage(vorlage?.textMd ?? `Hallo {{vorname}},\n\n{{link}}`, werte),
+    werte: { vorname: person.vorname, link, gueltigkeit: gueltigkeitAlsText(gueltigMinuten) },
   });
 
   // Meist ist die Mindestlaufzeit hier schon verstrichen und es wird gar nicht

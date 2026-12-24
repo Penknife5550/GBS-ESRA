@@ -6,8 +6,7 @@
  * Klartext + die „dringend"-Logik liegen DB-frei in `@/lib/stundenplan` (dort auch
  * per `pruefe`-Skript gegengeprüft); hier bleibt nur die Darstellung.
  *
- * Tints aus der CREDO-Linie, Text durchgehend `text-foreground` (Kontrast auf den
- * blassen Tints). Aussage NIE allein über Farbe (WCAG 1.4.1): jede kompakte Form
+ * Zustandsfarben ok/wait/critical wie überall („Klarer Weg“). Aussage NIE allein über Farbe (WCAG 1.4.1): jede kompakte Form
  * trägt zusätzlich ein Zeichen + ein (ggf. nur für Screenreader sichtbares) Wort.
  */
 
@@ -20,9 +19,9 @@ import {
 } from "@/lib/stundenplan";
 
 export const QUOTE_STIL: Record<QuoteZustand, { label: string; zeichen: string; badge: string; balken: string }> = {
-  ERFUELLT: { label: "Erfüllt", zeichen: "✓", badge: "bg-credo-gruen/15 text-foreground", balken: "bg-credo-gruen" },
-  OFFEN: { label: "Noch offen", zeichen: "•", badge: "bg-credo-gelb/25 text-foreground", balken: "bg-credo-gelb" },
-  NICHT_ERREICHBAR: { label: "Nicht mehr erreichbar", zeichen: "✕", badge: "bg-credo-rot/15 text-foreground", balken: "bg-credo-rot" },
+  ERFUELLT: { label: "Erfüllt", zeichen: "✓", badge: "bg-ok-soft text-ok", balken: "bg-ok" },
+  OFFEN: { label: "Noch offen", zeichen: "•", badge: "bg-wait-soft text-wait", balken: "bg-wait" },
+  NICHT_ERREICHBAR: { label: "Nicht mehr erreichbar", zeichen: "✕", badge: "bg-critical-soft text-critical", balken: "bg-critical" },
 };
 
 /**
@@ -34,20 +33,20 @@ export function QuoteAmpel({ quote, sicht }: { quote: QuoteModellA; sicht: Quote
   const dringend = istQuoteDringend(quote);
   const breite = Math.min(100, Math.max(0, quote.prozent));
   return (
-    <div className="rounded-lg border border-border bg-muted px-4 py-3">
+    <div className="rounded-xl bg-card px-4 py-3 ring-1 ring-hairline">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-sm font-medium">
-          Teilgenommen: {quote.teilgenommen} von {quote.gesamt} Abenden
+          Teilgenommen: {quote.teilgenommen} von {quote.gesamt} Einheiten
         </span>
-        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${stil.badge}`}>
+        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${stil.badge}`}>
           {stil.label}
         </span>
       </div>
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-border" aria-hidden="true">
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-neutral-soft" aria-hidden="true">
         <div className={`h-full ${stil.balken}`} style={{ width: `${breite}%` }} />
       </div>
-      <p className={`mt-1.5 text-xs ${dringend ? "font-medium text-foreground" : "text-muted-foreground"}`}>
-        Nötig sind {quote.benoetigt} von {quote.gesamt} Abenden ({quote.schwelleProzent}&nbsp;%). {quoteHinweis(quote, sicht)}
+      <p className={`mt-1.5 text-xs ${dringend ? "font-medium text-ink" : "text-ink-2"}`}>
+        Nötig sind {quote.benoetigt} von {quote.gesamt} Einheiten ({quote.schwelleProzent}&nbsp;%). {quoteHinweis(quote, sicht)}
       </p>
     </div>
   );
@@ -63,7 +62,7 @@ export function QuoteChip({ quote }: { quote: QuoteModellA }) {
   return (
     <span
       title={stil.label}
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${stil.badge}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${stil.badge}`}
     >
       <span aria-hidden="true">{stil.zeichen}</span>
       {quote.teilgenommen}/{quote.gesamt}

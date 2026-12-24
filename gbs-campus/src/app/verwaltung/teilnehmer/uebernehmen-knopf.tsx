@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
+import { JetztDranKasten } from "@/components/ui/prozessleiste";
+import { knopf } from "@/components/ui/knopf";
+import { kurzmeldung } from "@/components/ui/kurzmeldung";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
 
 type Ergebnis = { uebernommen: number; ohneTeilnahmeform: number; zuletztAbgemeldet: number };
@@ -32,46 +35,46 @@ export function UebernehmenKnopf({ semesterId, anzahl }: { semesterId: string; a
     }
 
     const { uebernommen, ohneTeilnahmeform, zuletztAbgemeldet } = antwort.daten;
-    setMeldung({
-      art: "ok",
-      text:
-        // „0 Personen wurden übernommen" liest sich wie ein Fehlschlag, ist aber
-        // der Normalfall beim zweiten Klick — oder wenn jemand zeitgleich
-        // dasselbe getan hat.
-        (uebernommen === 0
-          ? ohneTeilnahmeform === 0 && zuletztAbgemeldet === 0
-            ? "Es war niemand (mehr) zu übernehmen — die Liste ist vollständig."
-            : "Es war niemand (mehr) zu übernehmen."
-          : `${uebernommen} ${uebernommen === 1 ? "Person wurde" : "Personen wurden"} übernommen.`) +
-        (ohneTeilnahmeform > 0
-          ? ` ${ohneTeilnahmeform} ${ohneTeilnahmeform === 1 ? "Person hat" : "Personen haben"} keine Teilnahmeform hinterlegt und ${
-              ohneTeilnahmeform === 1 ? "wurde" : "wurden"
-            } ausgelassen — bitte in der Akte nachtragen.`
-          : "") +
-        (zuletztAbgemeldet > 0
-          ? ` ${zuletztAbgemeldet} zuletzt ${zuletztAbgemeldet === 1 ? "abgemeldete Person wurde" : "abgemeldete Personen wurden"} bewusst ausgelassen — Sie können sie unten einzeln übernehmen.`
-          : ""),
-    });
+    // Als Kurzmeldung: Ist niemand mehr offen, verschwindet dieser Kasten mit dem
+    // Neuladen — und mit ihm stünde auch da, wer ausgelassen wurde.
+    const melde = ohneTeilnahmeform > 0 || zuletztAbgemeldet > 0 ? kurzmeldung.warnung : kurzmeldung.ok;
+    melde(
+      // „0 Personen wurden übernommen" liest sich wie ein Fehlschlag, ist aber
+      // der Normalfall beim zweiten Klick — oder wenn jemand zeitgleich
+      // dasselbe getan hat.
+      (uebernommen === 0
+        ? ohneTeilnahmeform === 0 && zuletztAbgemeldet === 0
+          ? "Es war niemand (mehr) zu übernehmen — die Liste ist vollständig."
+          : "Es war niemand (mehr) zu übernehmen."
+        : `${uebernommen} ${uebernommen === 1 ? "Person wurde" : "Personen wurden"} übernommen.`) +
+      (ohneTeilnahmeform > 0
+        ? ` ${ohneTeilnahmeform} ${ohneTeilnahmeform === 1 ? "Person hat" : "Personen haben"} keine Teilnahmeform hinterlegt und ${
+            ohneTeilnahmeform === 1 ? "wurde" : "wurden"
+          } ausgelassen — bitte in der Akte nachtragen.`
+        : "") +
+      (zuletztAbgemeldet > 0
+        ? ` ${zuletztAbgemeldet} zuletzt ${zuletztAbgemeldet === 1 ? "abgemeldete Person wurde" : "abgemeldete Personen wurden"} bewusst ausgelassen — Sie können sie unten einzeln übernehmen.`
+        : ""),
+    );
     router.refresh();
   }
 
   return (
-    <div className="mt-6 rounded-lg border border-border bg-credo-gelb/15 px-4 py-4 text-sm">
-      <p>
-        {anzahl} {anzahl === 1 ? "aufgenommene Person ist" : "aufgenommene Personen sind"} diesem Semester
-        noch nicht zugeordnet und {anzahl === 1 ? "fehlt" : "fehlen"} deshalb in der Liste.
-      </p>
-
-      <button
-        type="button"
-        onClick={uebernehmen}
-        disabled={laeuft}
-        className="mt-3 min-h-11 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
-      >
-        {laeuft ? "Wird übernommen …" : "Ins laufende Semester übernehmen"}
-      </button>
-
-      <MeldungsBox meldung={meldung} className="mt-3" />
+    <div className="mb-5">
+      <JetztDranKasten
+        dran={{
+          satz: `${anzahl} ${anzahl === 1 ? "aufgenommene Person fehlt" : "aufgenommene Personen fehlen"} noch in diesem Semester`,
+          bei: "Sie",
+          unterzeile: `${anzahl === 1 ? "Sie steht" : "Sie stehen"} erst nach dem Übernehmen in der Liste, im Unterricht und in den Noten.`,
+          dringlichkeit: "wait",
+        }}
+        aktion={
+          <button type="button" onClick={uebernehmen} disabled={laeuft} className={knopf("primaer")}>
+            {laeuft ? "Wird übernommen …" : "Ins Semester übernehmen"}
+          </button>
+        }
+      />
+      <MeldungsBox meldung={meldung} className="mt-2" />
     </div>
   );
 }

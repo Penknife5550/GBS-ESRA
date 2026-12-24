@@ -4,16 +4,22 @@ import { AnmeldungStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { pruefeZugriff } from "@/lib/berechtigung";
 import { protokolliere } from "@/lib/audit";
-import { fuelleVorlage, sendeMail } from "@/lib/mailer";
+import { versendeVorlage } from "@/lib/mail-vorlagen-io";
 import { erfolg, fehler } from "@/lib/api";
 import { willEhepartnerErmaessigung, ERMAESSIGUNG_EHEPARTNER } from "@/lib/beitrag";
-import { EINRICHTUNG, MAIL_VORLAGE, RECHT, STATUS } from "@/lib/constants";
+import { MAIL_VORLAGE, RECHT, STATUS } from "@/lib/constants";
 import { SYSTEM_GRUND } from "@/lib/status";
 import { wechsleStatus } from "@/lib/status-io";
+import { dabeiAbBeiEintritt } from "@/lib/stundenplan-io";
 
 const schema = z.discriminatedUnion("entscheidung", [
   z.object({ entscheidung: z.literal("ANNEHMEN") }),
-  z.object({ entscheidung: z.literal("ABLEHNEN"), grund: z.string().min(1).max(2000) }),
+  z.object({
+    entscheidung: z.literal("ABLEHNEN"),
+    grund: z.string().min(1).max(2000),
+    /** Im Einzelfall abwählbar, etwa bei Spam oder wenn schon jemand angerufen hat. */
+    absageSenden: z.boolean().default(true),
+  }),
 ]);
 
 /** Abbruchsignal: Der Personenstatus wurde zwischen Lesen und Schreiben geändert (rollt zurück). */
@@ -26,6 +32,9 @@ class PersonStatusGeaendert extends Error {}
  * der Beitragslauf, deshalb wird der Wechsel protokolliert und nicht still
  * gesetzt. Bei Ablehnung bleibt sie INTERESSENT; ein eigener Terminalstatus
  * dafür wäre eine Behauptung über einen Menschen, die die Schule so nicht führt.
+ *
+ * In beiden Fällen geht die Mail aus dem Katalog raus (Einstellungen → E-Mails).
+ * Der Ablehnungsgrund bleibt intern und steht in keiner Mail.
  *
  * Der Personenstatus wird bedingt geschrieben (`wechsleStatus`): Steht die
  * Person inzwischen in einem Endzustand oder wurde sie anonymisiert, gibt es
@@ -139,7 +148,8 @@ export async function POST(request: NextRequest, kontext: { params: Promise<{ id
         // bestehende Teilnahme — etwa durch die Sammelübernahme im
         // Semesterbereich — darf die Aufnahme nicht mit einem 500 abbrechen.
         await tx.teilnahme.createMany({
-          data: [{ personId: person.id, semesterId, teilnahmeform }],
+          // Mitten im Semester aufgenommen: Die Abende davor zählen nicht.
+          data: [{ personId: person.id, semesterId, teilnahmeform, dabeiAb: await dabeiAbBeiEintritt(tx, semesterId, new Date()) }],
           skipDuplicates: true,
         });
       }
@@ -169,8 +179,11 @@ export async function POST(request: NextRequest, kontext: { params: Promise<{ id
   // erneut und bekäme einen 409. Also laut loggen und Erfolg melden, wie es
   // `lib/anmeldung.ts` beim Eingang schon tut.
   //
-  // `sendeMail` fängt SMTP-Fehler selbst ab, wirft aber bei Datenbankfehlern
-  // weiter — dieser Block ist also kein Zierrat.
+  // `null` heißt: Es war keine Mail vorgesehen — abgewählt, in den Einstellungen
+  // ausgeschaltet, oder die Person bekommt keine automatischen Mails mehr
+  // (verstorben, ausgeschlossen): Eine Absage an Hinterbliebene geht nie raus.
+  const mailVorgesehen =
+    entscheidung.entscheidung === "ANNEHMEN" || (entscheidung.absageSenden && person.status.automatikMails);
   let mailGesendet: boolean | null = null;
 
   try {
@@ -194,33 +207,25 @@ export async function POST(request: NextRequest, kontext: { params: Promise<{ id
       headers: request.headers,
     });
 
-    // Der Schulleiter bekommt zu sehen, ob die Bestaetigung wirklich rausging.
-    // Vorher meldete die Route immer Erfolg, und er hielt jemanden fuer
-    // informiert, bei dem nie etwas ankam.
-    if (annehmen) {
-      const vorlage = await prisma.emailVorlage.findUnique({ where: { code: MAIL_VORLAGE.ANMELDUNG_ANGENOMMEN } });
-      const werte = {
-        vorname: person.vorname,
-        link: `${process.env.APP_URL ?? ""}/anmelden`,
-      };
-      const versand = await sendeMail({
+    // Der Schulleiter bekommt zu sehen, ob die Mail wirklich rausging. Vorher
+    // meldete die Route immer Erfolg, und er hielt jemanden fuer informiert, bei
+    // dem nie etwas ankam.
+    if (mailVorgesehen) {
+      const versand = await versendeVorlage({
+        code: annehmen ? MAIL_VORLAGE.ANMELDUNG_ANGENOMMEN : MAIL_VORLAGE.ANMELDUNG_ABGELEHNT,
         an: person.email,
         personId: person.id,
-        vorlageCode: MAIL_VORLAGE.ANMELDUNG_ANGENOMMEN,
-        betreff: fuelleVorlage(vorlage?.betreff ?? `Willkommen an der ${EINRICHTUNG.name}`, werte),
-        text: fuelleVorlage(vorlage?.textMd ?? "Hallo {{vorname}},\n\nwir freuen uns auf Sie.", werte),
+        werte: annehmen
+          ? { vorname: person.vorname, link: `${process.env.APP_URL ?? ""}/anmelden` }
+          : { vorname: person.vorname },
       });
-      mailGesendet = versand.gesendet;
+      mailGesendet = versand.ausgeschaltet ? null : versand.gesendet;
     }
-    // Bei einer Ablehnung geht bewusst keine automatische Mail raus. Eine Absage
-    // an einen Menschen, der sich für eine Bibelschule beworben hat, formuliert
-    // der Schulleiter selbst — das war die ausdrückliche Linie im Interview.
   } catch (ausnahme) {
     console.error("[ANMELDUNG] Nachbereitung nach entschiedener Anmeldung fehlgeschlagen:", id, ausnahme);
     // `false` und nicht `null`: Die Oberfläche weist dann auf die nicht
-    // zugestellte Bestätigung hin. Bei einer Ablehnung bleibt es `null` —
-    // dort war ohnehin keine Mail vorgesehen.
-    if (annehmen) mailGesendet = false;
+    // zugestellte Mail hin.
+    if (mailVorgesehen) mailGesendet = false;
   }
 
   return erfolg({

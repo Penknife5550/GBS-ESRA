@@ -22,10 +22,12 @@ import {
   anwesenheitsquote,
   dienstagstermine,
   istDozentStatusErlaubt,
+  nochNichtDabei,
   offeneErfassung,
   quoteErfuellt,
   quoteJeTeilnahme,
   quoteModellA,
+  terminZaehlt,
   zaehltAlsTeilgenommen,
 } from "../src/lib/stundenplan";
 
@@ -101,16 +103,22 @@ pruefe("GEFEHLT ist für den Dozenten erlaubt", istDozentStatusErlaubt("GEFEHLT"
 pruefe("NACHGEARBEITET ist für den Dozenten erlaubt", istDozentStatusErlaubt("NACHGEARBEITET") === true);
 pruefe("ENTSCHULDIGT ist NICHT erlaubt (Schulentscheidung)", istDozentStatusErlaubt("ENTSCHULDIGT") === false);
 
+/** 19 Uhr in Berlin am genannten Tag (das Skript läuft in Europe/Berlin). */
+const abend = (tag: string) => new Date(`${tag}T19:00:00`);
+
 console.log("\n5. Offene Erfassung (Dozenten-Übersicht: Offene Aufgaben)");
 {
   const offen = offeneErfassung([
     {
       semesterBezeichnung: "Herbstsemester 2026",
-      teilnehmer: [{ teilnahmeId: "t1" }, { teilnahmeId: "t2" }],
+      teilnehmer: [
+        { teilnahmeId: "t1", dabeiAb: null },
+        { teilnahmeId: "t2", dabeiAb: null },
+      ],
       termine: [
-        { id: "a1", text: "Di 01", fach: "Bibelkunde", istVergangen: true }, // nur t1 erfasst → offen
-        { id: "a2", text: "Di 02", fach: null, istVergangen: true }, // beide erfasst → nicht offen
-        { id: "a3", text: "Di 03", fach: null, istVergangen: false }, // künftig → ignoriert
+        { id: "a1", beginn: abend("2026-09-15"), text: "Di 01", fach: "Bibelkunde", istVergangen: true }, // nur t1 erfasst → offen
+        { id: "a2", beginn: abend("2026-09-22"), text: "Di 02", fach: null, istVergangen: true }, // beide erfasst → nicht offen
+        { id: "a3", beginn: abend("2026-09-29"), text: "Di 03", fach: null, istVergangen: false }, // künftig → ignoriert
       ],
       anwesenheit: {
         a1: { t1: "ANWESEND" },
@@ -129,9 +137,58 @@ console.log("\n5. Offene Erfassung (Dozenten-Übersicht: Offene Aufgaben)");
 {
   // Ein Semester ohne aktive Teilnehmer darf nie als „offen" erscheinen (0/0).
   const ohne = offeneErfassung([
-    { semesterBezeichnung: "X", teilnehmer: [], termine: [{ id: "a", text: "t", fach: null, istVergangen: true }], anwesenheit: {} },
+    { semesterBezeichnung: "X", teilnehmer: [], termine: [{ id: "a", beginn: abend("2026-09-15"), text: "t", fach: null, istVergangen: true }], anwesenheit: {} },
   ]);
   pruefe("Semester ohne Teilnehmer erzeugt keine offenen Abende", ohne.length === 0, ohne);
+}
+
+{
+  // t2 kam am 22.09. dazu: Am 15.09. genügt t1, danach zählen beide.
+  const gruppe = (anwesenheit: Record<string, Record<string, string>>) => [
+    {
+      semesterBezeichnung: "H",
+      teilnehmer: [
+        { teilnahmeId: "t1", dabeiAb: null },
+        { teilnahmeId: "t2", dabeiAb: new Date("2026-09-22T00:00:00Z") },
+      ],
+      termine: ["2026-09-15", "2026-09-22"].map((tag) => ({ id: tag, beginn: abend(tag), text: tag, fach: null, istVergangen: true })),
+      anwesenheit,
+    },
+  ];
+  const offen = offeneErfassung(gruppe({ "2026-09-15": { t1: "ANWESEND" }, "2026-09-22": { t1: "ANWESEND" } }));
+  pruefe(
+    "wer später dazukam, hält frühere Abende nicht offen — spätere schon",
+    offen.map((o) => `${o.text} ${o.erfasst}/${o.gesamt}`).join() === "2026-09-22 1/2",
+    offen,
+  );
+  const [g] = gruppe({});
+  pruefe("er steht nicht in der Erfassungsliste des früheren Abends", nochNichtDabei(g.termine[0], g.teilnehmer, {}).join() === "t2");
+  pruefe("… außer, er war dort schon da", nochNichtDabei(g.termine[0], g.teilnehmer, { "2026-09-15": { t2: "ANWESEND" } }).length === 0);
+  // Jede Stelle, die Anwesenheit zählt oder abfragt, muss die Regel kennen.
+  for (const pfad of [
+    "src/lib/semester-lage-io.ts",
+    "src/app/verwaltung/page.tsx",
+    "src/app/verwaltung/personen/page.tsx",
+    "src/app/verwaltung/teilnehmer/page.tsx",
+    "src/app/verwaltung/stundenplan/page.tsx",
+    "src/app/dozent/daten.ts",
+    "src/app/meine-daten/daten.ts",
+  ]) {
+    pruefe(`${pfad} rechnet mit „dabei ab“`, /dabeiAb|nochNichtDabei\(/.test(lies(pfad)));
+  }
+  const selbst = lies("src/lib/stundenplan-io.ts");
+  pruefe(
+    "die Selbstbestätigung nimmt keinen Abend vor dem eigenen Einstieg an",
+    /if \(!terminZaehlt\(termin\.beginn, teilnahme\.dabeiAb, vorhanden\?\.status\)\) return \{ fehler: "nicht_eingeschrieben" \};/.test(selbst),
+  );
+  pruefe(
+    "Aufnahme, Einzelübernahme und Wiederaufnahme setzen den ersten Tag",
+    [
+      "src/app/api/anmeldungen/[id]/entscheiden/route.ts",
+      "src/app/api/semester/[id]/teilnehmer/route.ts",
+      "src/app/api/semesterueberleitung/wieder-aufnehmen/route.ts",
+    ].every((pfad) => /await dabeiAbBeiEintritt\(/.test(lies(pfad))),
+  );
 }
 
 console.log("\n6. Dozenten-Startseite lädt nur, was sie zeigt");
@@ -152,18 +209,32 @@ console.log("\n6. Dozenten-Startseite lädt nur, was sie zeigt");
 console.log("\n7. Eine Quote für alle Seiten (Modell A)");
 {
   const abende = [
-    { id: "v1", istVergangen: true }, // erfasst: anwesend
-    { id: "v2", istVergangen: true }, // erfasst: gefehlt
-    { id: "v3", istVergangen: true }, // noch nicht erfasst
-    { id: "k1", istVergangen: false }, // künftig, im Voraus „entschuldigt"
+    { id: "v1", beginn: abend("2026-09-15"), istVergangen: true }, // erfasst: anwesend
+    { id: "v2", beginn: abend("2026-09-22"), istVergangen: true }, // erfasst: gefehlt
+    { id: "v3", beginn: abend("2026-09-29"), istVergangen: true }, // noch nicht erfasst
+    { id: "k1", beginn: abend("2026-10-06"), istVergangen: false }, // künftig, im Voraus „entschuldigt"
   ];
   const matrix = { v1: { t: "ANWESEND" }, v2: { t: "GEFEHLT" }, k1: { t: "ENTSCHULDIGT" } };
-  const q = quoteJeTeilnahme(abende, matrix, "t", 80);
+  const q = quoteJeTeilnahme(abende, matrix, { teilnahmeId: "t", dabeiAb: null }, 80);
   pruefe("der Nenner sind ALLE Abende des Semesters (auch künftige)", q.gesamt === 4, q);
   pruefe(
     "vergangene Abende zählen als teilgenommen/versäumt, ein künftiger Eintrag noch nicht",
     q.teilgenommen === 1 && q.versaeumt === 1 && q.offen === 2,
     q,
+  );
+  // Mitten im Semester dazugekommen (ab 29.09.): v1 und v2 zählen nicht.
+  const spaeter = new Date("2026-09-29T00:00:00Z");
+  const ohneDavor = quoteJeTeilnahme(abende, { v2: { t: "GEFEHLT" } }, { teilnahmeId: "t", dabeiAb: spaeter }, 80);
+  pruefe(
+    "Abende vor dem eigenen Einstieg zählen weder als versäumt noch im Nenner",
+    ohneDavor.gesamt === 2 && ohneDavor.versaeumt === 0 && ohneDavor.offen === 2,
+    ohneDavor,
+  );
+  const schnupper = quoteJeTeilnahme(abende, matrix, { teilnahmeId: "t", dabeiAb: spaeter }, 80);
+  pruefe("ein früherer Abend, an dem die Person schon da war, zählt mit", schnupper.gesamt === 3 && schnupper.teilgenommen === 1, schnupper);
+  pruefe(
+    "der erste Tag selbst zählt, auch wenn der Abend in UTC noch am Vortag läge",
+    terminZaehlt(new Date("2026-09-28T22:30:00Z"), spaeter) && !terminZaehlt(new Date("2026-09-28T21:30:00Z"), spaeter),
   );
   // quoteErfuellt ist die Kurzform von Modell A ERFUELLT — sie muss genau dann
   // „erfüllt" sagen, wenn Modell A ERFUELLT meldet, sonst zeigten zwei Seiten
@@ -185,9 +256,16 @@ console.log("\n7. Eine Quote für alle Seiten (Modell A)");
     seite.includes("quoteJeTeilnahme(") && seite.includes("<QuoteChip") && !seite.includes("text-credo-rot"),
   );
   const client = lies("src/app/verwaltung/stundenplan/stundenplan-client.tsx");
+  // Seit dem Oberflächenplan (09/2026): Semesterwahl als Menü aus Links — wirkt
+  // sofort, ohne „Anzeigen“, und wechselt nie schon beim Auswählen (onChange).
+  const semesterwahl = lies("src/app/verwaltung/noten/semesterwahl.tsx");
   pruefe(
-    "die Semesterwahl ist ein GET-Formular und navigiert nicht schon bei onChange",
-    /<form method="get"[\s\S]{0,400}name="semester"/.test(client) && !/onChange=\{[^}]*router\.push/.test(client),
+    "die Semesterwahl besteht aus Links (Menü) und navigiert nicht per onChange",
+    /<SemesterWahl\b/.test(seite) &&
+      /<Menue\b/.test(semesterwahl) &&
+      /href: href\(s\.id\)/.test(semesterwahl) &&
+      !/onChange|router\.push/.test(semesterwahl) &&
+      !/onChange=\{[^}]*router\.push/.test(client),
   );
 }
 
@@ -271,7 +349,7 @@ console.log("\n10. Ein Quotenmodell in der Oberfläche, Sprung „Jetzt erfassen
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 45;
+const ERWARTET = 60;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

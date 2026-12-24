@@ -1,3 +1,4 @@
+import { OeffentlicheSeite } from "@/app/anmelden/oeffentlich";
 import { EmailBestaetigen } from "./bestaetigen";
 
 export const metadata = { title: "Neue E-Mail-Adresse bestätigen" };
@@ -14,11 +15,10 @@ export const metadata = { title: "Neue E-Mail-Adresse bestätigen" };
  */
 export default function EmailBestaetigenSeite() {
   return (
-    <main className="mx-auto max-w-md px-6 py-24">
-      <h1 className="text-2xl font-bold tracking-tight">Neue E-Mail-Adresse bestätigen</h1>
-      {/* Der erklärende Absatz steht in der Client-Komponente: Er passt nur,
-          solange ein Token da und noch nicht eingelöst ist. */}
+    // Der erklärende Satz steht in der Client-Komponente: Er passt nur, solange
+    // ein Token da und noch nicht eingelöst ist.
+    <OeffentlicheSeite zurueck={{ href: "/", text: "Start" }} titel="Neue E-Mail-Adresse bestätigen">
       <EmailBestaetigen />
-    </main>
+    </OeffentlicheSeite>
   );
 }

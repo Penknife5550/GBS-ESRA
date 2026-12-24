@@ -49,6 +49,7 @@ import {
   einladungNichtZugestellt,
   einladungZugestellt,
   hatNutzungsspuren,
+  fuerSpaeterEingetragen,
   zuletztAbgemeldet,
   type VersandSpur,
 } from "../src/lib/ueberleitung-regel";
@@ -584,7 +585,7 @@ for (const [datei, mindestens] of FILTER_STELLEN) {
     anfang >= 0 &&
       versand > anfang &&
       ueberleitung.slice(anfang, versand).includes("eingeladenAm: jetzt") &&
-      !ueberleitung.slice(anfang, versand).includes("sendeMail("),
+      !/sendeMail\(|versendeVorlage\(/.test(ueberleitung.slice(anfang, versand)),
   );
   const lauf = ueberleitung.slice(ueberleitung.indexOf("export async function fuehreErinnerungslauf"));
   // Genau zwei Schreibzugriffe je Teilnahme: Marke beanspruchen und — nur nach
@@ -592,8 +593,8 @@ for (const [datei, mindestens] of FILTER_STELLEN) {
   // die bei SMTP-Ausfall stündlich ohne Obergrenze wiederholte.
   pruefe(
     "der Erinnerungslauf tauscht den Link erst NACH dem Versand und lässt die Marke bei Fehlschlag stehen",
-    lauf.includes("sendeMail(") &&
-      lauf.indexOf("sendeMail(") < lauf.indexOf("bestaetigungTokenHash: hashToken(token)") &&
+    lauf.includes("versendeVorlage(") &&
+      lauf.indexOf("versendeVorlage(") < lauf.indexOf("bestaetigungTokenHash: hashToken(token)") &&
       (lauf.match(/prisma\.teilnahme\.updateMany\(/g) ?? []).length === 2 &&
       /if \(!ok\) continue;/.test(lauf),
   );
@@ -633,6 +634,22 @@ for (const [datei, mindestens] of FILTER_STELLEN) {
     erstAbmeldenDannErinnern(lies("src/app/api/cron/erinnerungen/route.ts")),
   );
   const ueb = lies("src/lib/ueberleitung.ts");
+  // (a2) Erst abmelden, dann aktivieren — sonst würde aktiv, wer gerade herausfällt.
+  pruefe(
+    "Worker und Cron stellen Angenommene erst NACH der Abmeldung auf Aktiv",
+    ["scripts/worker.ts", "src/app/api/cron/erinnerungen/route.ts"].every((pfad) => {
+      const quelle = lies(pfad);
+      return quelle.indexOf("schliesseRueckmeldungen(") >= 0 && quelle.indexOf("aktiviereAngenommene(") > quelle.indexOf("schliesseRueckmeldungen(");
+    }),
+  );
+  const aktivieren = rumpf(ueb, "export async function aktiviereAngenommene");
+  pruefe(
+    "aktiviert wird nur, wer angenommen ist, im laufenden Zeitraum steht und zählt — und nicht gegen eine Umstellung von Hand",
+    aktivieren.includes("start: { lte: heute }, ende: { gte: heute }") &&
+      aktivieren.includes("...TEILNAHME_ZAEHLT") &&
+      aktivieren.includes("statusCode: STATUS.ANGENOMMEN") &&
+      aktivieren.includes("none: { grund: SYSTEM_GRUND.SEMESTER_BEGONNEN"),
+  );
   // (b) Kalendertag-Grenze und nur Eingeladene ohne Antwort.
   const schliessen = rumpf(ueb, "export async function schliesseRueckmeldungen");
   pruefe(
@@ -739,7 +756,7 @@ console.log("\n12. Aufräumlauf und Worker — Lebenszeichen ohne Audit-Flut");
     "der Worker schreibt nach jedem Lauf mit mindestens einem gelungenen Teillauf sein Lebenszeichen (Docker-Healthcheck)",
     worker.includes('const LEBENSZEICHEN_DATEI = "/tmp/gbs-worker-lebenszeichen";') &&
       /if \(gelungen > 0\) \{\s*schreibeLebenszeichen\(\);\s*\} else \{[^}]*\}\s*\}\s*$/.test(lauf) &&
-      (lauf.match(/gelungen \+= 1;/g) ?? []).length === 3 &&
+      (lauf.match(/gelungen \+= 1;/g) ?? []).length === 5 &&
       (lauf.match(/schreibeLebenszeichen\(\)/g) ?? []).length === 1,
     lauf.slice(-200),
   );
@@ -872,6 +889,27 @@ console.log("\n13. Semesterüberleitung — Rückmeldung durch Teilnahme, Nachve
   );
 }
 {
+  // Schon für ein späteres Semester eingetragen: fehlt im laufenden nicht.
+  const herbst = alsTagesdatum("2026-09-15")!;
+  const t = (start: string, abgemeldet = false) => ({
+    semesterStart: alsTagesdatum(start)!,
+    abgemeldetAm: abgemeldet ? alsTagesdatum("2026-12-20") : null,
+  });
+  pruefe("im Dezember fürs Frühjahr aufgenommen: gehört nicht ins laufende Herbstsemester", fuerSpaeterEingetragen([t("2027-01-26")], herbst));
+  pruefe(
+    "ohne Teilnahme, mit früherer oder mit abgemeldeter späterer Teilnahme gilt das nicht",
+    !fuerSpaeterEingetragen([], herbst) &&
+      !fuerSpaeterEingetragen([t("2026-01-20")], herbst) &&
+      !fuerSpaeterEingetragen([t("2027-01-26", true)], herbst),
+  );
+  pruefe(
+    "Zählung und Sammelübernahme lassen für später Eingetragene aus",
+    /!fuerSpaeterEingetragen\(teilnahmen, semester\.start\)/.test(
+      rumpf(lies("src/lib/teilnehmerliste.ts"), "export async function teileNochNichtZugeordnete"),
+    ),
+  );
+}
+{
   // Die Verdrahtung: Jede dieser Stellen könnte wegfallen, ohne dass eine reine
   // Funktion rot würde — deshalb Quelltextprüfungen.
   const ueb = lies("src/lib/ueberleitung.ts");
@@ -985,7 +1023,7 @@ console.log("\n13. Semesterüberleitung — Rückmeldung durch Teilnahme, Nachve
 // Soll-Anzahl: Nur so fällt auf, wenn eine Prüfung beim Umbauen herausfällt.
 // Ein nicht gelaufener Test schlägt nicht fehl — er fehlt einfach, und die
 // Schlusszeile meldet trotzdem „0 fehlgeschlagen". Beim Ergänzen mit anheben.
-const ERWARTET = 184;
+const ERWARTET = 189;
 // `geprueft` steht beim Auswerten der Bedingung noch auf dem Stand VOR dieser
 // Zeile — `pruefe` zählt erst im Rumpf hoch. Deshalb hier um eins vorgegriffen,
 // damit sich die Prüfung selbst mitzählt.

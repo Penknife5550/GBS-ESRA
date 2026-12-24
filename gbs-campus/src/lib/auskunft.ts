@@ -19,6 +19,7 @@ import { entschluesseln } from "@/lib/encryption";
 import { erzeugePdf } from "@/lib/pdf";
 import { hashToken } from "@/lib/magic-link";
 import { STATUS, STUNDE_MS } from "@/lib/constants";
+import { versandStand, versandWas } from "@/lib/emails-liste";
 import { abrechnungStatusText } from "@/lib/honorar";
 import {
   baueAuskunftBloecke,
@@ -127,6 +128,8 @@ export async function sammleAuskunft(personId: string): Promise<AuskunftDaten | 
         orderBy: { erstelltAm: "asc" },
       },
       zeugnisse: { include: { semester: { select: { bezeichnung: true } } }, orderBy: { ausgestelltAm: "asc" } },
+      gruppen: { include: { gruppe: { select: { name: true } } }, orderBy: { gruppe: { name: "asc" } } },
+      emails: { orderBy: { erstelltAm: "asc" } },
       dozentTermine: {
         include: { semester: { select: { bezeichnung: true } }, kurseinheit: { select: { titel: true } } },
         orderBy: { beginn: "asc" },
@@ -206,7 +209,7 @@ export async function sammleAuskunft(personId: string): Promise<AuskunftDaten | 
         entschiedenAm: a.entschiedenAm,
         teilnahmeform: a.teilnahmeform,
         // Pflicht-Freitext der Schulleitung beim Ablehnen; die Person bekommt ihn
-        // sonst nie zu sehen (bei einer Ablehnung geht keine Mail raus).
+        // sonst nie zu sehen (die Absage-Mail nennt ihn nicht).
         ablehnungsgrundVorhanden: Boolean(a.ablehnungsgrund && a.ablehnungsgrund.trim().length > 0),
         antworten: mappeAntworten(antworten, felder),
       };
@@ -233,6 +236,7 @@ export async function sammleAuskunft(personId: string): Promise<AuskunftDaten | 
       bestaetigtAm: t.bestaetigtAm,
       abgemeldetAm: t.abgemeldetAm,
       abmeldeGrund: t.abmeldeGrund,
+      dabeiAb: t.dabeiAb,
     })),
     anwesenheiten: person.teilnahmen
       .flatMap((t) => t.anwesenheiten)
@@ -291,6 +295,15 @@ export async function sammleAuskunft(personId: string): Promise<AuskunftDaten | 
       dmsGesendetAm: h.dmsGesendetAm,
       vermerk: Boolean(h.notiz && h.notiz.trim().length > 0),
       posten: h.posten.map((p) => ({ datum: p.datum, fach: p.fach, betrag: p.betrag })),
+    })),
+    gruppen: person.gruppen.map((g) => g.gruppe.name),
+    infomailAbbestelltAm: person.infomailAbbestelltAm,
+    emails: person.emails.map((m) => ({
+      zeitpunkt: m.gesendetAm ?? m.erstelltAm,
+      empfaenger: m.empfaenger,
+      worum: m.infomailId ? `Infomail „${m.betreff}“` : versandWas(m.vorlageCode),
+      stand: versandStand(m.status).text.toLowerCase(),
+      text: m.text,
     })),
   };
 }

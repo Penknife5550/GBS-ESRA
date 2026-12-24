@@ -16,6 +16,11 @@
  * (deckungsgleich mit Latin-1 fuer die deutschen Sonderzeichen); was WinAnsi
  * darueber hinaus kennt (Š, Ž, Œ …), wird ueber eine Tabelle abgebildet, der
  * Rest transliteriert (ł -> l, ř -> r, ş -> s) — siehe `pdfText`.
+ *
+ * Fuer die Zeugnisse gibt es zusaetzlich zentrierten Text, eine Linie, eine
+ * Tabelle, eine Unterschriftszeile und eine Fusszeile. Sie rechnen mit den
+ * echten Zeichenbreiten der beiden Schriften (`ZEICHENBREITEN`); die uebrigen
+ * Bausteine schaetzen weiter.
  */
 
 export type PdfBlock =
@@ -25,9 +30,21 @@ export type PdfBlock =
   | { art: "kv"; label: string; wert: string }
   | { art: "klein"; text: string }
   | { art: "leer" }
+  // Bausteine der Zeugnisse:
+  | { art: "mitte"; text: string; groesse: number; fett?: boolean; grau?: boolean }
+  | { art: "linie" }
+  | { art: "abstand"; hoehe: number }
+  /** Erste Spalte linksbuendig (`zusatz` klein darunter), alle weiteren zentriert. `breiten` sind Anteile der Textbreite. */
+  | { art: "tabelle"; kopf: string[]; breiten: number[]; zeilen: { zellen: string[]; zusatz?: string }[] }
+  /** Zwei Felder nebeneinander, unten auf der Seite: Text ueber einer Linie, Beschriftung darunter. */
+  | { art: "unterschrift"; felder: [Unterschriftsfeld, Unterschriftsfeld] }
+  /** Klein und zentriert im unteren Rand der Seite, auf der der Baustein steht. */
+  | { art: "fuss"; text: string }
   // Erzwingt eine neue Seite — fuer den Zeugnis-Seriendruck, damit jede Person auf
   // einem eigenen Blatt beginnt.
   | { art: "seitenumbruch" };
+
+export type Unterschriftsfeld = { text: string; beschriftung: string };
 
 const SEITE_B = 595.28; // A4 hoch, PostScript-Punkte
 const SEITE_H = 841.89;
@@ -36,7 +53,29 @@ const TEXTBREITE = SEITE_B - 2 * RAND;
 const OBEN = SEITE_H - RAND;
 const UNTEN = RAND;
 
-type Zeile = { text: string; size: number; bold: boolean; gray: boolean; umbruch?: boolean };
+/** Oberkante der Unterschriftszeile, gemessen vom unteren Seitenrand. */
+const UNTERSCHRIFT_OBEN = 140;
+
+type Zelle = { text: string; x: number; size: number; bold: boolean; gray: boolean };
+type Zeile = {
+  text: string;
+  size: number;
+  bold: boolean;
+  gray: boolean;
+  umbruch?: boolean;
+  /** Feste Hoehe statt Schriftgroesse mal Zeilenabstand. */
+  hoehe?: number;
+  /** So viel Platz muss auf der Seite noch sein, sonst beginnt hier eine neue (haelt Zusammengehoeriges beisammen). */
+  braucht?: number;
+  /** Text an eigenen Positionen statt am linken Rand. */
+  zellen?: Zelle[];
+  /** Linien [von, bis] am unteren Ende der Zeile. */
+  linien?: [number, number][];
+  /** Vorher auf diese Hoehe ueber dem Seitenrand hinunterruecken, falls noch darueber. */
+  hinunterAuf?: number;
+  /** Feste Hoehe ueber dem Seitenrand; die Zeile verschiebt den Textfluss nicht. */
+  festY?: number;
+};
 
 /**
  * WinAnsiEncoding weicht nur in 0x80–0x9F von Latin-1 ab: Dort liegen einige
@@ -146,12 +185,80 @@ export function pdfText(s: string): Buffer {
 }
 
 /**
- * Bricht Text auf eine geschaetzte Zeichenzahl um. Ohne Font-Metriken wird die
- * Zeichenbreite konservativ ueberschaetzt (Faktor 0.52/0.55 der Schriftgroesse),
- * damit eine Zeile nie ueber den rechten Rand laeuft. Zu lange Woerter (etwa
- * eine ununterbrochene IBAN oder ein Link) werden hart getrennt.
+ * Zeichenbreiten in Tausendsteln der Schriftgroesse, WinAnsi 0x20 bis 0xFF —
+ * aus den Adobe-Metriken (AFM) von Helvetica und Helvetica-Bold.
  */
-function umbrich(text: string, maxZeichen: number): string[] {
+// prettier-ignore
+const ZEICHENBREITEN = {
+  normal: [
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
+    1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
+    333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
+    556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584, 350,
+    556, 350, 222, 556, 333, 1000, 556, 556, 333, 1000, 667, 333, 1000, 350, 611, 350,
+    350, 222, 222, 333, 333, 350, 556, 1000, 333, 1000, 500, 333, 944, 350, 500, 667,
+    278, 333, 556, 556, 556, 556, 260, 556, 333, 737, 370, 556, 584, 333, 737, 333,
+    400, 584, 333, 333, 333, 556, 537, 278, 333, 333, 365, 556, 834, 834, 834, 611,
+    667, 667, 667, 667, 667, 667, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278,
+    722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611,
+    556, 556, 556, 556, 556, 556, 889, 500, 556, 556, 556, 556, 278, 278, 278, 278,
+    556, 556, 556, 556, 556, 556, 556, 584, 611, 556, 556, 556, 556, 500, 556, 500,
+  ],
+  fett: [
+    278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278,
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611,
+    975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778,
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556,
+    333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611,
+    611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584, 350,
+    556, 350, 278, 556, 500, 1000, 556, 556, 333, 1000, 667, 333, 1000, 350, 611, 350,
+    350, 278, 278, 500, 500, 350, 556, 1000, 333, 1000, 556, 333, 944, 350, 500, 667,
+    278, 333, 556, 556, 556, 556, 280, 556, 333, 737, 370, 556, 584, 333, 737, 333,
+    400, 584, 333, 333, 333, 611, 556, 278, 333, 333, 365, 556, 834, 834, 834, 611,
+    722, 722, 722, 722, 722, 722, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278,
+    722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611,
+    556, 556, 556, 556, 556, 556, 889, 556, 556, 556, 556, 556, 278, 278, 278, 278,
+    611, 611, 611, 611, 611, 611, 611, 584, 611, 611, 611, 611, 611, 556, 611, 556,
+  ],
+};
+
+/** Breite eines Textes in Punkten, so wie `pdfText` ihn druckt. */
+export function textBreite(text: string, size: number, bold: boolean): number {
+  const breiten = bold ? ZEICHENBREITEN.fett : ZEICHENBREITEN.normal;
+  const bytes = pdfText(text);
+  let summe = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    if (bytes[i] === 0x5c) i++; // Escape-Zeichen vor ( ) \ — gedruckt wird nur das folgende
+    summe += breiten[bytes[i] - 0x20] ?? 0;
+  }
+  return (summe * size) / 1000;
+}
+
+/** Wie viele Zeichen vom Anfang in `breite` passen — das Mass fuer `umbrich` mit echten Breiten. */
+function passendeZeichen(size: number, bold: boolean, breite: number): (text: string) => number {
+  return (text) => {
+    let summe = 0;
+    let anzahl = 0;
+    for (const ch of text) {
+      summe += textBreite(ch, size, bold);
+      if (summe > breite) break;
+      anzahl += ch.length;
+    }
+    return Math.max(1, anzahl);
+  };
+}
+
+/**
+ * Bricht Text um. `passt` sagt, wie viele Zeichen eines Textes in die Zeile
+ * passen: bei den schlichten Bausteinen eine geschaetzte feste Zahl (Faktor
+ * 0.52/0.55 der Schriftgroesse, konservativ ueberschaetzt, damit keine Zeile
+ * ueber den rechten Rand laeuft), bei den Zeugnissen nach echten Breiten. Zu
+ * lange Woerter (etwa eine ununterbrochene IBAN oder ein Link) werden hart
+ * getrennt.
+ */
+function umbrich(text: string, passt: (text: string) => number): string[] {
   const zeilen: string[] = [];
   for (const roh of text.split("\n")) {
     const woerter = roh.split(/\s+/).filter(Boolean);
@@ -162,16 +269,17 @@ function umbrich(text: string, maxZeichen: number): string[] {
     let aktuell = "";
     for (const wort of woerter) {
       let w = wort;
-      while (w.length > maxZeichen) {
+      for (let n = passt(w); w.length > n; n = passt(w)) {
         if (aktuell) {
           zeilen.push(aktuell);
           aktuell = "";
         }
-        zeilen.push(w.slice(0, maxZeichen));
-        w = w.slice(maxZeichen);
+        zeilen.push(w.slice(0, n));
+        w = w.slice(n);
       }
+      const zusammen = `${aktuell} ${w}`;
       if (!aktuell) aktuell = w;
-      else if ((aktuell + " " + w).length <= maxZeichen) aktuell += " " + w;
+      else if (zusammen.length <= passt(zusammen)) aktuell = zusammen;
       else {
         zeilen.push(aktuell);
         aktuell = w;
@@ -186,7 +294,66 @@ function umbrich(text: string, maxZeichen: number): string[] {
 function fuegeEin(zeilen: Zeile[], text: string, size: number, bold: boolean, gray: boolean): void {
   const factor = bold ? 0.55 : 0.52;
   const maxZ = Math.max(8, Math.floor(TEXTBREITE / (size * factor)));
-  for (const z of umbrich(text, maxZ)) zeilen.push({ text: z, size, bold, gray });
+  for (const z of umbrich(text, () => maxZ)) zeilen.push({ text: z, size, bold, gray });
+}
+
+const LEERZEILE = { text: "", size: 0, bold: false, gray: false };
+const ZEILENABSTAND = 1.42;
+
+/** Eine Zelle, deren Text um `mitteX` zentriert steht. */
+function zentriert(text: string, mitteX: number, size: number, bold: boolean, gray: boolean): Zelle {
+  return { text, x: mitteX - textBreite(text, size, bold) / 2, size, bold, gray };
+}
+
+/** Zentrierte Zeilen ueber die ganze Textbreite, bei Bedarf umbrochen. */
+function mitteZeilen(text: string, size: number, bold: boolean, gray: boolean): Zeile[] {
+  return umbrich(text, passendeZeichen(size, bold, TEXTBREITE)).map((t) => ({
+    ...LEERZEILE,
+    hoehe: size * ZEILENABSTAND,
+    zellen: [zentriert(t, SEITE_B / 2, size, bold, gray)],
+  }));
+}
+
+function tabellenZeilen(b: Extract<PdfBlock, { art: "tabelle" }>): Zeile[] {
+  const GROESSE = 10.5;
+  const KLEIN = 9;
+  // Lange Tabellen enger: Das Abschlusszeugnis (13 Kurse) soll samt Unterschrift
+  // auf ein Blatt passen.
+  const LUFT = b.zeilen.length > 10 ? 3 : 5;
+  const kanten = b.breiten.reduce<number[]>((k, anteil) => [...k, k[k.length - 1] + anteil * TEXTBREITE], [RAND]);
+  const ganzeBreite: [number, number][] = [[RAND, SEITE_B - RAND]];
+
+  const reihe = (zellen: string[], zusatz: string | undefined, size: number, bold: boolean, gray: boolean): Zeile[] => {
+    const breite = b.breiten[0] * TEXTBREITE - LUFT;
+    const erste: Zelle[][] = umbrich(zellen[0], passendeZeichen(size, bold, breite)).map((text, i) => [
+      { text, x: RAND, size, bold, gray },
+      ...(i === 0
+        ? zellen.slice(1).map((t, s) => zentriert(t, (kanten[s + 1] + kanten[s + 2]) / 2, size, bold, gray))
+        : []),
+    ]);
+    const weitere: Zelle[][] = zusatz
+      ? umbrich(zusatz, passendeZeichen(KLEIN, false, breite)).map((text) => [{ text, x: RAND, size: KLEIN, bold: false, gray: true }])
+      : [];
+    const zeilen: Zeile[] = [...erste, ...weitere].map((z) => ({ ...LEERZEILE, hoehe: z[0].size * ZEILENABSTAND, zellen: z }));
+    const block = [{ ...LEERZEILE, hoehe: LUFT }, ...zeilen, { ...LEERZEILE, hoehe: LUFT + 1.5, linien: ganzeBreite }];
+    // Eine Reihe wird nicht ueber den Seitenumbruch zerrissen.
+    return [{ ...block[0], braucht: block.reduce((h, z) => h + (z.hoehe ?? 0), 0) }, ...block.slice(1)];
+  };
+
+  return [...reihe(b.kopf, undefined, KLEIN, true, true), ...b.zeilen.flatMap((z) => reihe(z.zellen, z.zusatz, GROESSE, false, false))];
+}
+
+function unterschriftZeilen(felder: [Unterschriftsfeld, Unterschriftsfeld]): Zeile[] {
+  const LUECKE = 40;
+  const breite = (TEXTBREITE - LUECKE) / 2;
+  const x = [RAND, RAND + breite + LUECKE];
+  const zellen = (wert: (f: Unterschriftsfeld) => string, size: number, gray: boolean): Zelle[] =>
+    felder.map((f, i) => ({ text: wert(f), x: x[i], size, bold: false, gray }));
+  return [
+    { ...LEERZEILE, hoehe: 40, braucht: 60, hinunterAuf: UNTERSCHRIFT_OBEN, zellen: zellen((f) => f.text, 10.5, false) },
+    { ...LEERZEILE, hoehe: 5, linien: x.map((links): [number, number] => [links, links + breite]) },
+    { ...LEERZEILE, hoehe: 13, zellen: zellen((f) => f.beschriftung, 9, true) },
+  ];
 }
 
 /** Erzeugt aus den Bloecken die fertige PDF als Buffer. */
@@ -216,6 +383,24 @@ export function erzeugePdf(bloecke: PdfBlock[]): Buffer {
       case "leer":
         zeilen.push({ text: "", size: 6, bold: false, gray: false });
         break;
+      case "mitte":
+        zeilen.push(...mitteZeilen(b.text, b.groesse, b.fett ?? false, b.grau ?? false));
+        break;
+      case "linie":
+        zeilen.push({ ...LEERZEILE, hoehe: 8, linien: [[RAND, SEITE_B - RAND]] });
+        break;
+      case "abstand":
+        zeilen.push({ ...LEERZEILE, hoehe: b.hoehe });
+        break;
+      case "tabelle":
+        zeilen.push(...tabellenZeilen(b));
+        break;
+      case "unterschrift":
+        zeilen.push(...unterschriftZeilen(b.felder));
+        break;
+      case "fuss":
+        zeilen.push(...mitteZeilen(b.text, 8, false, true).map((z, i) => ({ ...z, festY: 42 - i * 10 })));
+        break;
       case "seitenumbruch":
         zeilen.push({ text: "", size: 0, bold: false, gray: false, umbruch: true });
         break;
@@ -231,6 +416,15 @@ export function erzeugePdf(bloecke: PdfBlock[]): Buffer {
     strom = [];
     y = OBEN;
   };
+  const schreibe = (z: Zelle, hoehe: number) => {
+    if (!z.text) return;
+    const farbe = z.gray ? "0.4 0.4 0.4 rg\n" : "";
+    const reset = z.gray ? "\n0 0 0 rg" : "";
+    const x = Number.isInteger(z.x) ? z.x : z.x.toFixed(2);
+    strom.push(Buffer.from(`${farbe}BT /${z.bold ? "F2" : "F1"} ${z.size} Tf ${x} ${hoehe.toFixed(2)} Td (`));
+    strom.push(pdfText(z.text));
+    strom.push(Buffer.from(`) Tj ET${reset}\n`));
+  };
   for (const z of zeilen) {
     // Erzwungener Seitenumbruch: die aktuelle Seite abschliessen und neu beginnen.
     // Eine bereits leere Seite (nichts geschrieben) nicht ein zweites Mal umbrechen.
@@ -238,16 +432,19 @@ export function erzeugePdf(bloecke: PdfBlock[]): Buffer {
       if (strom.length > 0) flush();
       continue;
     }
-    const lh = z.size * 1.42;
-    if (y - lh < UNTEN) flush();
+    if (z.festY !== undefined) {
+      for (const zelle of z.zellen ?? []) schreibe(zelle, z.festY);
+      continue;
+    }
+    const lh = z.hoehe ?? z.size * ZEILENABSTAND;
+    if (y - Math.max(lh, z.braucht ?? 0) < UNTEN) flush();
+    if (z.hinunterAuf !== undefined) y = Math.min(y, z.hinunterAuf);
     y -= lh;
-    if (!z.text) continue;
-    const font = z.bold ? "F2" : "F1";
-    const farbe = z.gray ? "0.4 0.4 0.4 rg\n" : "";
-    const reset = z.gray ? "\n0 0 0 rg" : "";
-    strom.push(Buffer.from(`${farbe}BT /${font} ${z.size} Tf ${RAND} ${y.toFixed(2)} Td (`));
-    strom.push(pdfText(z.text));
-    strom.push(Buffer.from(`) Tj ET${reset}\n`));
+    if (z.text) schreibe({ text: z.text, x: RAND, size: z.size, bold: z.bold, gray: z.gray }, y);
+    for (const zelle of z.zellen ?? []) schreibe(zelle, y);
+    for (const [von, bis] of z.linien ?? []) {
+      strom.push(Buffer.from(`0.6 w 0.7 0.7 0.7 RG ${von.toFixed(2)} ${y.toFixed(2)} m ${bis.toFixed(2)} ${y.toFixed(2)} l S\n`));
+    }
   }
   flush();
 

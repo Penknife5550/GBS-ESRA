@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
+import { knopf } from "@/components/ui/knopf";
+import { kurzmeldung } from "@/components/ui/kurzmeldung";
 
 /**
  * Nimmt eine abgemeldete Teilnahme wieder auf. Die Person steht danach wieder
@@ -45,6 +47,7 @@ export function WiederAufnehmenKnopf({
       setFehler(antwort.meldung);
       return;
     }
+    kurzmeldung.ok(`${name} ist im ${semester} wieder dabei.`);
     router.refresh();
   }
 
@@ -55,12 +58,12 @@ export function WiederAufnehmenKnopf({
         onClick={wiederAufnehmen}
         disabled={laeuft}
         aria-label={`${name} wieder aufnehmen`}
-        className="min-h-11 rounded-lg border border-border px-3 py-2 text-sm font-medium disabled:opacity-60"
+        className={knopf("sekundaer", "klein")}
       >
         {laeuft ? "Wird aufgenommen …" : "Wieder aufnehmen"}
       </button>
       {fehler && (
-        <p role="alert" className="max-w-xs rounded-lg bg-credo-rot/10 px-3 py-2 text-xs">
+        <p role="alert" className="max-w-xs rounded-lg bg-critical-soft px-3 py-2 text-xs">
           {fehler}
         </p>
       )}

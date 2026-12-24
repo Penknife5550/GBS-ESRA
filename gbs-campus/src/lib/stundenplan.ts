@@ -6,6 +6,8 @@
  * die Dienstagabende eines Semesters.
  */
 
+import { berlinerTag } from "@/lib/datum";
+
 /** Die vier Anwesenheits-Stati als Werte (parallel zum Prisma-Enum). */
 export const ANWESENHEIT = {
   ANWESEND: "ANWESEND",
@@ -65,6 +67,20 @@ export function zaehltAlsTeilgenommen(status: string | null | undefined): boolea
  */
 export function zaehltAlsVersaeumt(status: string | null | undefined): boolean {
   return status === "GEFEHLT" || status === "ENTSCHULDIGT";
+}
+
+/**
+ * Zählt dieser Abend für die Person? Wer mitten im Semester dazukommt, hat die
+ * Abende davor weder versäumt noch sind sie „nicht erfasst“ (Entscheidung vom
+ * 24.12.2026): Sie fallen aus Quote, Erfassungsliste und offenen Aufgaben. War
+ * die Person an einem früheren Abend schon da (Schnupperabend), zählt er mit.
+ *
+ * Die eine Stelle für diese Regel. `dabeiAb` ist ein Kalendertag (@db.Date,
+ * UTC-Mitternacht), `beginn` ein Zeitpunkt — verglichen werden Berliner Tage.
+ */
+export function terminZaehlt(beginn: Date, dabeiAb: Date | null, eintrag?: string | null): boolean {
+  if (dabeiAb === null) return true;
+  return berlinerTag(beginn) >= dabeiAb.toISOString().slice(0, 10) || zaehltAlsTeilgenommen(eintrag);
 }
 
 /**
@@ -230,18 +246,17 @@ export function quoteAusVergangenen(
  * Verwaltung, die Abende und Anwesenheit ohnehin geladen hat. Dieselbe Rechnung
  * wie in der Schüler-Akte: gezählt werden die Stati der VERGANGENEN Abende
  * (ein im Voraus eingetragener künftiger Abend zählt noch nicht), der Nenner
- * sind ALLE Abende des Semesters.
+ * sind ALLE Abende des Semesters, die für die Person zählen (`terminZaehlt`).
  */
 export function quoteJeTeilnahme(
-  termine: { id: string; istVergangen: boolean }[],
+  termine: { id: string; beginn: Date; istVergangen: boolean }[],
   anwesenheit: Record<string, Record<string, string>>,
-  teilnahmeId: string,
+  teilnahme: { teilnahmeId: string; dabeiAb: Date | null },
   schwelleProzent: number,
 ): QuoteModellA {
-  const vergangeneStati = termine
-    .filter((t) => t.istVergangen)
-    .map((t) => anwesenheit[t.id]?.[teilnahmeId] ?? null);
-  return quoteAusVergangenen(vergangeneStati, termine.length, schwelleProzent);
+  const eintrag = (t: { id: string }) => anwesenheit[t.id]?.[teilnahme.teilnahmeId] ?? null;
+  const zaehlende = termine.filter((t) => terminZaehlt(t.beginn, teilnahme.dabeiAb, eintrag(t)));
+  return quoteAusVergangenen(zaehlende.filter((t) => t.istVergangen).map(eintrag), zaehlende.length, schwelleProzent);
 }
 
 // -----------------------------------------------------------------------------
@@ -351,29 +366,47 @@ export type OffenerAbend = {
 
 type ErfassungsGruppe = {
   semesterBezeichnung: string;
-  teilnehmer: { teilnahmeId: string }[];
-  termine: { id: string; text: string; fach: string | null; istVergangen: boolean }[];
+  teilnehmer: { teilnahmeId: string; dabeiAb: Date | null }[];
+  termine: { id: string; beginn: Date; text: string; fach: string | null; istVergangen: boolean }[];
   /** terminId → teilnahmeId → Status (nur für vergangene Abende befüllt). */
   anwesenheit: Record<string, Record<string, string>>;
 };
 
 /**
- * Alle vergangenen Abende mit aktiven Teilnehmern, bei denen noch nicht für jeden
- * ein Status erfasst ist (`erfasst < gesamt`). Der `teilnehmer.length > 0`-Guard
- * verhindert, dass ein Semester ohne Teilnehmer als „offen" zählt.
+ * Wer an diesem Abend noch nicht dazugehörte (`terminZaehlt`) — diese Teilnahmen
+ * stehen in keiner Erfassungsliste des Abends und fehlen in „5 von 20 erfasst“.
+ */
+export function nochNichtDabei(
+  termin: { id: string; beginn: Date },
+  teilnehmer: readonly { teilnahmeId: string; dabeiAb: Date | null }[],
+  anwesenheit: Record<string, Record<string, string>>,
+): string[] {
+  return teilnehmer
+    .filter((t) => !terminZaehlt(termin.beginn, t.dabeiAb, anwesenheit[termin.id]?.[t.teilnahmeId]))
+    .map((t) => t.teilnahmeId);
+}
+
+/**
+ * Alle vergangenen Abende, bei denen noch nicht für jeden, der dazugehörte, ein
+ * Status erfasst ist (`erfasst < gesamt`). Ein Abend ohne Teilnehmer ist nie
+ * „offen" (0 < 0).
  */
 export function offeneErfassung(gruppen: ErfassungsGruppe[]): OffenerAbend[] {
   return gruppen.flatMap((g) =>
     g.termine
-      .filter((t) => t.istVergangen && g.teilnehmer.length > 0)
-      .map((t) => ({
-        terminId: t.id,
-        semester: g.semesterBezeichnung,
-        text: t.text,
-        fach: t.fach,
-        erfasst: g.teilnehmer.filter((tn) => g.anwesenheit[t.id]?.[tn.teilnahmeId]).length,
-        gesamt: g.teilnehmer.length,
-      }))
+      .filter((t) => t.istVergangen)
+      .map((t) => {
+        const ohne = new Set(nochNichtDabei(t, g.teilnehmer, g.anwesenheit));
+        const dabei = g.teilnehmer.filter((tn) => !ohne.has(tn.teilnahmeId));
+        return {
+          terminId: t.id,
+          semester: g.semesterBezeichnung,
+          text: t.text,
+          fach: t.fach,
+          erfasst: dabei.filter((tn) => g.anwesenheit[t.id]?.[tn.teilnahmeId]).length,
+          gesamt: dabei.length,
+        };
+      })
       .filter((a) => a.erfasst < a.gesamt),
   );
 }

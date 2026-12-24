@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
+import { knopf } from "@/components/ui/knopf";
+import { kurzmeldung } from "@/components/ui/kurzmeldung";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
 
 /**
@@ -38,6 +40,7 @@ export function ZusageKnopf({ teilnahmeId, name, semester }: { teilnahmeId: stri
       setMeldung({ art: "fehler", text: antwort.meldung });
       return;
     }
+    kurzmeldung.ok(`Zusage für ${name} ist eingetragen.`);
     router.refresh();
   }
 
@@ -48,7 +51,7 @@ export function ZusageKnopf({ teilnahmeId, name, semester }: { teilnahmeId: stri
         onClick={eintragen}
         disabled={laeuft}
         aria-label={`Zusage für ${name} eintragen`}
-        className="min-h-11 rounded-lg border border-border px-3 py-2 text-sm font-medium disabled:opacity-60"
+        className={knopf("sekundaer", "klein")}
       >
         {laeuft ? "Wird eingetragen …" : "Zusage eintragen"}
       </button>

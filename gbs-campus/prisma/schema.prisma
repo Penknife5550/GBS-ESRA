@@ -194,6 +194,11 @@ model Person {
 
   notiz String? @db.Text
 
+  /// Hat Infomails abbestellt (Link in der Mail oder Vermerk in der Akte). Wirkt
+  /// nur, solange die Person nicht dazugehoert — wer am Unterricht teilnimmt oder
+  /// unterrichtet, bekommt die Infos dazu trotzdem (`gehoertDazu`, gruppen.ts).
+  infomailAbbestelltAm DateTime?
+
   erstelltAm     DateTime @default(now())
   aktualisiertAm DateTime @updatedAt
 
@@ -207,6 +212,8 @@ model Person {
   emailAenderungen   EmailAenderung[]
   datenauskuenfte    Datenauskunft[]
   emails             EmailVersand[]
+  gruppen             GruppenMitglied[]
+  infomails           Infomail[]          @relation("InfomailAbsender")
   auditEintraege     AuditLog[]      @relation("AuditAkteur")
   /// Unterrichtsabende, die diese Person als Dozent haelt (Grundlage der
   /// Honorar-Uebersicht, Release 0.2).
@@ -342,6 +349,13 @@ model Teilnahme {
   /// (CHECK `teilnahmen_abmeldung_konsistent` in der Migration
   /// `20260927110000_teilnahme_rueckmeldung`).
   abmeldeGrund String?
+
+  /// Erster Unterrichtstag, der fuer diese Person zaehlt; NULL = von Anfang an.
+  /// Gesetzt, wer erst waehrend des Semesters dazukommt: Fruehere Abende gelten
+  /// dann weder als versaeumt noch als nicht erfasst (Entscheidung vom
+  /// 24.12.2026). Nicht aus `erstelltAm` ableiten — Teilnahmen werden auch
+  /// nachtraeglich angelegt. Regel: `terminZaehlt` in src/lib/stundenplan.ts.
+  dabeiAb DateTime? @db.Date
 
   erstelltAm DateTime @default(now())
 
@@ -1221,8 +1235,13 @@ model RateLimit {
 // Kommunikation — M5
 // =============================================================================
 
+/// ABGELOEST seit Migration 27 (12/2026): Die Texte stehen im Mailkatalog
+/// (src/lib/mail-vorlagen.ts), Anpassungen in `mail_anpassungen`. Kein Code liest
+/// oder schreibt diese Tabelle mehr. Sie bleibt genau ein Release lang stehen,
+/// damit ein Ruecksprung auf das vorige Image moeglich ist (dessen Seed schreibt
+/// sie, und ohne sie kaeme dort kein Anmeldelink heraus); danach entfernen.
 model EmailVorlage {
-  code         String  @id // ANMELDUNG_EINGEGANGEN, ANMELDUNG_ANGENOMMEN, MAGIC_LINK, ...
+  code         String  @id
   bezeichnung  String
   betreff      String
   textMd       String  @db.Text
@@ -1236,11 +1255,43 @@ model EmailVorlage {
   @@map("email_vorlagen")
 }
 
+/// Was die Schule an einer automatischen Mail geaendert hat (Einstellungen →
+/// E-Mails). Standardtext, Platzhalter und Regeln stehen im Mailkatalog
+/// (src/lib/mail-vorlagen.ts); eine Zeile gibt es nur, wenn etwas davon
+/// abweicht. NULL bzw. leer heisst „wie im Standard“ — so wirkt eine spaetere
+/// Verbesserung des Standards ueberall, wo niemand etwas geaendert hat.
+model MailAnpassung {
+  /// Code aus dem Mailkatalog, bewusst ohne Fremdschluessel: Der Katalog steht im Code.
+  code String @id
+
+  betreff String?
+  text    String? @db.Text
+
+  /// Aus = die Mail geht nicht raus. Fuer Zugangs- und Sicherheitsmails
+  /// wirkungslos (`immerAn` im Katalog).
+  aktiv Boolean @default(true)
+
+  /// Mails an die Schule: welche Rollen sie bekommen. Leer = wie im Katalog.
+  rollen    String[] @default([])
+  /// Mails an die Schule: weitere Empfaenger. Mails an Personen: Kopie dorthin.
+  kopienAn  String[] @default([])
+  /// Mails an Personen: wohin Antworten gehen. NULL = Antwortadresse des Mailversands.
+  antwortAn String?
+
+  aktualisiertAm    DateTime @updatedAt
+  /// Akteur-Id ohne Fremdschluessel, wie in `mail_konfiguration`.
+  aktualisiertVonId String?
+
+  @@map("mail_anpassungen")
+}
+
 enum EmailStatus {
   WARTEND
   GESENDET
   FEHLER
   BOUNCE
+  /// Infomail, die bewusst nicht rausging: abbestellt oder nicht mehr Empfaenger.
+  AUSGELASSEN
 }
 
 /// Versandprotokoll. Bounces landen hier und damit sichtbar in der Akte —
@@ -1259,12 +1310,83 @@ model EmailVersand {
   status EmailStatus @default(WARTEND)
   fehler String?     @db.Text
 
+  /// Nur bei Infomails: der Text, den genau diese Person bekommen hat. Bei
+  /// automatischen Mails immer leer — dort stehen Anmeldelinks darin.
+  text       String?   @db.Text
+  infomailId String?
+  infomail   Infomail? @relation(fields: [infomailId], references: [id], onDelete: SetNull)
+  /// Belegt vor dem Senden einer Infomail (bedingtes Update): Nur wer die Marke
+  /// setzt, verschickt. App und Worker senden so nie dieselbe Mail zweimal.
+  versuchAm  DateTime?
+
   gesendetAm DateTime?
   erstelltAm DateTime  @default(now())
 
   @@index([personId])
   @@index([status])
+  @@index([infomailId])
+  @@index([erstelltAm])
   @@map("email_versand")
+}
+
+/// Eine selbst geschriebene Mail an mehrere Personen. Je Empfaenger gibt es eine
+/// Zeile in `email_versand` — dort stehen Zustellung und der gesendete Text.
+model Infomail {
+  /// Vergibt der Browser beim Oeffnen der Seite: Ein zweiter Klick auf „Senden“
+  /// trifft dieselbe Id und verschickt nichts noch einmal.
+  id String @id
+
+  betreff String
+  /// Mit Platzhaltern ({{vorname}}), so wie geschrieben.
+  text    String @db.Text
+
+  antwortAn      String?
+  /// Wen die Auswahl meinte, als Satzteil: „Dieses Semester, Dozenten“.
+  empfaengerText String
+
+  erstelltAm    DateTime @default(now())
+  erstelltVonId String?
+  erstelltVon   Person?  @relation("InfomailAbsender", fields: [erstelltVonId], references: [id], onDelete: SetNull)
+
+  empfaenger EmailVersand[]
+
+  @@index([erstelltAm])
+  @@map("infomails")
+}
+
+// =============================================================================
+// Gruppen
+// =============================================================================
+
+/// Von Hand gepflegte Gruppe („Chor“, „Abschlussfeier 2027“). Gruppen, die sich
+/// aus Status, Teilnahme oder Rolle ergeben, stehen nicht hier, sondern werden
+/// berechnet (`AUTO_GRUPPEN` in src/lib/gruppen.ts).
+model Gruppe {
+  id           String  @id @default(uuid())
+  name         String  @unique
+  beschreibung String?
+
+  erstelltAm    DateTime @default(now())
+  /// Akteur-Id ohne Fremdschluessel, wie in `mail_anpassungen`.
+  erstelltVonId String?
+
+  mitglieder GruppenMitglied[]
+
+  @@map("gruppen")
+}
+
+model GruppenMitglied {
+  gruppeId String
+  gruppe   Gruppe @relation(fields: [gruppeId], references: [id], onDelete: Cascade)
+  personId String
+  person   Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  hinzugefuegtAm    DateTime @default(now())
+  hinzugefuegtVonId String?
+
+  @@id([gruppeId, personId])
+  @@index([personId])
+  @@map("gruppen_mitglieder")
 }
 
 // =============================================================================

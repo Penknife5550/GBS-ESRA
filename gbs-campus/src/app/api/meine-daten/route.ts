@@ -130,7 +130,7 @@ export async function PUT(request: NextRequest) {
   // sind Nachlauf: Scheitert davon etwas, sähe der Teilnehmer sonst einen 500
   // und hielte seine Änderung für verloren, obwohl sie steht. Also laut loggen
   // und Erfolg melden — mit der ehrlichen Angabe, ob die Meldung rausging.
-  let mailGesendet = false;
+  let mailGesendet: boolean | null = false;
   try {
     await protokolliere({
       aktion: "EIGENE_DATEN_GEAENDERT",
@@ -147,7 +147,8 @@ export async function PUT(request: NextRequest) {
     // Direkter Wunsch aus dem Interview: Die Verwaltung soll von Änderungen
     // erfahren, ohne nachsehen zu müssen.
     const versand = await benachrichtigeVerwaltungUeberAenderung(person, geaendert);
-    mailGesendet = versand.gesendet > 0;
+    // null: Die Schule hat diese Mail ausgeschaltet — dann war keine vorgesehen.
+    mailGesendet = versand.ausgeschaltet ? null : versand.gesendet > 0;
   } catch (ausnahme) {
     console.error("[MEINE-DATEN] Nachbereitung der Stammdatenänderung fehlgeschlagen:", person.id, ausnahme);
   }

@@ -11,6 +11,7 @@
  */
 
 import { ROLLE } from "@/lib/constants";
+import { pruefeEmailAdresse } from "@/lib/pruefwerte";
 
 /**
  * Diese Rolle darf nicht versehentlich verschwinden: Ohne Administrator kommt
@@ -78,7 +79,6 @@ export const MELDUNG_LETZTER_ADMIN =
 
 export type Pruefmeldung = { feld?: string; meldung: string };
 
-const EMAIL_MUSTER = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const TELEFON_MUSTER = /^[0-9+\-\s()/]{5,30}$/;
 
 function text(wert: unknown): string {
@@ -111,10 +111,8 @@ export function pruefeNeuePerson(eingabe: NeuePersonEingabe): NeuePersonErgebnis
   const nachname = text(eingabe.nachname);
   if (!istNameGueltig(nachname)) meldungen.push({ feld: "nachname", meldung: "Bitte einen Nachnamen angeben (1 bis 80 Zeichen)." });
 
-  const email = text(eingabe.email).toLowerCase();
-  if (!EMAIL_MUSTER.test(email) || email.length > 120) {
-    meldungen.push({ feld: "email", meldung: "Bitte eine gültige E-Mail-Adresse angeben." });
-  }
+  const email = pruefeEmailAdresse(eingabe.email);
+  if (!email.ok) meldungen.push({ feld: "email", meldung: email.meldung });
 
   const telefonRoh = text(eingabe.telefon);
   let telefon: string | null = null;
@@ -126,6 +124,6 @@ export function pruefeNeuePerson(eingabe: NeuePersonEingabe): NeuePersonErgebnis
     }
   }
 
-  if (meldungen.length > 0) return { ok: false, meldungen };
-  return { ok: true, werte: { vorname, nachname, email, telefon } };
+  if (meldungen.length > 0 || !email.ok) return { ok: false, meldungen };
+  return { ok: true, werte: { vorname, nachname, email: email.email, telefon } };
 }

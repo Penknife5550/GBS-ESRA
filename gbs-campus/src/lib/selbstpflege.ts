@@ -16,86 +16,22 @@
 import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { fehlerFuersLog, fuelleVorlage, sendeMail } from "@/lib/mailer";
 import { zahl } from "@/lib/einstellungen";
 import { drosselUeberschritten, gueltigkeitAlsText, hashToken } from "@/lib/magic-link";
 import { protokolliere } from "@/lib/audit";
-import { EINRICHTUNG, MAIL_VORLAGE, ROLLE, STUNDE_MS } from "@/lib/constants";
+import { MAIL_VORLAGE, STUNDE_MS } from "@/lib/constants";
+import { versendeVorlage } from "@/lib/mail-vorlagen-io";
 import { sendeAnRollen, type VerteilerErgebnis } from "@/lib/verteiler";
 
 type PersonKurz = { id: string; vorname: string; nachname: string; email: string };
-
-/**
- * Vorlagencode für den Hinweis an eine bereits belegte Adresse.
- *
- * Er steht hier und nicht in `constants.ts`: Dort steht ausdrücklich nur, was
- * `prisma/seed.ts` wirklich anlegt, und diese Vorlage gibt es dort noch nicht.
- * Bis sie angelegt ist, greift der Ersatztext — der Code landet trotzdem im
- * Versandprotokoll, und sobald jemand die Vorlage unter diesem Code anlegt,
- * wird sie ohne Codeänderung benutzt.
- */
-const VORLAGE_ADRESSE_BELEGT = "EMAIL_AENDERUNG_ADRESSE_BELEGT";
 
 function basisUrl(): string {
   return process.env.APP_URL ?? "http://localhost:3000";
 }
 
-type EinzelMail = {
-  an: string;
-  personId: string;
-  vorlageCode: string;
-  werte: Record<string, string>;
-  /** Greift nur, wenn die Vorlage fehlt (frische Datenbank, Seed noch nicht gelaufen). */
-  ersatzBetreff: string;
-  ersatzText: string;
-  /**
-   * Wird an den gefüllten Text angehängt, nicht in die Vorlage geschrieben: Die
-   * Vorlage ist über die Oberfläche änderbar, und ein neuer Platzhalter darin
-   * fehlte bei allen bereits angepassten Texten.
-   */
-  anhang?: string;
-};
-
 /**
- * Eine Mail nach Vorlage an genau einen Empfänger — das Gegenstück zu
- * `sendeAnRollen` für den Einzelfall.
- *
- * **Wirft nie.** Beim Aufruf steht die fachliche Änderung schon in der
- * Datenbank; weder eine unlesbare Vorlage noch ein hakendes SMTP darf daraus
- * einen 500 machen. Der Aufrufer bekommt stattdessen `gesendet: false` und kann
- * es dem Bedienenden sagen — sichtbar bleibt der Fehlversand außerdem als
- * FEHLER-Zeile in `email_versand`.
- *
- * Exportiert für die Verwaltungswege, die nach einem Commit eine Mail schicken
- * (Adressänderung, Datenauskunft): Dort machte ein ungeschütztes Vorlage-Lesen
- * aus einer gelungenen Änderung einen 500 (Code-Review 4).
- */
-export async function sendeNachVorlage(auftrag: EinzelMail): Promise<{ gesendet: boolean }> {
-  try {
-    const vorlage = await prisma.emailVorlage.findUnique({ where: { code: auftrag.vorlageCode } });
-    return await sendeMail({
-      an: auftrag.an,
-      personId: auftrag.personId,
-      vorlageCode: auftrag.vorlageCode,
-      betreff: fuelleVorlage(vorlage?.betreff ?? auftrag.ersatzBetreff, auftrag.werte),
-      text: fuelleVorlage(vorlage?.textMd ?? auftrag.ersatzText, auftrag.werte) + (auftrag.anhang ?? ""),
-    });
-  } catch (ausnahme) {
-    // Ohne Empfängeradresse und ohne rohes Fehlerobjekt — das Container-Log
-    // erreicht keine Anonymisierung (siehe `fehlerFuersLog` in mailer.ts).
-    console.error(
-      "[SELBSTPFLEGE] Versand fehlgeschlagen:",
-      auftrag.vorlageCode,
-      `Person ${auftrag.personId}`,
-      fehlerFuersLog(ausnahme),
-    );
-    return { gesendet: false };
-  }
-}
-
-/**
- * Informiert die Verwaltung über geänderte Stammdaten — an alle Personen mit
- * der Rolle Verwaltung, nicht an eine fest hinterlegte Adresse. Ein
+ * Informiert die Schule über geänderte Stammdaten — an alle Personen mit den
+ * eingestellten Rollen (Standard: Verwaltung). Ein
  * fehlgeschlagener Versand darf die bereits gespeicherte Änderung nicht
  * zurücknehmen; er steht im Versandprotokoll und damit in der Betriebsansicht.
  *
@@ -107,23 +43,15 @@ export async function benachrichtigeVerwaltungUeberAenderung(
   person: PersonKurz,
   felder: string[],
 ): Promise<VerteilerErgebnis> {
-  if (felder.length === 0) return { empfaenger: 0, gesendet: 0 };
+  if (felder.length === 0) return { empfaenger: 0, gesendet: 0, ausgeschaltet: false };
 
   return sendeAnRollen({
-    rollen: [ROLLE.VERWALTUNG],
     vorlageCode: MAIL_VORLAGE.DATENAENDERUNG_VERWALTUNG,
     werte: {
       name: `${person.vorname} ${person.nachname}`,
       felder: felder.join(", "),
       link: `${basisUrl()}/verwaltung/teilnehmer`,
     },
-    // Ohne Namen, wie die Vorlage im Seed: Der Betreff steht im
-    // Versandprotokoll an der personId der EMPFÄNGER (Code-Review 4, M6b).
-    ersatzBetreff: "Stammdaten geändert",
-    ersatzText:
-      "{{name}} hat die eigenen Daten geändert.\n\n" +
-      "Geändert wurde: {{felder}}\n\n" +
-      "In GBS Campus ansehen: {{link}}",
   });
 }
 
@@ -138,23 +66,17 @@ export async function benachrichtigeVerwaltungUeberAenderung(
  * steht die Entscheidung über eine Freigabe-Bestätigung (E1) aus.
  *
  * Geht an die hinterlegte Adresse, nie mit der IBAN im Text. Wirft nie
- * (`sendeNachVorlage`); der Aufrufer meldet `gesendet` an die Oberfläche weiter.
+ * (`versendeVorlage`); der Aufrufer meldet `gesendet` an die Oberfläche weiter.
  */
 export async function benachrichtigeKontoinhaberUeberBankverbindung(
   person: PersonKurz,
   felder: string[],
 ): Promise<{ gesendet: boolean }> {
-  return sendeNachVorlage({
+  return versendeVorlage({
     an: person.email,
     personId: person.id,
-    vorlageCode: MAIL_VORLAGE.BANKVERBINDUNG_GEAENDERT,
+    code: MAIL_VORLAGE.BANKVERBINDUNG_GEAENDERT,
     werte: { vorname: person.vorname, felder: felder.join(", ") },
-    ersatzBetreff: "Ihre Bankverbindung bei GBS Campus wurde geändert",
-    ersatzText:
-      "Hallo {{vorname}},\n\n" +
-      "in Ihrem Konto bei GBS Campus wurde soeben geändert: {{felder}}.\n\n" +
-      "Waren Sie das nicht, melden Sie sich umgehend bei der Schulleitung und setzen Sie unter „Meine Daten“ ein (neues) " +
-      "Passwort, damit fremde Sitzungen enden.",
   });
 }
 
@@ -219,20 +141,11 @@ export async function beantrageEmailAenderung(
     // bisherige. Der Text nennt bewusst keinen Namen — sonst erführe der
     // Inhaber, wer sich bei der Bibelschule angemeldet hat.
     const [anBelegte] = await Promise.all([
-      sendeNachVorlage({
+      versendeVorlage({
         an: neueEmail,
         personId: vergeben.id,
-        vorlageCode: VORLAGE_ADRESSE_BELEGT,
+        code: MAIL_VORLAGE.EMAIL_AENDERUNG_ADRESSE_BELEGT,
         werte: { adresse: neueEmail },
-        ersatzBetreff: "Diese E-Mail-Adresse wurde bei GBS Campus angefragt",
-        ersatzText:
-          "Guten Tag,\n\n" +
-          "jemand wollte die Adresse {{adresse}} einem anderen Konto bei GBS Campus zuordnen. " +
-          "Weil sie bereits vergeben ist, wurde nichts geändert — an Ihrem Konto ebenso wenig " +
-          "wie am anderen.\n\n" +
-          "Waren Sie das nicht, können Sie diese Nachricht ignorieren. Kommt sie öfter, melden Sie sich " +
-          "bitte bei der Schulleitung.\n\n" +
-          EINRICHTUNG.name,
       }),
       hinweisAnBisherige(person, neueEmail),
     ]);
@@ -268,10 +181,10 @@ export async function beantrageEmailAenderung(
   // Beide Mails parallel: Sie haben nichts miteinander zu tun, und der
   // Antragsteller wartet vor einem Spinner.
   const [anGewuenschte] = await Promise.all([
-    sendeNachVorlage({
+    versendeVorlage({
       an: neueEmail,
       personId: person.id,
-      vorlageCode: MAIL_VORLAGE.EMAIL_AENDERUNG_BESTAETIGEN,
+      code: MAIL_VORLAGE.EMAIL_AENDERUNG_BESTAETIGEN,
       werte: {
         vorname: person.vorname,
         // Token im URL-FRAGMENT (#), nicht im Query-String — wie Anmelde-,
@@ -282,8 +195,6 @@ export async function beantrageEmailAenderung(
         link: `${basisUrl()}/meine-daten/email#token=${token}`,
         gueltigkeit: gueltigkeitAlsText(stunden * 60),
       },
-      ersatzBetreff: "Bitte bestätigen Sie Ihre neue E-Mail-Adresse",
-      ersatzText: "Hallo {{vorname}},\n\n{{link}}\n\nDer Link gilt {{gueltigkeit}}.",
     }),
     hinweisAnBisherige(person, neueEmail),
   ]);
@@ -301,18 +212,11 @@ export async function beantrageEmailAenderung(
  * nicht geben darf.
  */
 async function hinweisAnBisherige(person: PersonKurz, neueEmail: string): Promise<{ gesendet: boolean }> {
-  return sendeNachVorlage({
+  return versendeVorlage({
     an: person.email,
     personId: person.id,
-    vorlageCode: MAIL_VORLAGE.EMAIL_AENDERUNG_HINWEIS,
+    code: MAIL_VORLAGE.EMAIL_AENDERUNG_HINWEIS,
     werte: { vorname: person.vorname, neueAdresse: neueEmail },
-    ersatzBetreff: "Änderung Ihrer E-Mail-Adresse wurde beantragt",
-    ersatzText:
-      "Hallo {{vorname}},\n\n" +
-      "für Ihr Konto bei GBS Campus wurde eine neue E-Mail-Adresse beantragt: {{neueAdresse}}\n\n" +
-      "Waren Sie das nicht, melden Sie sich bitte umgehend bei der Schulleitung. Solange Sie nicht " +
-      "bestätigen, bleibt alles wie bisher.\n\n" +
-      EINRICHTUNG.name,
   });
 }
 

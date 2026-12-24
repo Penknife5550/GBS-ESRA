@@ -126,3 +126,15 @@ export function zuletztAbgemeldet<T extends FruehereTeilnahme>(teilnahmen: reado
   if (juengste.some((t) => t.abgemeldetAm === null)) return null;
   return juengste[0];
 }
+
+/**
+ * Ist jemand schon für ein Semester eingetragen, das NACH `zielStart` beginnt, und
+ * dort nicht abgemeldet? Dann fehlt er im Zielsemester nicht: Wer im Dezember für
+ * das Frühjahr aufgenommen wird, gehört nicht ins laufende Herbstsemester.
+ */
+export function fuerSpaeterEingetragen(
+  teilnahmen: readonly { semesterStart: Date; abgemeldetAm: Date | null }[],
+  zielStart: Date,
+): boolean {
+  return teilnahmen.some((t) => t.abgemeldetAm === null && t.semesterStart.getTime() > zielStart.getTime());
+}

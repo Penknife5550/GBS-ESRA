@@ -10,12 +10,16 @@
 import { Anwesenheitsstatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { protokolliere } from "@/lib/audit";
+import { TAG_MS } from "@/lib/constants";
+import { berlinerTag } from "@/lib/datum";
 import { zahl } from "@/lib/einstellungen";
+import { alsHeutigerTag } from "@/lib/semester";
 import {
   dienstagstermine,
   istDozentStatusErlaubt,
   quoteAusVergangenen,
   terminText,
+  terminZaehlt,
   type QuoteModellA,
 } from "@/lib/stundenplan";
 import { darfSelbstSetzen, istSelbstStatusErlaubt, terminVergangen, type SelbstStatus } from "@/lib/selbstbestaetigung";
@@ -66,6 +70,26 @@ export async function generiereDienstagstermine(
   });
 
   return { angelegt: neu.length, uebersprungen: gewuenscht.length - neu.length };
+}
+
+/**
+ * Der erste Tag, der für jemanden zählt, der JETZT in dieses Semester kommt —
+ * null, solange noch kein Abend stattgefunden hat (dann gibt es nichts
+ * auszunehmen). Hat heute schon ein Abend begonnen, ist es morgen.
+ *
+ * Gilt für Aufnahme, Einzelübernahme und Wiederaufnahme. Die SAMMELübernahme
+ * setzt nichts: Sie trägt Leute nach, die schon da waren, bevor das Semester
+ * angelegt wurde. Ändern lässt sich der Tag in der Akte („Dabei ab …“).
+ */
+export async function dabeiAbBeiEintritt(tx: Prisma.TransactionClient, semesterId: string, jetzt: Date): Promise<Date | null> {
+  const letzter = await tx.unterrichtstermin.findFirst({
+    where: { semesterId, beginn: { lte: jetzt } },
+    orderBy: { beginn: "desc" },
+    select: { beginn: true },
+  });
+  if (!letzter) return null;
+  const heute = alsHeutigerTag(jetzt);
+  return berlinerTag(letzter.beginn) === berlinerTag(jetzt) ? new Date(heute.getTime() + TAG_MS) : heute;
 }
 
 export type AnwesenheitEintrag = { teilnahmeId: string; status: Anwesenheitsstatus };
@@ -186,7 +210,9 @@ export type EigenerTermin = {
 export type EigeneTerminGruppe = {
   semesterBezeichnung: string;
   teilnahmeId: string;
-  /** Die eigene Anwesenheitsquote über ALLE Abende des Semesters (Modell A). */
+  /** Erster Tag, der zählt; null = von Anfang an (siehe `terminZaehlt`). */
+  dabeiAb: Date | null;
+  /** Die eigene Anwesenheitsquote über alle Abende, die für die Person zählen (Modell A). */
   quote: QuoteModellA;
   termine: EigenerTermin[];
 };
@@ -197,12 +223,13 @@ export type EigeneTerminGruppe = {
  * Abende bleiben außen vor (man bestätigt keine Anwesenheit im Voraus).
  * Gruppiert nach Semester (neuestes zuerst); Semester ohne vergangene Abende
  * fallen weg, ebenso Semester, für die die Teilnahme abgemeldet ist (dort gibt
- * es weder Abende zu bestätigen noch eine Quote).
+ * es weder Abende zu bestätigen noch eine Quote). Wer erst im Lauf des Semesters
+ * dazukam, sieht die Abende davor nicht.
  */
 export async function ladeEigeneUnterrichtstermine(personId: string, jetzt: Date): Promise<EigeneTerminGruppe[]> {
   const teilnahmen = await prisma.teilnahme.findMany({
     where: { personId, ...TEILNAHME_ZAEHLT },
-    select: { id: true, semesterId: true, semester: { select: { bezeichnung: true, start: true } } },
+    select: { id: true, semesterId: true, dabeiAb: true, semester: { select: { bezeichnung: true, start: true } } },
     orderBy: { semester: { start: "desc" } },
   });
   if (teilnahmen.length === 0) return [];
@@ -210,37 +237,34 @@ export async function ladeEigeneUnterrichtstermine(personId: string, jetzt: Date
   const semesterIds = teilnahmen.map((t) => t.semesterId);
   const teilnahmeIds = teilnahmen.map((t) => t.id);
 
+  // Auch die künftigen Abende: Sie sind Teil des Nenners von Modell A.
   const termine = await prisma.unterrichtstermin.findMany({
-    where: { semesterId: { in: semesterIds }, beginn: { lte: jetzt } },
+    where: { semesterId: { in: semesterIds } },
     orderBy: { beginn: "asc" },
     select: { id: true, semesterId: true, beginn: true, kurseinheit: { select: { titel: true } } },
   });
-  if (termine.length === 0) return [];
+  const vergangeneIds = termine.filter((t) => terminVergangen(t.beginn, jetzt)).map((t) => t.id);
+  if (vergangeneIds.length === 0) return [];
 
-  // Drei nur an den Semestern hängende Reads — nebenläufig:
-  // - Anwesenheiten nur der eigenen Teilnahmen zu diesen (vergangenen) Abenden.
-  //   Da jeder Abend zu genau einem Semester gehört und die Person je Semester
-  //   höchstens eine Teilnahme hat, ist die Zuordnung Termin → eigener Eintrag eindeutig.
-  // - Die Schwelle für die Quote (dieselbe Einstellung wie die Verwaltungssicht).
-  // - Die GESAMTZAHL der Abende je Semester (auch künftige) — der Nenner für Modell A.
-  const [anwesenheiten, schwelle, gesamtRoh] = await Promise.all([
+  // Anwesenheiten nur der eigenen Teilnahmen zu den vergangenen Abenden. Da jeder
+  // Abend zu genau einem Semester gehört und die Person je Semester höchstens eine
+  // Teilnahme hat, ist die Zuordnung Termin → eigener Eintrag eindeutig. Die
+  // Schwelle ist dieselbe Einstellung wie in der Verwaltungssicht.
+  const [anwesenheiten, schwelle] = await Promise.all([
     prisma.anwesenheit.findMany({
-      where: { terminId: { in: termine.map((t) => t.id) }, teilnahmeId: { in: teilnahmeIds } },
+      where: { terminId: { in: vergangeneIds }, teilnahmeId: { in: teilnahmeIds } },
       select: { terminId: true, status: true, erfasstVonId: true },
     }),
     zahl("ANWESENHEIT_MINDEST_PROZENT"),
-    prisma.unterrichtstermin.groupBy({
-      by: ["semesterId"],
-      where: { semesterId: { in: semesterIds } },
-      _count: { _all: true },
-    }),
   ]);
   const proTermin = new Map(anwesenheiten.map((a) => [a.terminId, a]));
-  const gesamtProSemester = new Map(gesamtRoh.map((g) => [g.semesterId, g._count._all]));
 
   const gruppen: EigeneTerminGruppe[] = teilnahmen.map((t) => {
-    const eigeneTermine = termine
-      .filter((termin) => termin.semesterId === t.semesterId)
+    const zaehlende = termine.filter(
+      (termin) => termin.semesterId === t.semesterId && terminZaehlt(termin.beginn, t.dabeiAb, proTermin.get(termin.id)?.status),
+    );
+    const eigeneTermine = zaehlende
+      .filter((termin) => terminVergangen(termin.beginn, jetzt))
       .map((termin) => {
         const eintrag = proTermin.get(termin.id) ?? null;
         return {
@@ -252,19 +276,15 @@ export async function ladeEigeneUnterrichtstermine(personId: string, jetzt: Date
         };
       });
 
-    // gesamt = alle Abende des Semesters (Modell A). Gegen die schmale Lücke
-    // zwischen dem Termin-Read oben und dem groupBy-Count klemmen: gesamt darf nie
-    // kleiner als die schon vergangenen Abende sein, sonst zeigte die Quote „5 von 3".
-    // Die Klassifikation Status → teilgenommen/versäumt (unerfasst bleibt offen)
-    // steckt DB-frei in quoteAusVergangenen.
-    const gesamt = Math.max(gesamtProSemester.get(t.semesterId) ?? 0, eigeneTermine.length);
-
     return {
       semesterBezeichnung: t.semester.bezeichnung,
       teilnahmeId: t.id,
+      dabeiAb: t.dabeiAb,
+      // Die Klassifikation Status → teilgenommen/versäumt (unerfasst bleibt offen)
+      // steckt DB-frei in quoteAusVergangenen.
       quote: quoteAusVergangenen(
         eigeneTermine.map((e) => e.status),
-        gesamt,
+        zaehlende.length,
         schwelle,
       ),
       termine: eigeneTermine,
@@ -303,15 +323,17 @@ export async function bestaetigeEigeneAnwesenheit(
 
   const teilnahme = await prisma.teilnahme.findUnique({
     where: { personId_semesterId: { personId, semesterId: termin.semesterId } },
-    select: { id: true, abgemeldetAm: true },
+    select: { id: true, abgemeldetAm: true, dabeiAb: true },
   });
   // Eine abgemeldete Teilnahme zählt nicht — wie „nicht eingeschrieben".
   if (!teilnahme || teilnahme.abgemeldetAm) return { fehler: "nicht_eingeschrieben" };
 
   const vorhanden = await prisma.anwesenheit.findUnique({
     where: { terminId_teilnahmeId: { terminId, teilnahmeId: teilnahme.id } },
-    select: { erfasstVonId: true },
+    select: { erfasstVonId: true, status: true },
   });
+  // Abende vor dem eigenen Einstieg bietet die Seite nicht an — die Route auch nicht.
+  if (!terminZaehlt(termin.beginn, teilnahme.dabeiAb, vorhanden?.status)) return { fehler: "nicht_eingeschrieben" };
   if (!darfSelbstSetzen(vorhanden, personId)) return { fehler: "fremd_erfasst" };
 
   // Bedingter Write statt eines Upserts: Der Update-Zweig darf NUR die eigene
@@ -378,6 +400,7 @@ export async function bestaetigeEigeneAnwesenheit(
 
 export type DozentTermin = {
   id: string;
+  beginn: Date;
   text: string;
   fach: string | null;
   istVergangen: boolean;
@@ -386,7 +409,7 @@ export type DozentTermin = {
 export type DozentSemesterGruppe = {
   semesterBezeichnung: string;
   /** Aktive Teilnehmer des Semesters — die Zeilen der Erfassungs-Matrix. */
-  teilnehmer: { teilnahmeId: string; name: string }[];
+  teilnehmer: { teilnahmeId: string; name: string; dabeiAb: Date | null }[];
   termine: DozentTermin[];
   /** terminId → teilnahmeId → Status, nur für die vergangenen Abende befüllt. */
   anwesenheit: Record<string, Record<string, string>>;
@@ -428,7 +451,7 @@ export async function ladeEigeneDozentTermine(dozentId: string, jetzt: Date): Pr
     prisma.teilnahme.findMany({
       where: { semesterId: { in: semesterIds }, ...TEILNAHME_ZAEHLT, person: PERSON_ZAEHLT_AKTIV },
       orderBy: [{ person: { nachname: "asc" } }, { person: { vorname: "asc" } }],
-      select: { id: true, semesterId: true, person: { select: { vorname: true, nachname: true } } },
+      select: { id: true, semesterId: true, dabeiAb: true, person: { select: { vorname: true, nachname: true } } },
     }),
     vergangeneIds.length > 0
       ? prisma.anwesenheit.findMany({
@@ -458,9 +481,10 @@ export async function ladeEigeneDozentTermine(dozentId: string, jetzt: Date): Pr
       semesterBezeichnung: semesterTermine[0].semester.bezeichnung,
       teilnehmer: teilnehmerRoh
         .filter((t) => t.semesterId === sid)
-        .map((t) => ({ teilnahmeId: t.id, name: `${t.person.nachname}, ${t.person.vorname}` })),
+        .map((t) => ({ teilnahmeId: t.id, name: `${t.person.nachname}, ${t.person.vorname}`, dabeiAb: t.dabeiAb })),
       termine: semesterTermine.map((t) => ({
         id: t.id,
+        beginn: t.beginn,
         text: terminText(t.beginn),
         fach: t.kurseinheit?.fach.bezeichnung ?? null,
         istVergangen: terminVergangen(t.beginn, jetzt),

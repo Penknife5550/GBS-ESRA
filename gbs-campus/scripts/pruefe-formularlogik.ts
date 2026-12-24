@@ -181,6 +181,14 @@ pruefe("fehlendes Pflichtfeld wird abgewiesen", !fehlendesPflichtfeld.ok);
 const schlechteEmail = pruefeAntworten(formular, { vorname: "Peter", email: "keine-adresse" }, true);
 pruefe("ungültige E-Mail wird abgewiesen", !schlechteEmail.ok);
 
+// Sonst entsteht eine Akte, deren Adresse die Anmeldung später ablehnt.
+const umlautEmail = pruefeAntworten(formular, { vorname: "Peter", email: "peter+schüler@beispiel.de" }, true);
+pruefe(
+  "Umlaut vor dem @ wird am Feld „email“ abgewiesen, mit Nennung des Zeichens",
+  !umlautEmail.ok && umlautEmail.fehler.some((f) => f.feldCode === "email" && f.meldung.includes("„ü“")),
+  umlautEmail,
+);
+
 const unmoeglichesDatum = pruefeAntworten(
   formular,
   { vorname: "Peter", email: "a@b.de", geburtsdatum: "2026-02-31" },
@@ -512,7 +520,7 @@ pruefe(
 // nicht — ohne diese Zeile faellt das niemandem auf, weil ein nicht gelaufener
 // Test nun einmal nicht fehlschlaegt. Beim Ergaenzen einer Pruefung gehoert die
 // Zahl mit angehoben.
-const ERWARTET = 65;
+const ERWARTET = 66;
 // `geprueft` steht beim Auswerten der Bedingung noch auf dem Stand VOR dieser
 // Zeile — `pruefe` zaehlt erst im Rumpf hoch. Deshalb hier ausdruecklich um eins
 // vorgegriffen, damit sich die Pruefung selbst mitzaehlt.

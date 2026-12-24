@@ -135,7 +135,7 @@ geben (soll **nicht** gehen)? Kommt am Ende eine klare Bestätigung?
 **A2 · Das Ausfüllen unterbrechen und später fortsetzen.**
 „Du wirst mittendrin gestört. Schließ den Tab. Setz später fort, wo du warst." — Gibt es einen
 Fortsetzen-Link? Kommt er an? Sind die Angaben noch da? Seit Code-Review 4 nennt ein gelber Hinweis vor
-„Später weitermachen“, was **nicht** gespeichert wird (die Glaubensabschnitte und die IBAN), der Link lässt
+dem Speichern (Knopf „Später“ oben), was **nicht** gespeichert wird (die Glaubensabschnitte und die IBAN), der Link lässt
 sich per Knopf kopieren, und beim Fortsetzen steht dort, dass die Zustimmungen neu zu setzen sind. Versteht
 die Person das? Schließt sie den Tab mit solchen Eingaben, warnt der Browser — erschreckt sie das oder hilft es?
 
@@ -178,10 +178,28 @@ ihn vor und die Person schaut zu und kommentiert.
 
 **B1 · Eine Anmeldung ansehen und aufnehmen.**
 „Es ist eine neue Anmeldung eingegangen (die aus A1). Sieh sie dir an und nimm die Person auf." — Findet
-sie `/verwaltung/anmeldungen` und dort „Antworten ansehen“? Ist erkennbar, was die Person angegeben hat? Ist
+sie `/verwaltung/anmeldungen` und dort „Älteste lesen“? Ist erkennbar, was die Person angegeben hat? Ist
 die Aufnahme ein klarer, bewusster Schritt? Als Schulleitung sind die Glaubensangaben sichtbar (die
-Einwilligung liegt vor), als Verwaltung ausgeblendet; „Akte öffnen“ führt zur Person. Nach dem Aufnehmen bleibt
-die Meldung stehen, bis „Ansicht aktualisieren“ geklickt wird. Der Stand heißt danach „Angenommen“.
+Einwilligung liegt vor), als Verwaltung ausgeblendet; „Akte öffnen“ führt zur Person. Nach dem Aufnehmen
+erscheint unten eine Kurzmeldung, der Stand springt von selbst auf „Angenommen“, und der Kasten „Jetzt dran“ bietet
+die nächste Anmeldung an, falls es noch eine gibt.
+
+**B1a · Eine Anmeldung ablehnen.**
+„Diese Person könnt ihr leider nicht aufnehmen. Sag ihr ab.“ — Ist vor dem Klick klar, dass eine Mail rausgeht und
+was darin steht? Ist klar, dass der Grund intern bleibt?
+
+**B1b · Den Text einer Mail ändern.**
+„In der Zusage soll ein Satz zum ersten Abend stehen. Ändere das und schau dir das Ergebnis an, bevor es jemand
+bekommt.“ — Findet sie Verwaltung → Einstellungen → E-Mails, den Filter und die Testmail?
+
+**B1c · Allen auf einmal schreiben.**
+„Der Abend am Dienstag fällt aus. Sag allen Teilnehmern Bescheid.“ — Findet sie den Weg (Personen oder Unterricht →
+„E-Mail an alle“)? Ist vor dem letzten Klick klar, wer die Mail bekommt? Danach: „Zeig mir, was Esther bekommen hat.“ —
+Findet sie den Text in der Akte?
+
+**B1d · Eine Gruppe anlegen.**
+„Drei Leute singen im Chor. Mach daraus eine Gruppe, damit du ihnen beim nächsten Mal mit einem Klick schreiben kannst.“ —
+Kreuzt sie in der Personenliste an, oder sucht sie „Gruppen“? Beides führt zum Ziel.
 
 **B2 · Die Teilnehmerliste ansehen und als Excel herunterladen.**
 Erwartung: Die eben aufgenommene Person steht in der Liste; die heruntergeladene Datei enthält die
@@ -222,16 +240,16 @@ der Teilnehmerliste des Folgesemesters: Steht eine Person, die „bin raus“ ge
 „Zuletzt abgemeldet“, und lässt sie sich einzeln übernehmen, während die Sammelübernahme sie auslässt?
 
 **C3 · Noten eintragen.**
-„Trag für ein Fach Noten ein und wechsle dann zu einem anderen Semester.“ — Die Auswahl wechselt erst mit
-„Anzeigen“; bei ungespeicherten Noten fragt der Browser nach. Hörer stehen nicht in der Liste (der Hinweistext
+„Trag für ein Fach Noten ein und wechsle dann zu einem anderen Semester.“ — Die Semesterwahl wirkt sofort
+(ohne „Anzeigen“); bei ungespeicherten Noten fragt die Seite bzw. der Browser nach. Hörer stehen nicht in der Liste (der Hinweistext
 sagt das). In der Personenakte ist „— nicht bewertet“ bei schon bewerteten Fächern gesperrt, und nach dem
 Speichern stimmt die Anzeige.
 
 **C4 · Zeugnisse ausstellen.**
-„Stell für das Semester die Zeugnisse aus.“ — Semester und Art wählen, „Anzeigen“, dann „Alle ausstellen“.
+„Stell für das Semester die Zeugnisse aus.“ — Semester und Art wählen (wirkt sofort), dann „Alle ausstellen“.
 Nennt die Rückfrage verständliche Zahlen (unbewertete Fächer, Teilnehmer ohne jede Bewertung), und lässt sie
 sich abbrechen? Bei Art „Abschlusszeugnis“ außerhalb des letzten Semesters ist der Knopf gesperrt — ist der
-Grund verständlich? Solange eine geänderte Auswahl nicht angezeigt ist, ist „Alle ausstellen“ gesperrt.
+Grund verständlich? Sagt der Hinweis oben, wann Zeugnisse dran sind und was vorher fehlt?
 Erscheint der gelbe Kasten „noch nicht im DMS archiviert“, ist klar, was „An das DMS nachsenden“ tut?
 Ein falsch ausgestelltes Zeugnis stornieren: Verlangt die Seite einen Grund, und sagt die Rückfrage, dass das
 Zeugnis als Nachweis bleibt, für die Person aber nicht mehr abrufbar ist? Bei einem Hörer ohne besuchten Abend:
@@ -252,8 +270,8 @@ und der Dozent dort nicht mehr änderbar.
 - **Sprache:** Tippfehler, Denglisch, unklare Fachwörter?
 - **Tempo:** Fühlt sich etwas hängend oder unfertig an (fehlende Ladeanzeige)?
 - **Handy:** Wenn ein Smartphone da ist, A1 und A3 auch dort — passt die Darstellung?
-- **Orientierung:** Jede Seite hat einen eigenen Tab-Titel („… · GBS Campus“) und oben eine Zurück-Leiste
-  mit Krümelspur. Hilft das, oder wird es übersehen?
+- **Orientierung:** Wo es etwas zu tun gibt, sagt der Kasten „Jetzt dran“, was als Nächstes kommt und bei wem es liegt. Kann
+  die Person nach einem Blick sagen, was zu tun ist? Klickt sie den dunklen Knopf, oder sucht sie woanders?
 - **Fehlerseite:** Erscheint sie, zeigt sie einen Fehlercode. Den bitte mitschreiben — der Betrieb findet
   ihn im Server-Log.
 
@@ -299,8 +317,8 @@ Zusammengetragen aus [`UEBERGABE.md`](UEBERGABE.md). Der Laientest ist nur der e
 
 ### Inhalt und Daten
 - [ ] Laientest durchgeführt, Blocker-Findings behoben
-- [ ] Durchstich gegen das gebaute Image grün (Soll 764) und `npm run pruefen:db` grün — nach Code-Review 4
-  noch nicht gelaufen, siehe [`UEBERGABE.md`](UEBERGABE.md)
+- [ ] Durchstich gegen das gebaute Image grün (Soll 910) und `npm run pruefen:db` grün — zuletzt am 24.12.2026,
+  siehe [`UEBERGABE.md`](UEBERGABE.md)
 - [ ] Handprüfungen aus Teil 5 erledigt
 - [ ] Mindestens **ein Semester** in der Produktivdatenbank angelegt und als laufend gesetzt (bei leerer
   Datenbank legt der Seed die sechs realen Semester an — Daten, Lehrjahr/Halbjahr und Anmeldefenster prüfen)
@@ -383,21 +401,23 @@ dort seinen `__Host-`-Namen.
 - [ ] Vorlesesoftware liest bei Pflichtfeldern „(Pflichtangabe)“ vor.
 
 **Verwaltung**
-- [ ] Nach „Aufnehmen“ oder „Ablehnen“ in der Antwortansicht bleibt die Meldung stehen, bis „Ansicht
-  aktualisieren“ geklickt wird.
+- [ ] Nach „Aufnehmen“ oder „Ablehnen“ zeigt die Antwortansicht von selbst den neuen Stand; die Kurzmeldung geht nach
+  8 Sekunden weg, eine Warnung (etwa Mail nicht zugestellt) bleibt bis zum Schließen.
+- [ ] Jede Seite hat höchstens einen dunklen Knopf, und er steht im Kasten „Jetzt dran“ (in Dialogen einer je Dialog).
 - [ ] „Rollen speichern“ fragt mit den entzogenen und hinzugefügten Rollen nach; beim Entzug der eigenen
   Administratorrolle kommt eine eigene Warnung.
-- [ ] „Anonymisieren“ steht abgesetzt unter „Löschung nach Art. 17 DSGVO“, die Rückfrage nennt Zeugnisse,
-  geschlossene Anmeldungen und Rollen.
-- [ ] Die Personenliste zeigt die Quote wie die Akte (✓ erfüllt / • offen / ✕ nicht erreichbar); „Person
-  anlegen“ führt zur neuen Akte. Bei einer nicht mehr erreichbaren Quote rät die Detailakte der Schulleitung
+- [ ] „Anonymisieren …“ steht in der Akte ganz unten im Menü „…“ (rot, abgesetzt), die Rückfrage nennt
+  Zeugnisse, geschlossene Anmeldungen und Rollen.
+- [ ] Die Personenliste zeigt die Anwesenheit als Punkt mit Wort („im Soll“, „2× entschuldigt“, „3× gefehlt“),
+  passend zur Akte; „+ Person“ öffnet „Person anlegen“ und führt danach zur neuen Akte. Bei einer nicht mehr erreichbaren Quote rät die Detailakte der Schulleitung
   nicht, sich „an die Schulleitung“ zu wenden.
-- [ ] Stundenplan: Die Semesterwahl wechselt erst mit „Anzeigen“; abgerechnete Abende sind gekennzeichnet.
+- [ ] Unterricht: Die Semesterwahl wirkt sofort; abgerechnete Einheiten sind gekennzeichnet; „Erfassen“ auf
+  „Heute“ öffnet die Erfassung der richtigen Einheit.
 - [ ] Rückmeldungen (gespeichert, Fehler) werden von der Vorlesesoftware angesagt.
 
 **Dozent und Teilnehmer**
-- [ ] Als Dozent in „Meine Daten“: Der Rückweg „← Mein Unterricht“ ist da. „Jetzt erfassen“ bei den offenen
-  Aufgaben springt zum Abend.
+- [ ] Als Dozent am Handy: Die Leiste unten führt zu Unterricht, Noten und Ich. „Jetzt erfassen“ öffnet die
+  Erfassung als Blatt; „Alle als anwesend markieren“ und „Da · Fehlt“ gehen mit einem Daumen.
 - [ ] Nach einer IBAN-Änderung in „Meine Daten“ geht die Hinweis-Mail an die hinterlegte Adresse (im Test: Log).
 - [ ] Die Einladung und die Erinnerungen der Überleitung nennen die Antwortfrist.
 

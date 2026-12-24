@@ -40,6 +40,7 @@ import {
   type MailUmgebung,
   type SmtpZugang,
 } from "../src/lib/mail-konfiguration";
+import { mailDefinition } from "../src/lib/mail-vorlagen";
 import { gesperrtesZiel, pruefeVerbindung } from "../src/lib/mail-verbindung";
 import {
   FELD_NAMEN,
@@ -562,8 +563,8 @@ async function main() {
       sende.indexOf("festerZugang ?? (await ladeMailKonfiguration()).smtp") < sende.indexOf("(geteilt ?? einzeln ?? holeTransport(smtp)).sendMail("),
   );
   pruefe(
-    "Absender und Antwortadresse kommen aus dem geltenden Zugang",
-    /from: \{ name: smtp\.absenderName, address: smtp\.absenderAdresse \}/.test(mailer) && /replyTo: smtp\.antwortAn \?\? undefined/.test(mailer),
+    "Absender und Antwortadresse kommen aus dem geltenden Zugang (die Antwortadresse einer Vorlage geht vor)",
+    /from: \{ name: smtp\.absenderName, address: smtp\.absenderAdresse \}/.test(mailer) && /replyTo: auftrag\.antwortAn \?\? smtp\.antwortAn \?\? undefined/.test(mailer),
   );
   const hole = mailer.slice(mailer.indexOf("function holeTransport"), mailer.indexOf("async function legeProtokollAn"));
   pruefe(
@@ -806,7 +807,7 @@ async function main() {
   const warne = ablaeufe.slice(ablaeufe.indexOf("async function warneNachAenderung"), ablaeufe.indexOf("function ergebnisFuersAudit"));
   pruefe(
     "Warnung (E-27): an ADMIN und SCHULLEITER, fester Text, über einen ausdrücklichen Zugang",
-    /rollen: \[ROLLE\.ADMIN, ROLLE\.SCHULLEITER\],/.test(warne) && /textFest: true,/.test(warne) && /\n\s+ueber,\n/.test(warne),
+    /rollen: \[ROLLE\.ADMIN, ROLLE\.SCHULLEITER\],/.test(warne) && /await sendeFestenTextAnRollen\(\{/.test(warne) && /\n\s+ueber,\n/.test(warne),
   );
   pruefe(
     "Warnung zuerst über den bisherigen Zugang, Rückfall auf den neuen nur, wenn darüber keine einzige ankam",
@@ -814,18 +815,17 @@ async function main() {
       /if \(ueberBisherigen\.empfaenger === 0 \|\| ueberBisherigen\.gesendet > 0 \|\| !neu\) return ueberBisherigen;\s*return sende\("NEU_RUECKFALL", neu\);/.test(warne) &&
       /if \(!vorher\.smtp\) return neu \? sende\("NEU_ERSTMALS", neu\)/.test(warne),
   );
-  const vorlagen = seed.slice(seed.indexOf("const MAIL_VORLAGEN = ["), seed.indexOf("\n];", seed.indexOf("const MAIL_VORLAGEN = [")));
   pruefe(
-    "der Warntext liegt nicht in email_vorlagen (sonst ließe er sich vor dem Umleiten entschärfen)",
-    vorlagen.length > 0 &&
-      !/MAIL_KONFIGURATION_GEAENDERT/.test(vorlagen) &&
+    "der Warntext liegt nicht im Mailkatalog (sonst ließe er sich vor dem Umleiten entschärfen)",
+    mailDefinition("MAIL_KONFIGURATION_GEAENDERT") === null &&
       !/MAIL_KONFIGURATION_GEAENDERT/.test(konstanten) &&
       /export const PROTOKOLL_WARNUNG = "MAIL_KONFIGURATION_GEAENDERT";/.test(ablaeufe),
   );
   const verteiler = lies("src/lib/verteiler.ts");
   pruefe(
-    "Verteiler: textFest liest keine Vorlage, ueber verschickt über genau diesen Zugang",
-    /auftrag\.textFest \? null : prisma\.emailVorlage\.findUnique\(/.test(verteiler) &&
+    "Verteiler: der feste Text liest keine Vorlage, ueber verschickt über genau diesen Zugang",
+    /return verteile\(\{ \.\.\.auftrag, zusaetzlich: \[\], vorlageCode: auftrag\.protokollCode \}\);/.test(verteiler) &&
+      (verteiler.match(/await ladeVorlage\(/g) ?? []).length === 1 &&
       /const ergebnisse = auftrag\.ueber\s*\? await sendeMailsUeber\(auftrag\.ueber, mails\)/.test(verteiler),
   );
   pruefe(
@@ -1118,7 +1118,7 @@ async function main() {
     "Seite nur mit SYSTEM_MAILVERSAND; Karte auf „Einstellungen“ nur für Inhaber dieses Rechts",
     /const benutzer = await ladeMitRecht\(RECHT\.SYSTEM_MAILVERSAND\);\n\s*if \(!benutzer\) redirect\(/.test(seite) &&
       /hatRecht\(benutzer, RECHT\.SYSTEM_MAILVERSAND\) \? mailversandUebersicht\(\) : null/.test(einstellungen) &&
-      /\{mailversand && \(/.test(einstellungen),
+      /\{mailversand && \(?\s*(?:<[a-z]+[^>]*>\s*)*<MailStatusKarte/.test(einstellungen),
   );
   const browserImporte = [formular, karte, anzeige].flatMap((q) => [...q.matchAll(/^import (?!type )[^;]*? from "([^"]+)";/gm)].map((m) => m[1]));
   pruefe(

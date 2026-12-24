@@ -21,7 +21,7 @@ node prisma/setup-app-nutzer.js
 # Der Seed ist idempotent und darf nicht uebersprungen werden: ohne die
 # Statusmaschine schlaegt schon das Anlegen der ersten Person am Fremdschluessel
 # fehl. Bricht er ab, soll der Container nicht starten (set -e greift).
-echo "[GBS] Grunddaten werden gesetzt (Status, Rollen, Rechte, Vorlagen)..."
+echo "[GBS] Grunddaten werden gesetzt (Status, Rollen, Rechte)..."
 node prisma/seed.js
 
 # Ab hier verbindet sich der Server als der rechtebeschraenkte Nutzer, sofern

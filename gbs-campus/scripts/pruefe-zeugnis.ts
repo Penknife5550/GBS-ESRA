@@ -37,6 +37,7 @@ import {
   baueSeriendruckBloecke,
   baueStornoVermerk,
   baueZeugnisBloecke,
+  nameAufDokument,
   stornoVermerkText,
   ungueltigVermerkText,
 } from "../src/lib/zeugnis-beleg";
@@ -55,7 +56,7 @@ import {
   zeugnisSperreFuerPerson,
   type VorschauZeile,
 } from "../src/lib/zeugnis-sammellauf";
-import { erzeugePdf } from "../src/lib/pdf";
+import { erzeugePdf, textBreite } from "../src/lib/pdf";
 import { downloadFehler } from "../src/lib/api";
 
 let geprueft = 0;
@@ -154,54 +155,104 @@ console.log("\n5. Snapshot einfrieren");
 }
 
 console.log("\n6. PDF-Bausteine (zeugnis-beleg.ts)");
+type Bausteine = ReturnType<typeof baueZeugnisBloecke>;
+/** Die Fächertabelle eines Zeugnisses (es gibt höchstens eine). */
+function tabelle(bloecke: Bausteine) {
+  return bloecke.find((b) => b.art === "tabelle");
+}
+/** Trägt ein zentrierter Baustein genau diesen Text? */
+function mittig(bloecke: Bausteine, text: string): boolean {
+  return bloecke.some((b) => b.art === "mitte" && b.text === text);
+}
 {
   const bloecke = baueZeugnisBloecke(snap());
-  pruefe("Semester-Zeugnis: Überschrift 'Leistungen'", bloecke.some((b) => b.art === "h2" && b.text === "Leistungen"));
-  pruefe("kein Storno-Vermerk ohne ersetztBelegNr", bloecke.every((b) => !(b.art === "absatz" && b.text.includes("ersetzt den Beleg"))));
-  const fachZeile = bloecke.find((b) => b.art === "kv" && b.label.startsWith("Bibelkunde"));
+  const t = tabelle(bloecke);
+  pruefe("Semester-Zeugnis: Spalten Fach, Ergebnis, Punkte, Note", t?.kopf.join("|") === "Fach|Ergebnis|Punkte|Note", t);
+  pruefe("Fach-Zeile trägt Ergebnis, Punkte und Note", t?.zeilen[0].zellen.slice(1).join("|") === "bestanden|87|1,7", t);
+  pruefe("nennt der Kurs das Fach schon, steht er allein", t?.zeilen[0].zellen[0] === "AT-Bibelkunde" && !t.zeilen[0].zusatz, t);
+  pruefe("kein Storno-Vermerk ohne ersetztBelegNr", bloecke.every((b) => !("text" in b && b.text.includes("ersetzt den Beleg"))));
+  pruefe("der Name steht wie geschrieben, nicht in der Sortierform", mittig(bloecke, "Max Mustermann") && !mittig(bloecke, "Mustermann, Max"));
+  pruefe("Geburtsdatum und Abschnitt stehen auf dem Blatt", mittig(bloecke, "geboren am 01.01.2000") && mittig(bloecke, "Herbstsemester 2026"));
   pruefe(
-    "Fach-Zeile setzt Ergebnis · Punkte · Note zusammen",
-    fachZeile?.art === "kv" && fachZeile.wert === "bestanden · 87 Punkte · Note 1,7",
-    fachZeile,
+    "ohne Geburtsdatum fehlt die Zeile, statt „null“ zu drucken",
+    baueZeugnisBloecke(snap({ geburtsdatum: null })).every((b) => !("text" in b && b.text.includes("geboren am"))),
   );
+  const unterschrift = bloecke.find((b) => b.art === "unterschrift");
+  pruefe(
+    "Unterschrift: Ort und Datum links, Schulleitung rechts",
+    unterschrift?.felder[0].text === "Minden, den 30.07.2026" && unterschrift.felder[1].beschriftung === "Schulleitung",
+    unterschrift,
+  );
+  const fuss = bloecke.find((b) => b.art === "fuss");
+  pruefe("die Fußzeile nennt die Beleg-Nr, bei Fassung 1 ohne „Ausfertigung“", !!fuss?.text.startsWith("Beleg-Nr. ZEU-2026-07-30-A1B2C3D4") && !fuss.text.includes("Ausfertigung"), fuss);
+  pruefe(
+    "eine zweite Fassung ist als „Ausfertigung 2“ erkennbar",
+    baueZeugnisBloecke(snap({ version: 2 })).some((b) => b.art === "fuss" && b.text.includes("Ausfertigung 2")),
+  );
+}
+pruefe("nameAufDokument: Platzhalter ohne Komma bleibt", nameAufDokument("[anonymisiert]") === "[anonymisiert]");
+pruefe("nameAufDokument: mehrere Kommas werden nicht umgestellt", nameAufDokument("Muster, Dr., Max") === "Muster, Dr., Max");
+{
+  const t = tabelle(baueZeugnisBloecke(snap({ leistungen: [
+    { fach: "Dogmatik", titel: "Grundlagen des Glaubens", ergebnis: "BESTANDEN", punkte: 80, note: null },
+    { fach: "Homiletik", titel: "Homiletik", ergebnis: "TEILGENOMMEN", punkte: null, note: null },
+  ] })));
+  pruefe("sagt der Kurs mehr als das Fach, steht er klein darunter", t?.zeilen[0].zellen[0] === "Dogmatik" && t.zeilen[0].zusatz === "Grundlagen des Glaubens", t);
+  pruefe("ohne eine einzige Note entfällt die Spalte", t?.kopf.join("|") === "Fach|Ergebnis|Punkte", t);
+  pruefe("fehlende Punkte neben vorhandenen: Strich statt Lücke", t?.zeilen[1].zellen.join("|") === "Homiletik|teilgenommen|–", t);
 }
 {
   const bloecke = baueZeugnisBloecke(snap({ version: 2, ersetztBelegNr: "ZEU-2026-07-29-DEADBEEF" }));
   pruefe(
     "Storno-Vermerk erscheint bei ersetztBelegNr",
-    bloecke.some((b) => b.art === "absatz" && b.text.includes("ersetzt den Beleg ZEU-2026-07-29-DEADBEEF")),
+    bloecke.some((b) => b.art === "klein" && b.text.includes("ersetzt den Beleg ZEU-2026-07-29-DEADBEEF")),
   );
 }
 {
-  const bloecke = baueZeugnisBloecke(snap({ typ: "BESCHEINIGUNG", leistungen: [{ fach: "Bibelkunde", titel: "AT", ergebnis: "TEILGENOMMEN", punkte: null, note: null }] }));
-  pruefe("Bescheinigung: Überschrift 'Besuchte Fächer'", bloecke.some((b) => b.art === "h2" && b.text === "Besuchte Fächer"));
+  const t = tabelle(baueZeugnisBloecke(snap({ typ: "BESCHEINIGUNG", leistungen: [{ fach: "Bibelkunde", titel: "AT", ergebnis: "TEILGENOMMEN", punkte: null, note: null }] })));
+  pruefe("Bescheinigung: Spalte 'Besuchte Fächer', keine Punkte und Noten", t?.kopf.join("|") === "Besuchte Fächer|Ergebnis", t);
 }
 {
   // Ein Abschnitt ohne erfasste Fächer (z. B. Semester ohne Unterrichtsabende mit
   // Fach): Hinweissatz statt einer leeren Tabelle.
   const leer = baueZeugnisBloecke(snap({ leistungen: [] }));
-  const ab = leer.findIndex((b) => b.art === "h2" && b.text === "Leistungen");
-  pruefe(
-    "ohne Leistungen: Satz „keine Fächer erfasst“",
-    leer.some((b) => b.art === "absatz" && b.text === "Für diesen Abschnitt sind keine Fächer erfasst."),
-  );
-  pruefe("ohne Leistungen: keine Fach-Zeile unter „Leistungen“", ab >= 0 && leer.slice(ab).every((b) => b.art !== "kv"), leer);
-  pruefe(
-    "mit Leistungen: kein Satz „keine Fächer erfasst“",
-    baueZeugnisBloecke(snap()).every((b) => !(b.art === "absatz" && b.text.includes("keine Fächer erfasst"))),
-  );
+  const satz = "Für diesen Abschnitt sind keine Fächer erfasst.";
+  pruefe("ohne Leistungen: Satz „keine Fächer erfasst“", mittig(leer, satz));
+  pruefe("ohne Leistungen: keine leere Tabelle", tabelle(leer) === undefined, leer);
+  pruefe("mit Leistungen: kein Satz „keine Fächer erfasst“", !mittig(baueZeugnisBloecke(snap()), satz));
 }
 {
   const serien = baueSeriendruckBloecke([snap(), snap({ typ: "BESCHEINIGUNG" })]);
   pruefe("Seriendruck: genau EIN Seitenumbruch zwischen zwei Zeugnissen", serien.filter((b) => b.art === "seitenumbruch").length === 1);
-  pruefe("Seriendruck: kein führender Seitenumbruch (erster Block ist der Titel)", serien[0].art === "titel");
+  pruefe("Seriendruck: kein führender Seitenumbruch (erster Block ist der Briefkopf)", serien[0].art === "mitte");
   pruefe("Seriendruck über 0 Zeugnisse ist leer", baueSeriendruckBloecke([]).length === 0);
+}
+{
+  // Das ganze Raster: 13 Kurse. Eine Unterschrift allein auf Blatt 2 wäre ein
+  // Blatt ohne Aussage, das man unter jedes andere Zeugnis legen kann.
+  const kurse = Array.from({ length: 13 }, (_, i) => ({
+    fach: "Kirchengeschichte", titel: `Kirchengeschichte: Reformation und Neuzeit ${i + 1}`, ergebnis: "BESTANDEN", punkte: 87, note: "1,7",
+  }));
+  const abschluss = snap({ typ: "ABSCHLUSS", abschnitt: "Gesamte Ausbildung", leistungen: kurse });
+  pruefe("Abschlusszeugnis mit 13 Kursen passt samt Unterschrift auf ein Blatt", seitenzahl(erzeugePdf(baueZeugnisBloecke(abschluss))) === 1);
+  pruefe("Seriendruck: zwei solche Zeugnisse sind zwei Blätter", seitenzahl(erzeugePdf(baueSeriendruckBloecke([abschluss, abschluss]))) === 2);
 }
 
 console.log("\n7. PDF-Seitenumbruch (pdf.ts)");
 pruefe("ein Umbruch zwischen zwei Absätzen erzeugt genau 2 Seiten", seitenzahl(erzeugePdf([{ art: "absatz", text: "A" }, { art: "seitenumbruch" }, { art: "absatz", text: "B" }])) === 2);
 pruefe("ein führender Umbruch erzeugt KEINE Leerseite (1 Seite)", seitenzahl(erzeugePdf([{ art: "seitenumbruch" }, { art: "absatz", text: "A" }])) === 1);
 pruefe("ohne Umbruch bleibt es bei 1 Seite", seitenzahl(erzeugePdf([{ art: "absatz", text: "A" }])) === 1);
+{
+  // Stichproben gegen die veröffentlichten Helvetica-Metriken: H=722, a=556,
+  // ü=556, Klammer=333 (im PDF als „\\(“ geschrieben, gedruckt wird ein Zeichen).
+  pruefe("Zeichenbreite: „Ha“ in 10 pt = 12,78", Math.abs(textBreite("Ha", 10, false) - 12.78) < 0.001, textBreite("Ha", 10, false));
+  pruefe("Zeichenbreite: Umlaut zählt als ein Zeichen", Math.abs(textBreite("ü", 10, false) - 5.56) < 0.001, textBreite("ü", 10, false));
+  pruefe("Zeichenbreite: das Escape-Zeichen vor der Klammer zählt nicht", Math.abs(textBreite("(", 10, false) - 3.33) < 0.001, textBreite("(", 10, false));
+  // „Mitte“: links und rechts gleich viel Rand auf A4 (595,28 pt).
+  const pdf = erzeugePdf([{ art: "mitte", text: "Zeugnis", groesse: 26, fett: true }]).toString("latin1");
+  const x = Number(/26 Tf ([\d.]+) /.exec(pdf)?.[1]);
+  pruefe("zentrierter Text hat links und rechts gleich viel Rand", Math.abs(x * 2 + textBreite("Zeugnis", 26, true) - 595.28) < 0.02, x);
+}
 
 console.log("\n8. Sammellauf-Sperre (Abschlusszeugnisse gesammelt nur im letzten Rastersemester)");
 pruefe("3. Lehrjahr, Frühling ist das letzte Rastersemester", istLetztesRasterSemester({ lehrjahr: 3, halbjahr: 2 }) === true);
@@ -354,7 +405,10 @@ console.log("\n12. Ersetzte Zeugnisse: Kopfvermerk im Nachdruck, 410 für den Sc
       hinweis.text === "Dieses Dokument ist nicht mehr gültig. Maßgeblich ist allein die jeweils gültige Ausfertigung.",
     hinweis,
   );
-  pruefe("dahinter folgt der unveränderte Druck des Snapshots", JSON.stringify(mit.slice(2)) === JSON.stringify(ohne));
+  pruefe(
+    "dahinter folgt, abgesetzt, der unveränderte Druck des Snapshots",
+    mit[2].art === "abstand" && JSON.stringify(mit.slice(3)) === JSON.stringify(ohne),
+  );
   pruefe("der Snapshot selbst bleibt unverändert", JSON.stringify(s) === vorher);
   pruefe("ein gültiges Zeugnis trägt keinen Vermerk", ohne.every((b) => !("text" in b) || !b.text.includes("UNGÜLTIG")));
   const ohneNachfolger = ungueltigVermerkText({ durchBelegNr: null, am: null });
@@ -489,13 +543,24 @@ console.log("\n13. DMS-Archivkopie nach der Antwort, Nachversand gesperrt und mi
     "Nachversand: wirft die Sperr-Transaktion nach gesendeten Kopien, gilt der Stand (kein 500)",
     /catch \(ausnahme\) \{\s*if \(stand\.gesendeteBelege\.length === 0 && stand\.fehlgeschlagen === 0\) throw ausnahme;/.test(nachversand),
   );
+  // Seit dem Oberflächenplan (09/2026): Semester (Menü) und Art (Umschalter)
+  // sind Links und wirken sofort — eine „angezeigte“ und eine „gewählte“ Auswahl
+  // können nicht mehr auseinanderlaufen.
   pruefe(
-    "Zeugnisseite: Semester und Art per GET-Formular mit „Anzeigen“, kein Wechsel beim Auswählen",
-    /<form method="get" action="\/verwaltung\/zeugnisse"/.test(client) && /Anzeigen/.test(client) && !/router\.push/.test(client),
+    "Zeugnisseite: Semester und Art als Links (wirken sofort), kein Wechsel per router.push",
+    (() => {
+      try {
+        const seite = readFileSync("src/app/verwaltung/zeugnisse/page.tsx", "utf8");
+        const kopf = readFileSync("src/app/verwaltung/noten/noten-kopf.tsx", "utf8");
+        return /<NotenZeugnisseFilter\b/.test(seite) && /<SemesterWahl\b/.test(kopf) && /<Segment\b/.test(seite) && !/router\.push/.test(client);
+      } catch {
+        return false;
+      }
+    })(),
   );
   pruefe(
-    "„Alle ausstellen“ bleibt aus, solange die geänderte Auswahl nicht angezeigt ist",
-    /const sammelAus = !auswahlAngezeigt \|\|/.test(client),
+    "„Alle ausstellen“ bleibt aus, solange der Sammellauf gesperrt ist oder nichts auszustellen ist",
+    /const sammelAus = sammellauf\.sperre !== null \|\| sammellauf\.auszustellen === 0;/.test(client),
   );
 }
 
@@ -786,7 +851,7 @@ pruefe(
     "… mit neutralem Hinweis ohne Grund; dahinter der unveränderte Snapshot, kein „ersetzt“-Vermerk",
     hinweis.art === "absatz" &&
       hinweis.text.includes("ohne Ersatz zurückgezogen") &&
-      JSON.stringify(mit.slice(2)) === JSON.stringify(baueZeugnisBloecke(s)) &&
+      JSON.stringify(mit.slice(3)) === JSON.stringify(baueZeugnisBloecke(s)) &&
       !JSON.stringify(mit).includes("UNGÜLTIG – ersetzt"),
     hinweis,
   );
@@ -953,7 +1018,7 @@ pruefe(
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 177;
+const ERWARTET = 195;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

@@ -24,7 +24,7 @@ import { useLinkStatus } from "next/link";
 export function LadeHinweis({ className = "" }: { className?: string }) {
   const { pending } = useLinkStatus();
   return (
-    <span role="status" className={`inline-block text-xs font-normal text-muted-foreground ${className}`}>
+    <span role="status" className={`inline-block text-xs font-normal text-ink-2 ${className}`}>
       {pending && (
         <>
           <span aria-hidden="true" className="motion-safe:animate-pulse">
