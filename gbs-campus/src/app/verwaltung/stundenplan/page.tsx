@@ -3,10 +3,13 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { hatRecht, ladeMitRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
-import { tagKurz } from "@/lib/datum";
-import { deutscherTag } from "@/lib/semester";
+import { berlinerTag, tagKurz, uhrzeit } from "@/lib/datum";
+import { alsTagText, deutscherTag } from "@/lib/semester";
 import { zahl } from "@/lib/einstellungen";
-import { nochNichtDabei, quoteJeTeilnahme, terminText } from "@/lib/stundenplan";
+import { dienstageImSemester, nochNichtDabei, quoteJeTeilnahme, terminText, vorschlagAbende } from "@/lib/stundenplan";
+import { FERIEN_BIS } from "@/lib/ferien";
+import { verlegtText, vorschlagNachholtag } from "@/lib/abend-aenderung";
+import { findetStatt } from "@/lib/termin-filter";
 import { terminVergangen } from "@/lib/selbstbestaetigung";
 import { ladeDozenten } from "@/lib/honorar-io";
 import { PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
@@ -17,7 +20,8 @@ import { LeererZustand } from "@/components/ui/hinweis";
 import { Abschnitt } from "@/components/ui/liste";
 import { knopf } from "@/components/ui/knopf";
 import { SemesterWahl } from "../noten/semesterwahl";
-import { StundenplanClient, type AbendAnzeige } from "./stundenplan-client";
+import { StundenplanClient } from "./stundenplan-client";
+import type { AbendAnzeige, SemesterRahmen } from "./typen";
 
 export const metadata = { title: "Unterricht" };
 export const dynamic = "force-dynamic";
@@ -79,6 +83,12 @@ export default async function StundenplanSeite({
         kurseinheit: { select: { fach: { select: { bezeichnung: true } } } },
         dozentId: true,
         dozent: { select: { vorname: true, nachname: true } },
+        abgesagtAm: true,
+        verlegtVon: true,
+        aenderungHinweis: true,
+        onlineLink: true,
+        aufzeichnungLink: true,
+        abmeldungen: { select: { teilnahmeId: true } },
         _count: { select: { anwesenheiten: true } },
         // Ein abgerechneter Abend ist für Dozentenwechsel und Löschen gesperrt
         // (409 in der Termin-Route) — die Seite zeigt das vorher an.
@@ -130,11 +140,16 @@ export default async function StundenplanSeite({
     pause: abend.pauseDavor > 0 ? pauseText(abend.pauseDavor) : null,
     einheiten: abend.einheiten.map((t) => {
       const nichtDabei = nochNichtDabei(t, teilnehmer, anwesenheit);
+      // Nur, wer noch zur Liste gehört: Eine Abmeldung vom Semester zählt nicht zusätzlich.
+      const abgemeldet = t.abmeldungen
+        .map((a) => a.teilnahmeId)
+        .filter((id) => teilnehmer.some((p) => p.teilnahmeId === id) && !nichtDabei.includes(id));
       return {
       id: t.id,
       text: terminText(t.beginn),
       kurz: tagKurz(t.beginn),
       zeit: zeitspanne(t.beginn, t.ende),
+      beginn: uhrzeit(t.beginn),
       fach: t.kurseinheit?.fach.bezeichnung ?? null,
       thema: t.thema,
       kurseinheitId: t.kurseinheitId,
@@ -148,17 +163,49 @@ export default async function StundenplanSeite({
         vergangen: terminVergangen(t.beginn, jetzt),
         erfasst: teilnehmer.filter((p) => !nichtDabei.includes(p.teilnahmeId) && anwesenheit[t.id]?.[p.teilnahmeId]).length,
         gesamt: teilnehmer.length - nichtDabei.length,
+        abgesagt: t.abgesagtAm !== null,
+        abgemeldet: abgemeldet.length,
       }),
       kommend: !terminVergangen(t.beginn, jetzt),
+      abgesagt: t.abgesagtAm !== null,
+      verlegt: t.verlegtVon && !t.abgesagtAm ? verlegtText(t.verlegtVon, t.beginn) : null,
+      hinweis: t.aenderungHinweis,
+      onlineLink: t.onlineLink,
+      aufzeichnungLink: t.aufzeichnungLink,
       nichtDabei,
+      abgemeldet,
       };
     }),
   }));
 
+  // Was die Blätter zum Anlegen und Ändern brauchen: Tage des Semesters und Vorschläge.
+  const heute = berlinerTag(jetzt);
+  const grenzen = { start: alsTagText(semester.start), ende: alsTagText(semester.ende) };
+  const vorhandene = termineRoh.map((t) => ({ tag: berlinerTag(t.beginn), findetStatt: findetStatt(t) }));
+  const belegt = [...new Set(vorhandene.filter((v) => v.findetStatt).map((v) => v.tag))];
+  const dienstage = dienstageImSemester(semester.start, semester.ende);
+  const vorgeschlagen = vorschlagAbende(dienstage, vorhandene, heute);
+  const naechstes = semesters.find((s) => s.start > semester.start);
+  const rahmen: SemesterRahmen = {
+    id: semester.id,
+    ...grenzen,
+    naechstes: naechstes ? { bezeichnung: naechstes.bezeichnung, start: alsTagText(naechstes.start) } : null,
+    onlineLink: semester.onlineLink,
+    belegt,
+    vorschlagTag: vorschlagNachholtag(grenzen, belegt, heute) ?? "",
+    dienstage: dienstage.map((d) => ({
+      ...d,
+      text: abendTitel(new Date(`${d.tag}T12:00:00Z`)),
+      stand: belegt.includes(d.tag) ? "angelegt" : vorhandene.some((v) => v.tag === d.tag) ? "fällt aus" : null,
+      vorgeschlagen: vorgeschlagen.includes(d.tag),
+    })),
+    ferienUnbekannt: grenzen.ende > FERIEN_BIS,
+  };
+
   // Modell A wie in Personen- und Schüler-Akte: Teilnahmen der vergangenen
   // Abende gegen ALLE Abende des Semesters, die für die Person zählen (eine Quote,
   // nicht drei).
-  const quotenAbende = termineRoh.map((t) => ({ id: t.id, beginn: t.beginn, istVergangen: terminVergangen(t.beginn, jetzt) }));
+  const quotenAbende = termineRoh.filter(findetStatt).map((t) => ({ id: t.id, beginn: t.beginn, istVergangen: terminVergangen(t.beginn, jetzt) }));
   const quoten = teilnehmer.map((t) => ({
     ...t,
     quote: quoteJeTeilnahme(quotenAbende, anwesenheit, t, schwelle),
@@ -167,7 +214,7 @@ export default async function StundenplanSeite({
   return (
     <main>
       <StundenplanClient
-        semesterId={semester.id}
+        rahmen={rahmen}
         semesterWahl={
           <SemesterWahl
             semesters={semesters}

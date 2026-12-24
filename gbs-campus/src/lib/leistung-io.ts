@@ -25,6 +25,7 @@ import {
   type LeistungWert,
 } from "@/lib/leistung";
 import { PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
+import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
 
 // -----------------------------------------------------------------------------
 // Ladeansichten (Matrix je Kurseinheit)
@@ -187,7 +188,7 @@ function zuKursZeilen(termine: TerminKursRoh[]): KursZeile[] {
  */
 export async function ladeEigeneDozentKurseinheiten(dozentId: string): Promise<NotenSemesterGruppe[]> {
   const termine = await prisma.unterrichtstermin.findMany({
-    where: { dozentId, kurseinheitId: { not: null } },
+    where: { dozentId, kurseinheitId: { not: null }, ...TERMIN_FINDET_STATT },
     orderBy: [{ semester: { start: "desc" } }, { beginn: "asc" }],
     select: KURS_SELECT,
   });
@@ -201,7 +202,7 @@ export async function ladeEigeneDozentKurseinheiten(dozentId: string): Promise<N
  */
 export async function ladeNotenUebersicht(semesterId: string): Promise<NotenKurseinheit[]> {
   const termine = await prisma.unterrichtstermin.findMany({
-    where: { semesterId, kurseinheitId: { not: null } },
+    where: { semesterId, kurseinheitId: { not: null }, ...TERMIN_FINDET_STATT },
     orderBy: { beginn: "asc" },
     select: KURS_SELECT,
   });
@@ -248,7 +249,7 @@ export async function ladePersonNoten(personId: string, semesterId: string): Pro
   // laden — nicht die ganze Semester-Kohorte (das täte `ladeNotenUebersicht`).
   const [termine, leistungen] = await Promise.all([
     prisma.unterrichtstermin.findMany({
-      where: { semesterId, kurseinheitId: { not: null } },
+      where: { semesterId, kurseinheitId: { not: null }, ...TERMIN_FINDET_STATT },
       orderBy: { beginn: "asc" },
       select: KURS_SELECT,
     }),
@@ -380,7 +381,7 @@ export async function erfasseNoteAlsDozent({
   headers: Headers;
 }): Promise<NotenErfassErgebnis> {
   const eigenerAbend = await prisma.unterrichtstermin.findFirst({
-    where: { dozentId, kurseinheitId, semesterId },
+    where: { dozentId, kurseinheitId, semesterId, ...TERMIN_FINDET_STATT },
     select: { id: true },
   });
   if (!eigenerAbend) return { fehler: "fremd" };
@@ -427,7 +428,7 @@ export async function erfasseNote({
   headers: Headers;
 }): Promise<NotenVerwaltenErgebnis> {
   const abend = await prisma.unterrichtstermin.findFirst({
-    where: { kurseinheitId, semesterId },
+    where: { kurseinheitId, semesterId, ...TERMIN_FINDET_STATT },
     select: { id: true },
   });
   if (!abend) return { fehler: "kontext_fehlt" };

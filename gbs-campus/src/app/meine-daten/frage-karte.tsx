@@ -3,20 +3,27 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
-import { SELBST_STATUS, type SelbstStatus } from "@/lib/selbstbestaetigung";
+import type { SelbstStatus } from "@/lib/selbstbestaetigung";
 import { knopf } from "@/components/ui/knopf";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
 import { JetztDranKasten } from "@/components/ui/prozessleiste";
 import type { JetztDran } from "@/lib/klarer-weg";
+import { TeamsLink } from "./links";
 
-export type Frage = { terminId: string };
+export type Frage = { terminId: string; abgemeldet: boolean; aufzeichnungLink: string | null };
 
 // Die beiden Antworten sind genau die Selbstbestätigungen (SELBST_STATUS):
 // „entschuldigt“ entscheidet die Schule, „gefehlt“ meldet niemand über sich selbst.
-const ANTWORT: Record<SelbstStatus, { text: string; art: "primaer" | "sekundaer" }> = {
-  ANWESEND: { text: "Ja, ich war da", art: "primaer" },
-  NACHGEARBEITET: { text: "Nachgearbeitet", art: "sekundaer" },
-};
+type Antworten = { status: SelbstStatus; text: string; art: "primaer" | "sekundaer" }[];
+const ANTWORTEN: Antworten = [
+  { status: "ANWESEND", text: "Ja, ich war da", art: "primaer" },
+  { status: "NACHGEARBEITET", text: "Nachgearbeitet", art: "sekundaer" },
+];
+// Wer sich abgemeldet hatte, wird nach dem Nacharbeiten gefragt.
+const ANTWORTEN_ABGEMELDET: Antworten = [
+  { status: "NACHGEARBEITET", text: "Ja, nachgearbeitet", art: "primaer" },
+  { status: "ANWESEND", text: "Ich war doch da", art: "sekundaer" },
+];
 
 /**
  * „Jetzt dran“ auf der Übersicht. Steht ein gehaltener Abend ohne Eintrag offen,
@@ -60,17 +67,22 @@ export function FrageKarte({ frage, dran, danach }: { frage: Frage | null; dran:
       {offen ? (
         <JetztDranKasten
           dran={dran}
-          aktion={SELBST_STATUS.map((status) => (
-            <button
-              key={status}
-              type="button"
-              disabled={laeuft}
-              onClick={() => antworten(frage.terminId, status)}
-              className={`${knopf(ANTWORT[status].art)} max-sm:flex-1`}
-            >
-              {ANTWORT[status].text}
-            </button>
-          ))}
+          aktion={
+            <>
+              {(frage.abgemeldet ? ANTWORTEN_ABGEMELDET : ANTWORTEN).map((a) => (
+                <button
+                  key={a.status}
+                  type="button"
+                  disabled={laeuft}
+                  onClick={() => antworten(frage.terminId, a.status)}
+                  className={`${knopf(a.art)} max-sm:flex-1`}
+                >
+                  {a.text}
+                </button>
+              ))}
+              {frage.abgemeldet && frage.aufzeichnungLink && <TeamsLink href={frage.aufzeichnungLink}>Aufzeichnung ansehen</TeamsLink>}
+            </>
+          }
         />
       ) : (
         <JetztDranKasten dran={danach} />

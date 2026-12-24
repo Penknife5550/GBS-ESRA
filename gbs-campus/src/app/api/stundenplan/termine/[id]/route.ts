@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { pruefeZugriff } from "@/lib/berechtigung";
+import { pruefeLink } from "@/lib/abend-aenderung";
 import { protokolliere } from "@/lib/audit";
 import { erfolg, fehler } from "@/lib/api";
 import { RECHT } from "@/lib/constants";
@@ -12,9 +13,14 @@ const putSchema = z.object({
   kurseinheitId: z.string().uuid().nullable().optional(),
   dozentId: z.string().uuid().nullable().optional(),
   thema: z.string().max(200).nullable().optional(),
+  onlineLink: z.string().nullable().optional(),
+  aufzeichnungLink: z.string().nullable().optional(),
 });
 
-/** Ordnet einem Termin ein Fach (Kurseinheit), einen Dozenten und/oder ein Thema zu. */
+/**
+ * Ordnet einem Termin ein Fach (Kurseinheit), einen Dozenten, ein Thema und die
+ * Links nach Teams zu. Tag und Uhrzeit ändert `/api/stundenplan/abend`.
+ */
 export async function PUT(request: NextRequest, kontext: { params: Promise<{ id: string }> }) {
   const benutzer = await pruefeZugriff(RECHT.SEMESTER_VERWALTEN);
   if (benutzer instanceof Response) return benutzer;
@@ -23,7 +29,19 @@ export async function PUT(request: NextRequest, kontext: { params: Promise<{ id:
   const geprueft = putSchema.safeParse(await request.json().catch(() => null));
   if (!geprueft.success) return fehler("Ungültige Anfrage.", 400);
 
-  const daten: { kurseinheitId?: string | null; dozentId?: string | null; thema?: string | null } = {};
+  const daten: {
+    kurseinheitId?: string | null;
+    dozentId?: string | null;
+    thema?: string | null;
+    onlineLink?: string | null;
+    aufzeichnungLink?: string | null;
+  } = {};
+  for (const feld of ["onlineLink", "aufzeichnungLink"] as const) {
+    if (geprueft.data[feld] === undefined) continue;
+    const link = pruefeLink(geprueft.data[feld]);
+    if ("fehler" in link) return fehler(link.fehler, 400, [{ feld, meldung: link.fehler }]);
+    daten[feld] = link.wert;
+  }
   if (geprueft.data.kurseinheitId !== undefined) {
     // Nicht-null muss existieren, sonst gäbe der Fremdschlüssel einen 500.
     if (geprueft.data.kurseinheitId !== null) {
@@ -56,9 +74,9 @@ export async function PUT(request: NextRequest, kontext: { params: Promise<{ id:
   //
   // Die anderen Felder bleiben frei: kurseinheitId ist honorar-neutral (der
   // Betrag hängt nur am Datum, das Fach steht eingefroren im Posten), thema
-  // ebenso. `beginn` lässt sich über diese Route gar nicht ändern (fehlt im
-  // Schema) — käme es hinzu, müsste es genauso gesperrt werden, weil Satz und
-  // „gehalten“ am Datum hängen und der Posten das Datum eingefroren hat.
+  // ebenso. `beginn` lässt sich über diese Route nicht ändern; das Verlegen
+  // (`abend-aenderung-io.ts`) hat dieselbe Sperre, weil Satz und „gehalten“ am
+  // Datum hängen und der Posten das Datum eingefroren hat.
   //
   // Zeilensperre (FOR UPDATE) statt Prüfen-dann-Schreiben: Ein paralleles
   // Abrechnen legt seinen Posten mit Fremdschlüssel-Sperre auf diesen Termin an —
@@ -90,7 +108,12 @@ export async function PUT(request: NextRequest, kontext: { params: Promise<{ id:
     objektTyp: "Unterrichtstermin",
     objektId: id,
     akteurId: benutzer.id,
-    nachher: daten,
+    // Links sind Zugänge und das Protokoll ist unveränderbar: nur, ob es einen gibt.
+    nachher: {
+      ...daten,
+      ...(daten.onlineLink !== undefined ? { onlineLink: daten.onlineLink !== null } : {}),
+      ...(daten.aufzeichnungLink !== undefined ? { aufzeichnungLink: daten.aufzeichnungLink !== null } : {}),
+    },
     headers: request.headers,
   });
 

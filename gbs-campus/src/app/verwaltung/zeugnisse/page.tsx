@@ -8,6 +8,7 @@ import { dmsAdresse } from "@/lib/mail-konfiguration-io";
 import { initialen } from "@/lib/navigation";
 import { teilnahmeformName } from "@/lib/semester";
 import { TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
+import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
 import { istGewaehlterTyp, zeugnisTitel, type GewaehlterTyp } from "@/lib/zeugnis";
 import { ladeSammelVorschau, ladeZeugnisUebersicht, zaehleOffeneDmsArchivierungen } from "@/lib/zeugnis-io";
 import {
@@ -58,7 +59,7 @@ async function ladeNotenstand(
     semesterIds.length === 0
       ? []
       : await prisma.unterrichtstermin.findMany({
-          where: { semesterId: { in: semesterIds }, kurseinheitId: { not: null } },
+          where: { semesterId: { in: semesterIds }, kurseinheitId: { not: null }, ...TERMIN_FINDET_STATT },
           distinct: ["semesterId", "kurseinheitId"],
           select: { semesterId: true, kurseinheitId: true },
         });
@@ -124,7 +125,7 @@ export default async function ZeugnisSeite({
     ladeZeugnisUebersicht(semester.id, typ),
     zaehleOffeneDmsArchivierungen(),
     prisma.unterrichtstermin.findFirst({
-      where: { semesterId: semester.id },
+      where: { semesterId: semester.id, ...TERMIN_FINDET_STATT },
       orderBy: { beginn: "desc" },
       select: { beginn: true },
     }),

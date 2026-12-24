@@ -7,6 +7,7 @@ import { RECHT } from "@/lib/constants";
 import { zahl } from "@/lib/einstellungen";
 import { alsTagText, deutscherTag, rueckmeldeFrist, rueckmeldeStand, semesterHatBegonnen } from "@/lib/semester";
 import { PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
+import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
 import { gruppiereAbende, kurzTitel } from "@/lib/abendplan";
 import { einladungsZeitleiste, kalenderTagMonat, kurzZeitraum, ordneSemester } from "@/lib/semesterplan";
 import { Hinweis, LeererZustand } from "@/components/ui/hinweis";
@@ -85,7 +86,7 @@ export default async function SemesterSeite({ searchParams }: { searchParams: Pr
       _count: { _all: true },
     }),
     prisma.unterrichtstermin.findMany({
-      where: { semesterId: gewaehlt.id },
+      where: { semesterId: gewaehlt.id, ...TERMIN_FINDET_STATT },
       select: { beginn: true, kurseinheitId: true },
     }),
     prisma.kurseinheit.findMany({

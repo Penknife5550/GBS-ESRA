@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { kommendeAenderungen, uebrigeHinweise } from "@/lib/abend-aenderung";
 import { hatRecht, ladeAngemeldeten } from "@/lib/berechtigung";
 import { RECHT, type RechtCode } from "@/lib/constants";
 import { berlinerTag, datum, tagLang, uhrzeit } from "@/lib/datum";
@@ -12,9 +13,12 @@ import { KalenderBlock, Ring, type AnzeigeTon } from "@/components/ui/anzeige";
 import { LeererZustand } from "@/components/ui/hinweis";
 import { Gruppe, Symbol, Zeile } from "@/components/ui/liste";
 import { kurzThema, tagDatum, wochentag } from "./abend-text";
-import { aktuellesSemester, ladeMeineSemester, type MeinAbend, type MeinSemester } from "./daten";
+import { AbmeldeKnopf } from "./abmelde-knopf";
+import { Aenderungen } from "./aenderungen";
+import { aktuellesSemester, ladeMeineSemester, naechsterTag, type MeinAbend, type MeinSemester } from "./daten";
 import { FrageKarte } from "./frage-karte";
 import { HandySeite, KARTE } from "./handy-seite";
+import { TeamsLink } from "./links";
 import { MeineNotenAbschnitt } from "./meine-noten-abschnitt";
 import { MeineZeugnisseAbschnitt } from "./meine-zeugnisse-abschnitt";
 
@@ -54,6 +58,7 @@ export default async function UebersichtSeite() {
   const aktuell = aktuellesSemester(semester);
   const frage = darfBearbeiten ? offeneFrage(semester) : null;
   const naechste = naechsterTag(semester);
+  const aenderungen = kommendeAenderungen(semester.flatMap((s) => s.abende), jetzt);
 
   const ohneFrage = {
     statusCode: person?.status.code ?? "",
@@ -75,6 +80,7 @@ export default async function UebersichtSeite() {
       {/* Zuerst, was zu tun ist; darunter am Rechner Anwesenheit und nächster Abend nebeneinander. */}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="grid gap-3 lg:col-span-2">
+          <Aenderungen liste={aenderungen} />
           <FrageKarte
             frage={frage}
             dran={teilnehmerJetzt({ ...ohneFrage, frage })}
@@ -84,7 +90,13 @@ export default async function UebersichtSeite() {
 
         {aktuell?.quote && <AnwesenheitKarte quote={aktuell.quote} />}
 
-        {naechste.length > 0 && <NaechsterAbendKarte einheiten={naechste} />}
+        {naechste.length > 0 && (
+          <NaechsterAbendKarte
+            einheiten={naechste}
+            hinweise={uebrigeHinweise(naechste.map((e) => e.aenderungHinweis), aenderungen)}
+            darfAbmelden={darfBearbeiten}
+          />
+        )}
 
         {semester.length === 0 && (
           <div className="lg:col-span-2">
@@ -145,21 +157,15 @@ function offeneFrage(semester: MeinSemester[]) {
   const abend = offene.find((a) => berlinerTag(a.beginn) === tag) ?? juengster;
   return {
     terminId: abend.id,
-    satz: `Waren Sie am ${wochentag(abend.beginn)} da?`,
+    // Wer sich abgemeldet hat, wird nicht gefragt, ob er da war, sondern ob er nachgearbeitet hat.
+    satz: abend.abgemeldet
+      ? `Haben Sie den Abend vom ${wochentag(abend.beginn)} nachgearbeitet?`
+      : `Waren Sie am ${wochentag(abend.beginn)} da?`,
+    abgemeldet: abend.abgemeldet,
+    aufzeichnungLink: abend.aufzeichnungLink,
     zeile: [tagDatum(abend.beginn), uhrzeit(abend.beginn), abend.fach, kurzThema(abend.thema)].filter(Boolean).join(" · "),
     weitere: offene.length - 1,
   };
-}
-
-/** Alle Einheiten des nächsten Unterrichtstags (über alle eigenen Semester). */
-function naechsterTag(semester: MeinSemester[]): MeinAbend[] {
-  const kommende = semester
-    .flatMap((s) => s.abende)
-    .filter((a) => !a.istVergangen)
-    .sort((a, b) => a.beginn.getTime() - b.beginn.getTime());
-  if (kommende.length === 0) return [];
-  const tag = berlinerTag(kommende[0].beginn);
-  return kommende.filter((a) => berlinerTag(a.beginn) === tag);
 }
 
 /**
@@ -199,13 +205,17 @@ function AnwesenheitKarte({ quote }: { quote: QuoteModellA }) {
   );
 }
 
-function NaechsterAbendKarte({ einheiten }: { einheiten: MeinAbend[] }) {
+function NaechsterAbendKarte({ einheiten, hinweise, darfAbmelden }: { einheiten: MeinAbend[]; hinweise: string[]; darfAbmelden: boolean }) {
+  const tag = tagLang(einheiten[0].beginn);
+  // Abmelden geht, solange eine Einheit des Abends noch nicht begonnen hat.
+  const offen = einheiten.find((e) => !e.istVergangen);
+  const online = einheiten.find((e) => e.onlineLink)?.onlineLink;
   return (
     <section aria-labelledby="naechster-titel" className={`${KARTE} flex items-start gap-4`}>
       <KalenderBlock datum={einheiten[0].beginn} className="pt-0.5" />
       <div className="min-w-0">
         <h2 id="naechster-titel" className="text-sm text-ink-2">
-          Nächster Abend<span className="sr-only">{`: ${tagLang(einheiten[0].beginn)}`}</span>
+          Nächster Abend<span className="sr-only">{`: ${tag}`}</span>
         </h2>
         {einheiten.map((e) => (
           <p key={e.id} className="mt-0.5 text-base text-ink">
@@ -213,6 +223,17 @@ function NaechsterAbendKarte({ einheiten }: { einheiten: MeinAbend[] }) {
             {[e.fach ?? "Unterricht", kurzThema(e.thema)].filter(Boolean).join(" · ")}
           </p>
         ))}
+        {hinweise.map((h) => (
+          <p key={h} className="mt-1 text-sm text-ink-2">
+            {h}
+          </p>
+        ))}
+        {(online || (offen && darfAbmelden)) && (
+          <div className="mt-3 flex flex-wrap items-start gap-2">
+            {online && <TeamsLink href={online}>Online teilnehmen</TeamsLink>}
+            {offen && darfAbmelden && <AbmeldeKnopf terminId={offen.id} abgemeldet={offen.abgemeldet} tag={tag} />}
+          </div>
+        )}
       </div>
     </section>
   );

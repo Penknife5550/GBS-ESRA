@@ -14,6 +14,7 @@ import { alsHeutigerTag, rueckmeldeStand, semesterHatBegonnen } from "@/lib/seme
 import { ordneSemester } from "@/lib/semesterplan";
 import { offeneErfassung } from "@/lib/stundenplan";
 import { PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
+import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
 import { zaehleOffeneFaecher } from "@/lib/zeugnis-sammellauf";
 import { ladeSammelVorschau, ladeZeugnisUebersicht } from "@/lib/zeugnis-io";
 
@@ -26,7 +27,7 @@ export async function ladeSemesterLage(semesterId: string, jetzt: Date): Promise
 
   const [termine, teilnahmen, eingeladene, alleSemester] = await Promise.all([
     prisma.unterrichtstermin.findMany({
-      where: { semesterId },
+      where: { semesterId, ...TERMIN_FINDET_STATT },
       select: { id: true, beginn: true, ende: true, dozentId: true, kurseinheitId: true },
     }),
     prisma.teilnahme.findMany({

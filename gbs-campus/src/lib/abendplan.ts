@@ -68,8 +68,8 @@ export type Abend<T> = {
   tag: string;
   /** Beginn der ersten Einheit — für Überschrift und Kurzform. */
   datum: Date;
-  /** Laufende Nummer im Semester („Abend 3“). */
-  nummer: number;
+  /** Laufende Nummer im Semester („Abend 3“); null, wenn der ganze Abend ausfällt. */
+  nummer: number | null;
   einheiten: T[];
   /** Heute ist Unterricht bzw. dies ist der nächste Abend — genau einer ist markiert. */
   markierung: "heute" | "naechster" | null;
@@ -82,9 +82,10 @@ export type Abend<T> = {
  * Berliner Kalendertags bilden einen Abend, sortiert nach Beginn. Markiert wird
  * der heutige Abend oder — ohne Unterricht heute — der nächste. Liegen mehr als
  * sieben Tage zwischen zwei Abenden, steht davor die Zahl der ausgefallenen
- * Wochen (15.09. → 29.09. ist eine Woche Pause).
+ * Wochen (15.09. → 29.09. ist eine Woche Pause). Fällt ein Abend ganz aus, bleibt
+ * er in der Liste, wird aber weder gezählt noch als nächster markiert.
  */
-export function gruppiereAbende<T extends { beginn: Date }>(termine: readonly T[], jetzt: Date): Abend<T>[] {
+export function gruppiereAbende<T extends { beginn: Date; abgesagtAm?: Date | null }>(termine: readonly T[], jetzt: Date): Abend<T>[] {
   const sortiert = [...termine].sort((a, b) => a.beginn.getTime() - b.beginn.getTime());
   const abende: Abend<T>[] = [];
   for (const termin of sortiert) {
@@ -98,28 +99,39 @@ export function gruppiereAbende<T extends { beginn: Date }>(termine: readonly T[
     abende.push({
       tag,
       datum: termin.beginn,
-      nummer: abende.length + 1,
+      nummer: null,
       einheiten: [termin],
       markierung: null,
       pauseDavor: abstand > 7 ? Math.floor((abstand - 1) / 7) : 0,
     });
   }
+  const stattfindende = abende.filter((a) => a.einheiten.some((e) => !e.abgesagtAm));
+  stattfindende.forEach((a, i) => (a.nummer = i + 1));
   const heute = berlinerTag(jetzt);
-  const kommender = abende.find((a) => a.tag >= heute);
+  const kommender = stattfindende.find((a) => a.tag >= heute);
   if (kommender) kommender.markierung = kommender.tag === heute ? "heute" : "naechster";
   return abende;
 }
 
-export type EinheitStand = { ton: "gruen" | "gelb" | "grau"; text: string; offen: boolean };
+export type EinheitStand = { ton: "gruen" | "gelb" | "grau" | "rot"; text: string; offen: boolean };
 
 /**
  * Der Stand der Anwesenheit einer Einheit: künftig „geplant“, danach „erfasst ·
  * 20 von 20“ oder — solange nicht für jeden etwas eingetragen ist — „offen · 5
  * von 20“ (dann mit „Erfassen“ daneben). Dieselbe Grenze wie die offenen
  * Aufgaben der Dozenten (`offeneErfassung`): vergangen und nicht für alle erfasst.
+ * Ein abgesagter Abend „fällt aus“ — auch wenn schon etwas eingetragen war.
  */
-export function einheitStand(e: { vergangen: boolean; erfasst: number; gesamt: number }): EinheitStand {
-  if (!e.vergangen) return { ton: "grau", text: "geplant", offen: false };
+export function einheitStand(e: {
+  vergangen: boolean;
+  erfasst: number;
+  gesamt: number;
+  abgesagt?: boolean;
+  /** Wie viele sich für den kommenden Abend abgemeldet haben. */
+  abgemeldet?: number;
+}): EinheitStand {
+  if (e.abgesagt) return { ton: "rot", text: "fällt aus", offen: false };
+  if (!e.vergangen) return { ton: "grau", text: e.abgemeldet ? `geplant · ${e.abgemeldet} abgemeldet` : "geplant", offen: false };
   if (e.gesamt === 0) return { ton: "grau", text: "ohne Teilnehmer", offen: false };
   if (e.erfasst >= e.gesamt) return { ton: "gruen", text: `erfasst · ${e.erfasst} von ${e.gesamt}`, offen: false };
   return { ton: "gelb", text: `offen · ${e.erfasst} von ${e.gesamt}`, offen: true };

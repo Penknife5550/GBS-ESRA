@@ -30,6 +30,7 @@ import {
 import { offeneErfassung } from "@/lib/stundenplan";
 import { terminVergangen } from "@/lib/selbstbestaetigung";
 import { ANMELDUNG_SICHTBAR, PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
+import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
 import type { IconName } from "@/components/icons";
 import { KalenderBlock } from "@/components/ui/anzeige";
 import { LeererZustand } from "@/components/ui/hinweis";
@@ -129,7 +130,7 @@ export default async function HeuteSeite() {
         : Promise.resolve([]),
       aktuelles
         ? prisma.unterrichtstermin.findMany({
-            where: { semesterId: aktuelles.id },
+            where: { semesterId: aktuelles.id, ...TERMIN_FINDET_STATT },
             orderBy: { beginn: "asc" },
             select: {
               id: true,
@@ -173,7 +174,7 @@ export default async function HeuteSeite() {
       darf.semester ? zahl("SEMESTER_ERINNERUNG_1_TAGE") : Promise.resolve(14),
       darf.semester
         ? prisma.unterrichtstermin.findMany({
-            where: { beginn: { gte: new Date(jetzt.getTime() - TAG_MS) } },
+            where: { beginn: { gte: new Date(jetzt.getTime() - TAG_MS) }, ...TERMIN_FINDET_STATT },
             orderBy: { beginn: "asc" },
             take: 12,
             select: {
@@ -182,6 +183,10 @@ export default async function HeuteSeite() {
               beginn: true,
               ende: true,
               thema: true,
+              abmeldungen: {
+                where: { teilnahme: { ...TEILNAHME_ZAEHLT, person: PERSON_ZAEHLT_AKTIV } },
+                select: { teilnahmeId: true, teilnahme: { select: { person: { select: { vorname: true, nachname: true } } } } },
+              },
               dozent: { select: { vorname: true, nachname: true } },
               kurseinheit: { select: { titel: true, fach: { select: { bezeichnung: true } } } },
             },
@@ -365,6 +370,13 @@ export default async function HeuteSeite() {
       ? teilnahmen.length
       : await prisma.teilnahme.count({ where: { semesterId: abendSemester, ...TEILNAHME_ZAEHLT, person: PERSON_ZAEHLT_AKTIV } });
 
+  // Wer sich für diesen Abend abgemeldet hat; je Person einmal, auch bei zwei Einheiten.
+  const abgemeldete = [
+    ...new Map(
+      abend.flatMap((t) => t.abmeldungen.map((a) => [a.teilnahmeId, `${a.teilnahme.person.vorname} ${a.teilnahme.person.nachname}`] as const)),
+    ).values(),
+  ];
+
   // --- Stand des Semesters --------------------------------------------------
   const abende = abendStand(termine, jetzt);
   const schueler = teilnahmen.filter((t) => t.teilnahmeform === "SCHUELER").length;
@@ -480,6 +492,9 @@ export default async function HeuteSeite() {
                         </li>
                       ))}
                     </ul>
+                    {abgemeldete.length > 0 && (
+                      <p className="mt-3 text-sm text-ink">{`${abgemeldete.length} abgemeldet: ${namensListe(abgemeldete, 6)}`}</p>
+                    )}
                     <p className="mt-3 text-sm text-ink-2 sm:hidden">
                       {anzahl(abendTeilnehmer, "Teilnehmer", "Teilnehmer")}
                     </p>
@@ -587,7 +602,7 @@ async function ladeZuletzt(darf: { anmeldungen: boolean; semester: boolean }, je
     "STATUS_GEWECHSELT",
     "ANWESENHEIT_SELBST_BESTAETIGT",
     "ANWESENHEIT_ERFASST",
-    ...(darf.semester ? ["SEMESTER_UEBERLEITUNG_GESTARTET"] : []),
+    ...(darf.semester ? ["SEMESTER_UEBERLEITUNG_GESTARTET", "ABEND_ABGESAGT", "ABEND_ABSAGE_ZURUECKGENOMMEN", "ABEND_VERLEGT"] : []),
   ];
   const eintraege = await prisma.auditLog.findMany({
     where: { aktion: { in: aktionen }, erstelltAm: { gte: new Date(jetzt.getTime() - 30 * TAG_MS) } },
@@ -597,6 +612,7 @@ async function ladeZuletzt(darf: { anmeldungen: boolean; semester: boolean }, je
       aktion: true,
       objektId: true,
       akteurId: true,
+      vorher: true,
       nachher: true,
       erstelltAm: true,
       akteur: { select: { vorname: true, nachname: true } },
@@ -632,7 +648,7 @@ async function ladeZuletzt(darf: { anmeldungen: boolean; semester: boolean }, je
   const stillerWechsel = new Set<string>([STATUS.INTERESSENT, STATUS.ANGENOMMEN, STATUS.ANONYMISIERT]);
 
   const ereignisse: ZuletztEreignis[] = eintraege.flatMap((e): ZuletztEreignis[] => {
-    const nachher = e.nachher && typeof e.nachher === "object" && !Array.isArray(e.nachher) ? (e.nachher as Record<string, unknown>) : {};
+    const [vorher, nachher] = [e.vorher, e.nachher].map((w) => (w && typeof w === "object" && !Array.isArray(w) ? (w as Record<string, unknown>) : {}));
     const id = e.objektId ?? "";
     if (e.aktion === "ANMELDUNG_ANGENOMMEN" || e.aktion === "ANMELDUNG_ABGELEHNT") {
       const person = anmeldungVon.get(id);
@@ -653,6 +669,15 @@ async function ladeZuletzt(darf: { anmeldungen: boolean; semester: boolean }, je
         return e.akteurId ? [{ art: "selbst", am: e.erstelltAm, person: e.akteurId, einheit }] : [];
       }
       return [{ art: "erfasst", am: e.erstelltAm, einheit, von: e.akteur ? `${e.akteur.vorname} ${e.akteur.nachname}` : null }];
+    }
+    if (e.aktion === "ABEND_ABGESAGT" || e.aktion === "ABEND_ABSAGE_ZURUECKGENOMMEN") {
+      const art = e.aktion === "ABEND_ABGESAGT" ? "abgesagt" : "findet-statt";
+      return typeof nachher.abend === "string" ? [{ art, am: e.erstelltAm, einheit: new Date(`${nachher.abend}T12:00:00Z`) }] : [];
+    }
+    if (e.aktion === "ABEND_VERLEGT") {
+      return typeof vorher.beginn === "string" && typeof nachher.beginn === "string"
+        ? [{ art: "verlegt", am: e.erstelltAm, einheit: new Date(vorher.beginn), auf: new Date(nachher.beginn) }]
+        : [];
     }
     const bezeichnung = semesterVon.get(id);
     return bezeichnung ? [{ art: "ueberleitung", am: e.erstelltAm, semester: bezeichnung }] : [];

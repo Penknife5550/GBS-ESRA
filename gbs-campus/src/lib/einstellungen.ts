@@ -173,6 +173,19 @@ export const EINSTELLUNGEN = {
     einheit: "Tage",
     sortierung: 20,
   },
+  AUFRAEUMEN_ABMELDUNG_TAGE: {
+    bezeichnung: "Aufbewahrung der Abmeldungen von einzelnen Abenden",
+    beschreibung:
+      "Wie lange nach einem Abend gespeichert bleibt, wer sich dafür abgemeldet hatte. Danach zählt nur noch " +
+      "die erfasste Anwesenheit; die Abmeldung selbst wird gelöscht.",
+    bereich: "BETRIEB",
+    typ: EinstellungTyp.ZAHL,
+    standard: 90,
+    minimum: 7,
+    maximum: 365,
+    einheit: "Tage",
+    sortierung: 25,
+  },
   AUTH_EMAIL_AENDERUNG_GUELTIG_STUNDEN: {
     bezeichnung: "Gültigkeit des Bestätigungslinks für eine neue E-Mail-Adresse",
     beschreibung:

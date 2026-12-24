@@ -53,6 +53,8 @@ const GEHEIM = new Set([
  */
 function bereinigen(wert: unknown): unknown {
   if (wert === null || typeof wert !== "object") return wert;
+  // Ein Datum hat keine eigenen Felder: Ohne diese Zeile stünde im Protokoll „{}“.
+  if (wert instanceof Date) return wert.toJSON();
   if (Array.isArray(wert)) return wert.map(bereinigen);
 
   const ergebnis: Record<string, unknown> = {};

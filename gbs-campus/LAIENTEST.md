@@ -193,11 +193,16 @@ was darin steht? Ist klar, dass der Grund intern bleibt?
 bekommt.“ — Findet sie Verwaltung → Einstellungen → E-Mails, den Filter und die Testmail?
 
 **B1c · Allen auf einmal schreiben.**
-„Der Abend am Dienstag fällt aus. Sag allen Teilnehmern Bescheid.“ — Findet sie den Weg (Personen oder Unterricht →
+„Erinnere alle Teilnehmer an die Bibel für Dienstag.“ — Findet sie den Weg (Personen oder Unterricht →
 „E-Mail an alle“)? Ist vor dem letzten Klick klar, wer die Mail bekommt? Danach: „Zeig mir, was Esther bekommen hat.“ —
 Findet sie den Text in der Akte?
 
-**B1d · Eine Gruppe anlegen.**
+**B1d · Einen Abend absagen und nachholen.**
+„Der Dozent für nächsten Dienstag ist ausgefallen. Der Abend fällt aus und wird später nachgeholt.“ — Findet sie Unterricht
+und dort „…“ am Abend? Ist klar, dass die E-Mail erst rausgeht, wenn sie „Senden“ drückt? Danach am Handy als
+Teilnehmer: Ist auf den ersten Blick zu sehen, dass der Abend ausfällt und wann er nachgeholt wird?
+
+**B1e · Eine Gruppe anlegen.**
 „Drei Leute singen im Chor. Mach daraus eine Gruppe, damit du ihnen beim nächsten Mal mit einem Klick schreiben kannst.“ —
 Kreuzt sie in der Personenliste an, oder sucht sie „Gruppen“? Beides führt zum Ziel.
 
@@ -317,7 +322,7 @@ Zusammengetragen aus [`UEBERGABE.md`](UEBERGABE.md). Der Laientest ist nur der e
 
 ### Inhalt und Daten
 - [ ] Laientest durchgeführt, Blocker-Findings behoben
-- [ ] Durchstich gegen das gebaute Image grün (Soll 910) und `npm run pruefen:db` grün — zuletzt am 24.12.2026,
+- [ ] Durchstich gegen das gebaute Image grün (Soll 918) und `npm run pruefen:db` grün — zuletzt am 24.12.2026,
   siehe [`UEBERGABE.md`](UEBERGABE.md)
 - [ ] Handprüfungen aus Teil 5 erledigt
 - [ ] Mindestens **ein Semester** in der Produktivdatenbank angelegt und als laufend gesetzt (bei leerer
@@ -418,6 +423,10 @@ dort seinen `__Host-`-Namen.
 **Dozent und Teilnehmer**
 - [ ] Als Dozent am Handy: Die Leiste unten führt zu Unterricht, Noten und Meine Daten. „Jetzt erfassen“ öffnet die
   Erfassung als Blatt; „Alle als anwesend markieren“ und „Da · Fehlt“ gehen mit einem Daumen.
+- [ ] Als Teilnehmer „Ich kann nicht kommen“ tippen und wieder zurücknehmen; als Dozent steht die Person am nächsten Abend
+  unter „abgemeldet“ und beim Erfassen schon auf „Fehlt“.
+- [ ] Der Teams-Link öffnet auf dem Handy die richtige Besprechung, der Link zur Aufzeichnung das richtige Video. Beides
+  mit einem Teilnehmerkonto prüfen: Die Freigabe regelt Teams, nicht das Portal.
 - [ ] Nach einer IBAN-Änderung in „Meine Daten“ geht die Hinweis-Mail an die hinterlegte Adresse (im Test: Log).
 - [ ] Die Einladung und die Erinnerungen der Überleitung nennen die Antwortfrist.
 

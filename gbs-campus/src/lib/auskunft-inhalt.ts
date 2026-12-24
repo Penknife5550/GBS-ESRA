@@ -140,7 +140,9 @@ export type AuskunftDaten = {
     dabeiAb: Date | null;
   }[];
   /** `status` roh (Anwesenheitsstatus); `vermerk`: ein Freitext der Schule liegt vor (wie `internerVermerkVorhanden`). */
-  anwesenheiten: { beginn: Date; fach: string | null; status: string; selbstBestaetigt: boolean; vermerk: boolean }[];
+  anwesenheiten: { beginn: Date; fach: string | null; status: string; selbstBestaetigt: boolean; vermerk: boolean; abgesagt: boolean }[];
+  /** „Ich kann nicht kommen“ für einzelne Abende (ohne Grund; wird nach einer Frist gelöscht). */
+  abendAbmeldungen: { beginn: Date; am: Date }[];
   /** `ergebnis` roh (Leistungsergebnis). */
   leistungen: { semester: string; fach: string; titel: string; ergebnis: string; punkte: number | null; note: string | null }[];
   /** `typ` und `status` roh (Zeugnistyp, Zeugnisstatus). Bei STORNIERT der
@@ -158,7 +160,7 @@ export type AuskunftDaten = {
     stornoGrundVorhanden: boolean;
   }[];
   /** Unterrichtsabende, denen die Person als Dozent zugeordnet ist. */
-  unterrichtsabende: { beginn: Date; semester: string; fach: string | null }[];
+  unterrichtsabende: { beginn: Date; semester: string; fach: string | null; abgesagt: boolean }[];
   honorarAbrechnungen: {
     semester: string;
     statusText: string;
@@ -207,6 +209,7 @@ export function anwesenheitText(a: AuskunftDaten["anwesenheiten"][number]): stri
   if (a.fach) teile.push(a.fach);
   teile.push(a.selbstBestaetigt ? "von Ihnen selbst bestätigt" : "von der Schule erfasst");
   if (a.vermerk) teile.push(VERMERK_HINWEIS);
+  if (a.abgesagt) teile.push("Abend abgesagt, zählt nicht");
   return teile.join(" · ");
 }
 
@@ -331,6 +334,9 @@ export function baueAuskunftBloecke(daten: AuskunftDaten): PdfBlock[] {
   for (const a of daten.anwesenheiten) {
     b.push({ art: "kv", label: terminText(a.beginn), wert: anwesenheitText(a) });
   }
+  for (const a of daten.abendAbmeldungen) {
+    b.push({ art: "kv", label: terminText(a.beginn), wert: `Sie haben sich am ${datumZeit(a.am)} für diesen Abend abgemeldet` });
+  }
 
   b.push({ art: "h2", text: "7. Leistungen und Noten" });
   if (daten.leistungen.length === 0) {
@@ -365,7 +371,7 @@ export function baueAuskunftBloecke(daten: AuskunftDaten): PdfBlock[] {
     b.push({ art: "absatz", text: "Sie sind keinem Unterrichtsabend als Dozent zugeordnet." });
   }
   for (const u of daten.unterrichtsabende) {
-    b.push({ art: "kv", label: terminText(u.beginn), wert: `${u.semester}${u.fach ? " · " + u.fach : ""}` });
+    b.push({ art: "kv", label: terminText(u.beginn), wert: [u.semester, u.fach, u.abgesagt ? "abgesagt" : null].filter(Boolean).join(" · ") });
   }
   if (daten.honorarAbrechnungen.length === 0) {
     b.push({ art: "absatz", text: "Es ist keine Honorarabrechnung gespeichert." });

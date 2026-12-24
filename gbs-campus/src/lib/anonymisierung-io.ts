@@ -158,6 +158,8 @@ export async function anonymisierePerson(
       const rollen = await tx.personRolle.deleteMany({ where: { personId } });
       // Ebenso aus eigenen Gruppen: „war im Chor“ ist eine Angabe über die Person.
       await tx.gruppenMitglied.deleteMany({ where: { personId } });
+      // Und Abmeldungen von einzelnen Abenden: Sie dienten nur der Planung.
+      await tx.abendAbmeldung.deleteMany({ where: { teilnahme: { personId } } });
 
       // Anmelde-Antworten überschreiben (Name, Adresse, IBAN, Art.-9-Angaben) und
       // den Freitext-Ablehnungsgrund leeren. Gelesen IN der Transaktion, nach dem

@@ -289,6 +289,11 @@ model Semester {
   /// Dasselbe gilt für die Append-only-Trigger derselben Migration.
   istAktuell Boolean @default(false)
 
+  /// Teams-Link fuer alle Abende dieses Semesters; ein einzelner Abend kann
+  /// einen eigenen haben (`Unterrichtstermin.onlineLink`). Nur https. Sichtbar
+  /// fuer die Teilnehmer und Dozenten des Semesters.
+  onlineLink String?
+
   erstelltAm DateTime @default(now())
 
   teilnahmen  Teilnahme[]
@@ -360,6 +365,7 @@ model Teilnahme {
   erstelltAm DateTime @default(now())
 
   anwesenheiten Anwesenheit[]
+  abmeldungen   AbendAbmeldung[]
   /// Bewertungen dieser Teilnahme je Kurseinheit (Noten, Release 0.4).
   leistungen    Leistung[]
 
@@ -463,9 +469,25 @@ model Unterrichtstermin {
   thema       String?
   reihenfolge Int      @default(0)
 
+  /// Faellt aus. Der Abend bleibt samt Anwesenheit stehen (die Absage laesst sich
+  /// zuruecknehmen), zaehlt aber nirgends: nicht fuer Quote, Erfassung, Honorar,
+  /// Noten und Zeugnis. Jede Abfrage, die Abende zaehlt, mischt deshalb
+  /// `TERMIN_FINDET_STATT` ein (src/lib/termin-filter.ts).
+  abgesagtAm       DateTime?
+  /// Ein Satz fuer alle zu Absage oder Verlegung, etwa „Wir holen das im Januar nach“.
+  aenderungHinweis String?
+  /// Der urspruengliche Beginn, solange der Abend an einem anderen Termin steht.
+  verlegtVon       DateTime?
+
+  /// Teams-Link nur fuer diesen Abend; leer = der Link des Semesters.
+  onlineLink       String?
+  /// Link zur Aufzeichnung. Die Datei selbst liegt in Teams, nicht hier.
+  aufzeichnungLink String?
+
   erstelltAm DateTime @default(now())
 
   anwesenheiten Anwesenheit[]
+  abmeldungen   AbendAbmeldung[]
   /// Der Abrechnungsposten, falls dieser Abend bereits abgerechnet ist (0.3).
   /// Optional 1:1 — ein Abend fliesst in hoechstens eine Abrechnung.
   abrechnungPosten HonorarAbrechnungPosten?
@@ -502,6 +524,24 @@ model Anwesenheit {
   @@unique([terminId, teilnahmeId])
   @@index([teilnahmeId])
   @@map("anwesenheiten")
+}
+
+/// „Ich kann nicht kommen“: Ein Teilnehmer meldet sich vorher fuer einen Abend ab.
+/// Bewusst ohne Feld fuer den Grund — sonst sammelte die Schule Angaben zur
+/// Gesundheit (Art. 9 DSGVO). Fuer die Quote zaehlt allein die Anwesenheit; ob
+/// jemand entschuldigt ist, entscheidet weiter die Schule. Der Aufraeumlauf
+/// loescht Abmeldungen einige Wochen nach dem Abend.
+model AbendAbmeldung {
+  terminId    String
+  termin      Unterrichtstermin @relation(fields: [terminId], references: [id], onDelete: Cascade)
+  teilnahmeId String
+  teilnahme   Teilnahme         @relation(fields: [teilnahmeId], references: [id], onDelete: Cascade)
+
+  erstelltAm DateTime @default(now())
+
+  @@id([terminId, teilnahmeId])
+  @@index([teilnahmeId])
+  @@map("abend_abmeldungen")
 }
 
 // =============================================================================

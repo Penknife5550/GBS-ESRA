@@ -760,8 +760,8 @@ console.log("\n15. Teilnahmebescheinigung nur mit besuchtem Abend (Hörer)");
     ) && !/ladeSemesterFaecher/.test(io),
   );
   pruefe(
-    "geladen werden die Abende der Teilnahme an Terminen DIESES Semesters, gezählt über bescheinigungsFaecher",
-    /prisma\.anwesenheit\.findMany\(\{\s*where: \{ teilnahme: \{ personId, semesterId \}, termin: \{ semesterId \} \},/.test(io) &&
+    "geladen werden die Abende der Teilnahme an stattfindenden Terminen DIESES Semesters, gezählt über bescheinigungsFaecher",
+    /prisma\.anwesenheit\.findMany\(\{\s*where: \{ teilnahme: \{ personId, semesterId \}, termin: \{ semesterId, \.\.\.TERMIN_FINDET_STATT \} \},/.test(io) &&
       /return bescheinigungsFaecher\(abende\.map\(alsErfassterAbend\)\);/.test(io),
   );
   pruefe(

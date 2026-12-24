@@ -43,6 +43,8 @@ export async function POST(request: NextRequest) {
         return fehler("Diesen Unterrichtsabend gibt es nicht.", 404);
       case "nicht_eingeschrieben":
         return fehler("Dieser Abend gehört nicht zu einem Ihrer Semester.", 404);
+      case "abgesagt":
+        return fehler("Dieser Abend ist abgesagt.", 409);
       case "zukunft":
         return fehler("Dieser Abend hat noch nicht stattgefunden.", 409);
       case "fremd_erfasst":

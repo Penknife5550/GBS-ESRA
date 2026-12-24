@@ -329,7 +329,10 @@ export type ZuletztEreignis =
   | { art: "status"; am: Date; name: string; status: string }
   | { art: "selbst"; am: Date; person: string; einheit: Date }
   | { art: "erfasst"; am: Date; einheit: Date; von: string | null }
-  | { art: "ueberleitung"; am: Date; semester: string };
+  | { art: "ueberleitung"; am: Date; semester: string }
+  | { art: "abgesagt"; am: Date; einheit: Date }
+  | { art: "findet-statt"; am: Date; einheit: Date }
+  | { art: "verlegt"; am: Date; einheit: Date; auf: Date };
 
 export type ZuletztZeile = { am: Date; text: string };
 
@@ -343,6 +346,12 @@ export function zuletztZeilen(ereignisse: readonly ZuletztEreignis[], hoechstens
   const zeilen: ZuletztZeile[] = [];
   const selbst = new Map<string, { am: Date; personen: Set<string> }>();
   const erfasst = new Map<string, { am: Date; tag: Date; von: string | null }>();
+  // Je Abend nur der letzte Stand: abgesagt, wieder angesetzt, noch einmal abgesagt ist eine Zeile.
+  const abende = new Map<string, ZuletztZeile>();
+  const merkeAbend = (tag: Date, zeile: ZuletztZeile) => {
+    const bisher = abende.get(berlinerTag(tag));
+    if (!bisher || zeile.am > bisher.am) abende.set(berlinerTag(tag), zeile);
+  };
 
   for (const e of ereignisse) {
     if (e.art === "selbst") {
@@ -359,11 +368,22 @@ export function zuletztZeilen(ereignisse: readonly ZuletztEreignis[], hoechstens
       zeilen.push({ am: e.am, text: e.art === "aufgenommen" ? `${e.name} aufgenommen` : `Anmeldung von ${e.name} abgelehnt` });
     } else if (e.art === "status") {
       zeilen.push({ am: e.am, text: `${e.name}: Status „${e.status}“` });
+    } else if (e.art === "abgesagt") {
+      merkeAbend(e.einheit, { am: e.am, text: `Abend vom ${tagMonat(e.einheit)} abgesagt` });
+    } else if (e.art === "findet-statt") {
+      merkeAbend(e.einheit, { am: e.am, text: `Abend vom ${tagMonat(e.einheit)} findet doch statt` });
+    } else if (e.art === "verlegt") {
+      const gleicherTag = berlinerTag(e.einheit) === berlinerTag(e.auf);
+      merkeAbend(e.einheit, {
+        am: e.am,
+        text: gleicherTag ? `Uhrzeit für den Abend vom ${tagMonat(e.einheit)} geändert` : `Abend vom ${tagMonat(e.einheit)} auf den ${tagMonat(e.auf)} verlegt`,
+      });
     } else {
       zeilen.push({ am: e.am, text: `Einladung ins ${e.semester} gestartet` });
     }
   }
 
+  zeilen.push(...abende.values());
   for (const [tag, gruppe] of selbst) {
     const n = gruppe.personen.size;
     const abend = kalendertag(new Date(`${tag}T00:00:00.000Z`), false);

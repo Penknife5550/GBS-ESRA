@@ -13,12 +13,43 @@ Fachliche Fragen beantwortet [`../1_Bauplan.html`](../1_Bauplan.html), technisch
 
 ---
 
-## Neuester Stand (24.12.2026, nachmittags): Testrückmeldung nachgeprüft
+## Neuester Stand (24.12.2026, abends): Der Dienstagabend
+
+Auftrag des Projektverantwortlichen vom 24.12.: absagen, verlegen, nachholen, Ferien überspringen, „Ich kann nicht
+kommen“ und Teams-Links (E-41 bis E-46 im Bauplan, davon E-45 und E-46 offen). Auf dem Branch
+`claude/dazzling-dirac-of6kbd`; Merge und Deploy stehen aus.
+
+| Was | Wo |
+|---|---|
+| Absagen, verlegen, nachholen | Unterricht → Menü „…“ am Abend. Danach „E-Mail an alle“: fertig geschrieben, abgeschickt von Hand |
+| Abende anlegen | Unterricht → „Abende anlegen“: Dienstage zum Ankreuzen, Ferien und Feiertage sind abgewählt |
+| Zusätzlicher Abend, zweite Einheit | Menü „…“ → „Einheit hinzufügen“ |
+| Teams-Link | Unterricht → „Teams-Link für alle Abende“; ein eigener am einzelnen Abend geht vor |
+| „Ich kann nicht kommen“ | Teilnehmer: Übersicht und Abende. Zu sehen für den Dozenten am nächsten Abend, für die Schule auf „Heute“ und in der Erfassung |
+| Aufzeichnung | Dozent beim Erfassen, Schule in der Einheit; Teilnehmer am Abend und in der Frage „nachgearbeitet?“ |
+
+Aufbau und Regeln im [README](README.md), „Der Dienstagabend“. **Eine Migration**
+(`20261224130000_abende_absagen_verlegen`), nur ergänzend. Neuer Regler unter Einstellungen: `AUFRAEUMEN_ABMELDUNG_TAGE`.
+
+**Geprüft:** `npm run pruefen` **2046 in 27 Skripten** (neu: `pruefe-abend-aenderung.ts`), `pruefen:db` 19 + 18 + 83 + 30 +
+36 + 45 (neu: `pruefe-abend-aenderung-db.ts`, auch mit gleichzeitigem Abrechnen und Absagen), Image-Build, Durchstich
+**918/918** (neu: Abschnitt 55). Dazu im Browser durchgespielt, 1280 und 390 px, als Schulleitung, Teilnehmer und Dozent.
+
+**Offen und Grenzen:**
+
+- **Honorar bei Absage (E-45):** Ein abgesagter Abend wird nicht vergütet. Das ist eine Annahme, keine Entscheidung.
+- **„Gefehlt“ sperrt „nachgearbeitet“ (E-46):** Hat der Dozent „Fehlt“ gesichert, kann der Teilnehmer das Nacharbeiten nicht
+  mehr selbst melden; die Schule muss es ändern. Mit Aufzeichnungen am Abend fällt das häufiger auf.
+- **Ferien** gelten für NRW bis Sommer 2030 und ohne bewegliche Ferientage. Die Seite des Ministeriums war aus der
+  Bauumgebung nicht abrufbar; die Daten sind über Suchergebnisse und einen zweiten Kalender abgeglichen.
+- **Wochentag:** Vorgeschlagen werden Dienstage. Andere Tage gehen über „Einheit hinzufügen“ oder „Verlegen“.
+
+## Stand 24.12.2026, nachmittags: Testrückmeldung nachgeprüft
 
 [Pull Request #3](https://github.com/Penknife5550/GBS-ESRA/pull/3) mit allem Folgenden ist seit dem 24.12.2026 auf `main`. Danach
 wurde jeder Punkt der Testrückmeldung vom 23.12. noch einmal im Browser durchgespielt. Zwei Punkte waren durch die neue
-Oberfläche nicht mehr ganz erfüllt und sind auf `claude/dazzling-dirac-of6kbd` nachgebessert (Merge und Deploy stehen aus,
-keine Migration):
+Oberfläche nicht mehr ganz erfüllt und sind nachgebessert
+([Pull Request #4](https://github.com/Penknife5550/GBS-ESRA/pull/4), seit dem 24.12.2026 auf `main`, keine Migration):
 
 - **T1:** Den Umlaut vor dem @ meldete das Formular in Schritten erst beim Absenden. Jetzt steht die Meldung schon vor
   „Weiter“ am Feld: `schritte.ts` nutzt dieselbe Regel `pruefeEmailAdresse` wie der Server.
@@ -56,7 +87,7 @@ Dazu im Browser durchgespielt, 1280 und 390 px, als Schulleitung, Verwaltung, Ad
 - Reine Textmails, keine Anhänge.
 - „Verschickt“ heißt, der Mailserver hat angenommen. Rückläufer landen im Postfach der Schule, das Portal liest sie nicht.
 - Automatische Mails stehen ohne Text in der Akte (Anmeldelinks), nur mit Betreff und Zeitpunkt.
-- [`../12_Datenmodell.html`](../12_Datenmodell.html) zeigt den Stand von `main` mit 26 Migrationen; nach dem Merge neu erzeugen.
+- [`../12_Datenmodell.html`](../12_Datenmodell.html) zeigt den Stand mit 26 Migrationen; inzwischen sind es 30. Neu erzeugen.
 
 ## Stand 24.12.2026, vormittags: Mailtexte in den Einstellungen und fünf Entscheidungen
 
@@ -493,7 +524,7 @@ rotes Prüfskript bricht ihn also ab.
 bash scripts/durchstich.sh > /tmp/durchstich.log 2>&1; echo "Exit: $?"
 ```
 
-Soll: **910 Prüfungen, 0 fehlgeschlagen** (seit 24.12.2026; davor 899, 885, 884, 880, 850, 787 und 766). Abschnitt 52 braucht
+Soll: **918 Prüfungen, 0 fehlgeschlagen** (seit 24.12.2026; davor 910, 899, 885, 884, 880, 850, 787 und 766). Abschnitt 52 braucht
 zusätzlich das Image `axllent/mailpit:v1.35.1` und freie Ports 2525, 18025 und 3103. Voraussetzungen: die Dev-Datenbank auf Port 5434 **ohne eigene
 Zeitzone** (sie rechnet in UTC wie die Produktion; Abschnitt 0 prüft das zusammen mit der Container-Zeitzone
 und legt alle Daten relativ zum heutigen Berliner Kalendertag an) und das Image `gbs-campus-test:local`.
@@ -1006,18 +1037,19 @@ ins Image wandert).
 | semesterlogik | 189 | honorar-abrechnung | 70 |
 | eigene-daten | 85 | benutzerverwaltung | 97 |
 | passwort | 38 | anonymisierung | 52 |
-| auskunft | 56 | herkunft | 42 |
+| auskunft | 59 | herkunft | 42 |
 | beitrag | 16 | anmeldung-antworten | 58 |
 | faecher | 24 | betrieb | 137 |
-| stundenplan | 60 | anmelde-schutz | 52 |
+| stundenplan | 68 | anmelde-schutz | 52 |
 | quote-schueler | 53 | mailversand | 168 |
 | leistung | 67 | navigation | 45 |
-| zeugnis | 195 | heute | 65 |
+| zeugnis | 195 | heute | 67 |
 | selbstbestaetigung | 15 | klarer-weg | 133 |
 | mail-vorlagen | 58 | infomails | 52 |
-| | | **`npm run pruefen` gesamt** | **1962 in 26 Skripten** |
-| | | `npm run pruefen:db` (einstellungen + auskunft-db + mailversand-db + mail-vorlagen-db + infomails-db) | 19 + 18 + 83 + 30 + 36 |
-| | | `bash scripts/durchstich.sh` | **910** |
+| abend-aenderung | 71 | | |
+| | | **`npm run pruefen` gesamt** | **2046 in 27 Skripten** |
+| | | `npm run pruefen:db` (einstellungen + auskunft-db + mailversand-db + mail-vorlagen-db + infomails-db + abend-aenderung-db) | 19 + 18 + 83 + 30 + 36 + 45 |
+| | | `bash scripts/durchstich.sh` | **918** |
 
 `pruefe-stundenplan.ts` muss in Europe/Berlin laufen (Abschnitt 8 prüft feste UTC-Zeitpunkte über die
 Zeitumstellung) und wird in UTC absichtlich rot; `pruefe-alle.ts` setzt die Zeitzone je Skript selbst. Jedes
@@ -1150,10 +1182,10 @@ eine eigene Soll-Zahl. Seit Code-Review 4 führt schon `docker build --target bu
 docker build -t gbs-campus-test:local . > /tmp/build.log 2>&1 && bash scripts/durchstich.sh
 ```
 
-Soll (Stand 24.12.2026): **910 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
+Soll (Stand 24.12.2026): **918 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
 (`docker start gbs-campus-db-dev`, ohne eigene Zeitzone, also UTC) und legt sich darin eine eigene Datenbank
 `gbs_durchstich` an. Für den Mailversand (Abschnitt 52) startet er Mailpit (`axllent/mailpit:v1.35.1`). Auch
-er zählt gegen eine Soll-Zahl (`SOLL=910` am Skriptende) — beim Ergänzen einer
+er zählt gegen eine Soll-Zahl (`SOLL=918` am Skriptende) — beim Ergänzen einer
 Prüfung mit anheben. Seit M19 ist er kalenderunabhängig und läuft an jedem Tag gleich.
 
 Drei Prüfungen sind maschinenabhängig und können auf einer belasteten Maschine ausschlagen: die

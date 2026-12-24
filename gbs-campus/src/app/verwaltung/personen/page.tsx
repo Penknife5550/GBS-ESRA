@@ -10,6 +10,7 @@ import { giltAlsBestanden } from "@/lib/leistung";
 import { terminVergangen } from "@/lib/selbstbestaetigung";
 import { teilnahmeformName } from "@/lib/semester";
 import { ANMELDUNG_SICHTBAR, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
+import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
 import { Icon } from "@/components/icons";
 import { LeererZustand } from "@/components/ui/hinweis";
 import { knopf } from "@/components/ui/knopf";
@@ -121,7 +122,7 @@ export default async function PersonenSeite({ searchParams }: { searchParams: Pr
       take: HOECHSTZAHL,
     }),
     effektivSemesterId
-      ? prisma.unterrichtstermin.findMany({ where: { semesterId: effektivSemesterId }, select: { id: true, beginn: true } })
+      ? prisma.unterrichtstermin.findMany({ where: { semesterId: effektivSemesterId, ...TERMIN_FINDET_STATT }, select: { id: true, beginn: true } })
       : Promise.resolve([]),
   ]);
 

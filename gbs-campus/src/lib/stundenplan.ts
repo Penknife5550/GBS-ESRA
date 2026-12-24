@@ -6,7 +6,8 @@
  * die Dienstagabende eines Semesters.
  */
 
-import { berlinerTag } from "@/lib/datum";
+import { berlinerTag, tagPlus } from "@/lib/datum";
+import { unterrichtsfrei } from "@/lib/ferien";
 
 /** Die vier Anwesenheits-Stati als Werte (parallel zum Prisma-Enum). */
 export const ANWESENHEIT = {
@@ -320,32 +321,62 @@ export function terminText(d: Date): string {
   }).format(d);
 }
 
-/**
- * Die Dienstagabende eines Semesters: der erste Dienstag ab dem Semesterbeginn
- * (der Beginn selbst, wenn er ein Dienstag ist), dann wöchentlich, `anzahl` Mal,
- * jeweils um `stunde:minute` Ortszeit (Container Europe/Berlin) — die GBS
- * unterrichtet dienstags 19:00–21:30.
- *
- * `start` ist ein Kalendertag (@db.Date, UTC-Mitternacht); der Wochentag wird
- * deshalb in UTC bestimmt. Die Abende werden mit dem ÖRTLICHEN Konstruktor
- * gebaut (19:00 vor Ort), damit keine Zeitzonenverschiebung entsteht — auch über
- * die Umstellung auf Winter- bzw. Sommerzeit hinweg bleibt es 19:00 vor Ort
- * (geprüft in `pruefe-stundenplan.ts`, das deshalb in Europe/Berlin laufen muss).
- */
-export function dienstagstermine(start: Date, anzahl: number, stunde = 19, minute = 0): Date[] {
-  const jahr = start.getUTCFullYear();
-  const monat = start.getUTCMonth();
-  const tag = start.getUTCDate();
-  const startWochentag = new Date(Date.UTC(jahr, monat, tag)).getUTCDay(); // 0=So … 2=Di … 6=Sa
-  const bisDienstag = (2 - startWochentag + 7) % 7; // Tage bis zum nächsten Dienstag (0, wenn Start = Di)
+/** So viele Abende hat ein Semester (12 Wochen mit zwei Wochen Pause). */
+export const ABENDE_JE_SEMESTER = 10;
+/** Dienstags 19:00–21:30 — vorbelegt, änderbar beim Anlegen. */
+export const ABEND_BEGINN = "19:00";
+export const ABEND_ENDE = "21:30";
 
-  const termine: Date[] = [];
-  for (let i = 0; i < anzahl; i++) {
-    // Tagüberlauf (tag + Offset > Monatslänge) rechnet der Date-Konstruktor
-    // korrekt weiter in den Folgemonat.
-    termine.push(new Date(jahr, monat, tag + bisDienstag + i * 7, stunde, minute));
+/** Der erste Dienstag ab diesem Kalendertag (der Tag selbst, wenn er ein Dienstag ist). */
+function ersterDienstag(tag: string): string {
+  const wochentag = new Date(`${tag}T00:00:00.000Z`).getUTCDay(); // 0=So … 2=Di … 6=Sa
+  return tagPlus(tag, (2 - wochentag + 7) % 7);
+}
+
+/**
+ * Die Dienstage eines Semesters von Anfang bis Ende, jeder mit dem Grund, falls
+ * dann eher kein Unterricht ist („Herbstferien“). Grundlage des Blatts „Abende
+ * anlegen“: Dort stehen alle zur Wahl, vorgeschlagen werden nur die freien.
+ */
+export function dienstageImSemester(start: Date, ende: Date): { tag: string; frei: string | null }[] {
+  const letzter = ende.toISOString().slice(0, 10);
+  const tage: { tag: string; frei: string | null }[] = [];
+  for (let tag = ersterDienstag(start.toISOString().slice(0, 10)); tag <= letzter; tag = tagPlus(tag, 7)) {
+    tage.push({ tag, frei: unterrichtsfrei(tag) });
   }
-  return termine;
+  return tage;
+}
+
+/**
+ * Welche Dienstage beim Anlegen angekreuzt sind: so viele, dass das Semester auf
+ * zehn Abende kommt, ohne Ferien, Feiertage und belegte Tage. Sind schon Abende
+ * angelegt, zählen nur kommende Tage — dann geht es ums Nachholen, nicht um die
+ * Vergangenheit. Abgesagte Abende belegen ihren Tag, zählen aber nicht zu den zehn.
+ */
+export function vorschlagAbende(
+  dienstage: readonly { tag: string; frei: string | null }[],
+  vorhandene: readonly { tag: string; findetStatt: boolean }[],
+  heute: string,
+): string[] {
+  const belegt = new Set(vorhandene.map((v) => v.tag));
+  const zaehlen = new Set(vorhandene.filter((v) => v.findetStatt).map((v) => v.tag)).size;
+  return dienstage
+    .filter((d) => !d.frei && !belegt.has(d.tag) && (vorhandene.length === 0 || d.tag > heute))
+    .slice(0, Math.max(0, ABENDE_JE_SEMESTER - zaehlen))
+    .map((d) => d.tag);
+}
+
+/**
+ * Die nächsten `anzahl` Dienstage ab dem Semesterbeginn ohne Ferien und
+ * Feiertage — für das Anlegen ohne eigene Auswahl (Route ohne `tage`). Ohne
+ * Blick auf das Semesterende: Wer die Anzahl nennt, bekommt sie.
+ */
+export function freieDienstage(start: Date, anzahl: number): string[] {
+  const tage: string[] = [];
+  for (let tag = ersterDienstag(start.toISOString().slice(0, 10)); tage.length < anzahl; tag = tagPlus(tag, 7)) {
+    if (!unterrichtsfrei(tag)) tage.push(tag);
+  }
+  return tage;
 }
 
 // -----------------------------------------------------------------------------

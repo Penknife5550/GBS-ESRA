@@ -248,8 +248,8 @@ export function InfomailEditor({
             {abbesteller > 0 && (
               <p className="mt-3 text-sm text-ink-2">
                 {abbesteller === 1
-                  ? "1 Person hat Infomails abbestellt und bekommt keine."
-                  : `${abbesteller} Personen haben Infomails abbestellt und bekommen keine.`}
+                  ? "1 Person, die gerade nicht zur Schule gehört, hat Infomails abbestellt."
+                  : `${abbesteller} Personen, die gerade nicht zur Schule gehören, haben Infomails abbestellt.`}
               </p>
             )}
           </div>
