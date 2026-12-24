@@ -2140,7 +2140,7 @@ pruefe "ein kuenftiger eigener Abend ist markiert (geplant)" "$(enthaelt "$DZ_SE
 pruefe "offene Erfassung verlinkt den Abend per Anker (#termin-…), das Ziel existiert" \
   "$([ "$(enthaelt "$DZ_SEITE" "href=\"#termin-${DZ_TERMIN}\"")" = "1" ] && [ "$(enthaelt "$DZ_SEITE" "id=\"termin-${DZ_TERMIN}\"")" = "1" ] && echo 1 || echo 0)"
 # Rueckwege: Wer von „Mein Unterricht" in die eigene Akte geht, kommt dorthin zurueck.
-pruefe "die Übersicht leitet eine Dozentin ohne eigene Teilnahme zu „Ich“ (307)" "$(gleich "$(status_von "${BASIS}/meine-daten" -H "Cookie: ${KEKS_DOZ}")" "307")"
+pruefe "die Übersicht leitet eine Dozentin ohne eigene Teilnahme zu „Meine Daten“ (307)" "$(gleich "$(status_von "${BASIS}/meine-daten" -H "Cookie: ${KEKS_DOZ}")" "307")"
 DZ_AKTE=$(curl -s "${BASIS}/meine-daten/ich" -H "Cookie: ${KEKS_DOZ}")
 pruefe "die eigenen Daten der Dozentin fuehren ueber die Leiste zurueck zu „Unterricht“ (/dozent)" \
   "$([ "$(enthaelt "$DZ_AKTE" 'href="/dozent"')" = "1" ] && [ "$(enthaelt "$DZ_AKTE" '>Unterricht<')" = "1" ] && echo 1 || echo 0)"

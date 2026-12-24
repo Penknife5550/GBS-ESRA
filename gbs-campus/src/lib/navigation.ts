@@ -125,14 +125,14 @@ export const MEIN_UNTERRICHT: NavPunkt = {
 export const DOZENT_NAV: readonly NavPunkt[] = [
   { schluessel: "unterricht", titel: "Unterricht", pfad: "/dozent", icon: "kalender" },
   { schluessel: "noten", titel: "Noten", pfad: "/dozent/noten", icon: "abschluss" },
-  { schluessel: "ich", titel: "Ich", pfad: "/meine-daten/ich", icon: "profil", auch: ["/meine-daten"] },
+  { schluessel: "ich", titel: "Meine Daten", pfad: "/meine-daten/ich", icon: "profil", auch: ["/meine-daten"] },
 ];
 
 /** Teilnehmer. */
 export const TEILNEHMER_NAV: readonly NavPunkt[] = [
   { schluessel: "uebersicht", titel: "Übersicht", pfad: "/meine-daten", icon: "haus" },
   { schluessel: "abende", titel: "Abende", pfad: "/meine-daten/abende", icon: "kalender" },
-  { schluessel: "ich", titel: "Ich", pfad: "/meine-daten/ich", icon: "profil", auch: ["/meine-daten/email"] },
+  { schluessel: "ich", titel: "Meine Daten", pfad: "/meine-daten/ich", icon: "profil", auch: ["/meine-daten/email"] },
 ];
 
 /** Die eigene Akte (Kontakt, Bank, E-Mail, Passwort) — Ziel von „Meine Daten“ im Profilmenü. */

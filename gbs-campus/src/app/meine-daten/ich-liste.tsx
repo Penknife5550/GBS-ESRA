@@ -33,7 +33,7 @@ export type IchDaten = {
 };
 
 /**
- * „Ich“ als gruppierte Liste: oben, was noch fehlt, darunter der Stand;
+ * „Meine Daten“ als gruppierte Liste: oben, was noch fehlt, darunter der Stand;
  * bearbeitet wird im Blatt. Die
  * Formulare sind die bisherigen (Selbstpflege mit Meldung an die Verwaltung,
  * E-Mail-Wechsel mit Bestätigungslink, Passwort); die IBAN wird nie angezeigt.

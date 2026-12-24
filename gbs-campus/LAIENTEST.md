@@ -416,7 +416,7 @@ dort seinen `__Host-`-Namen.
 - [ ] Rückmeldungen (gespeichert, Fehler) werden von der Vorlesesoftware angesagt.
 
 **Dozent und Teilnehmer**
-- [ ] Als Dozent am Handy: Die Leiste unten führt zu Unterricht, Noten und Ich. „Jetzt erfassen“ öffnet die
+- [ ] Als Dozent am Handy: Die Leiste unten führt zu Unterricht, Noten und Meine Daten. „Jetzt erfassen“ öffnet die
   Erfassung als Blatt; „Alle als anwesend markieren“ und „Da · Fehlt“ gehen mit einem Daumen.
 - [ ] Nach einer IBAN-Änderung in „Meine Daten“ geht die Hinweis-Mail an die hinterlegte Adresse (im Test: Log).
 - [ ] Die Einladung und die Erinnerungen der Überleitung nennen die Antwortfrist.

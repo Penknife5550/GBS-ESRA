@@ -9,8 +9,8 @@
 > **Neu (24.12.2026): Infomails und Gruppen** — an einen Kurs, alle Schüler, Interessenten oder eine eigene Gruppe
 > schreiben, der Text steht danach in jeder Akte und im Gesamtprotokoll. Dazu Mailtexte je Vorgang in den Einstellungen
 > anpassbar, Absage-Mail bei Ablehnung, Kursnamen änderbar, „Angenommen“ wird von selbst „Aktiv“, frühere Abende zählen bei später Dazugekommenen nicht. Davor: Oberfläche
-> wie im CREDO HR-Portal mit dem „klaren Weg“ und die Testrückmeldung der Schulleitung. Alles liegt geprüft auf dem Branch `claude/dazzling-dirac-of6kbd`; Merge nach `main` und Deploy
-> stehen aus.
+> wie im CREDO HR-Portal mit dem „klaren Weg“ und die Testrückmeldung der Schulleitung. Seit dem 24.12.2026 auf `main`; zwei
+> Nachbesserungen zur Testrückmeldung liegen auf dem Branch `claude/dazzling-dirac-of6kbd`.
 >
 > **19.12.2026: Das Portal ist in Betrieb** (laut Projektverantwortlichem). Den Mailversand richtet der
 > Admin unter Einstellungen → E-Mail-Versand ein; die `.env` ist dafür nur noch Rückfall
@@ -30,7 +30,7 @@ ergeben, darunter drei, die den Betrieb komplett lahmlegen konnten, und zwei zur
 kamen vier verbindliche Fachentscheidungen (Anonymisierung auch der Zeugnis-Snapshots; „bin raus“ meldet die Teilnahme ab, nicht die Person; ABSOLVENT ist kein Endzustand; die Gemeindezugehörigkeit bleibt in
 Export und Oberfläche).
 
-**Verifiziert (24.12.2026, Branch `claude/dazzling-dirac-of6kbd`):** 1960 Prüfungen der Fachlogik in 26 Skripten,
+**Verifiziert (24.12.2026, Branch `claude/dazzling-dirac-of6kbd`):** 1962 Prüfungen der Fachlogik in 26 Skripten,
 Durchstich 910/910 gegen das gebaute Image, DB-Prüfungen 19 + 18 + 83 + 30 + 36.
 
 **Verifiziert (27.09.2026, spät):** **1341 Prüfungen der Fachlogik in 20 Skripten** grün, Produktionsbuild

@@ -13,12 +13,25 @@ Fachliche Fragen beantwortet [`../1_Bauplan.html`](../1_Bauplan.html), technisch
 
 ---
 
-## Neuester Stand (24.12.2026, mittags): Infomails und Gruppen
+## Neuester Stand (24.12.2026, nachmittags): Testrückmeldung nachgeprüft
+
+[Pull Request #3](https://github.com/Penknife5550/GBS-ESRA/pull/3) mit allem Folgenden ist seit dem 24.12.2026 auf `main`. Danach
+wurde jeder Punkt der Testrückmeldung vom 23.12. noch einmal im Browser durchgespielt. Zwei Punkte waren durch die neue
+Oberfläche nicht mehr ganz erfüllt und sind auf `claude/dazzling-dirac-of6kbd` nachgebessert (Merge und Deploy stehen aus,
+keine Migration):
+
+- **T1:** Den Umlaut vor dem @ meldete das Formular in Schritten erst beim Absenden. Jetzt steht die Meldung schon vor
+  „Weiter“ am Feld: `schritte.ts` nutzt dieselbe Regel `pruefeEmailAdresse` wie der Server.
+- **T2:** Der Bereich hieß im Menü „Ich“, in Mails und Hinweisen „Meine Daten“. Jetzt überall „Meine Daten“.
+
+`npm run pruefen`: **1962 in 26 Skripten**.
+
+## Stand 24.12.2026, mittags: Infomails und Gruppen
 
 Auftrag des Projektverantwortlichen vom 24.12.: Infomails an einen Kurs, an alle Schüler oder an Interessenten, einfach
 auszuwählen, nachzuverfolgen samt Text beim Schüler und im Gesamtprotokoll; dazu Gruppen, die sich einfach bilden und
 füllen lassen (E-39, E-40 im Bauplan). Beides gab es nicht: Das Recht `MAIL_VERTEILER_SENDEN` hatte keine Funktion.
-Umgesetzt auf dem Branch `claude/dazzling-dirac-of6kbd`. **Merge nach `main` und Deploy stehen aus.**
+Seit dem 24.12.2026 auf `main`.
 
 | Was | Wo |
 |---|---|
@@ -48,7 +61,7 @@ Dazu im Browser durchgespielt, 1280 und 390 px, als Schulleitung, Verwaltung, Ad
 ## Stand 24.12.2026, vormittags: Mailtexte in den Einstellungen und fünf Entscheidungen
 
 Antworten des Projektverantwortlichen auf die offenen Fragen (E-33 bis E-38 im Bauplan), umgesetzt auf dem Branch
-`claude/dazzling-dirac-of6kbd`. **Merge nach `main` und Deploy stehen aus.**
+`claude/dazzling-dirac-of6kbd`, seit dem 24.12.2026 auf `main`.
 
 | Entscheidung | Umsetzung |
 |---|---|
@@ -84,7 +97,7 @@ Stundenplan, Dozenten- und Teilnehmersicht. Das Image baute wieder auf `node:24-
 
 Auftrag des Projektverantwortlichen vom 23.12.: UI und UX des CREDO HR-Portals mit dem „klaren Weg“ übernehmen;
 Ziel ist, immer zu wissen, was der nächste Schritt ist (E-32 im Bauplan). Alle Seiten sind umgestellt: Verwaltung,
-Dozent, Teilnehmer, Anmeldeformular, Anmelden, Start. **Merge nach `main` und Deploy stehen aus**, Branch
+Dozent, Teilnehmer, Anmeldeformular, Anmelden, Start. Seit dem 24.12.2026 auf `main`, Branch
 `claude/dazzling-dirac-of6kbd`.
 
 **Der Branch enthält auch `feat/oberflaeche`** (Oberflächenplan vom 27.09., Abschnitt weiter unten): Die neue
@@ -139,7 +152,7 @@ am 23.12. auf `node:24-bookworm` statt Alpine auf.
 ## Stand 23.12.2026: Testrückmeldung der Schulleitung eingearbeitet
 
 Die Schulleitung hat alle 18 Punkte der Testanleitung durchgespielt: 17 in Ordnung, ein Problem (T1), dazu
-Anmerkungen. Umgesetzt auf dem Branch `claude/dazzling-dirac-of6kbd`, Merge und Deploy stehen aus:
+Anmerkungen. Umgesetzt auf dem Branch `claude/dazzling-dirac-of6kbd`, seit dem 24.12.2026 auf `main`:
 
 | Punkt | Befund | Umsetzung |
 |---|---|---|
@@ -989,7 +1002,7 @@ ins Image wandert).
 
 | Skript | Soll | Skript | Soll |
 |---|---:|---|---:|
-| formularlogik | 66 | honorar | 68 |
+| formularlogik | 67 | honorar | 68 |
 | semesterlogik | 189 | honorar-abrechnung | 70 |
 | eigene-daten | 85 | benutzerverwaltung | 97 |
 | passwort | 38 | anonymisierung | 52 |
@@ -998,11 +1011,11 @@ ins Image wandert).
 | faecher | 24 | betrieb | 137 |
 | stundenplan | 60 | anmelde-schutz | 52 |
 | quote-schueler | 53 | mailversand | 168 |
-| leistung | 67 | navigation | 44 |
+| leistung | 67 | navigation | 45 |
 | zeugnis | 195 | heute | 65 |
 | selbstbestaetigung | 15 | klarer-weg | 133 |
 | mail-vorlagen | 58 | infomails | 52 |
-| | | **`npm run pruefen` gesamt** | **1960 in 26 Skripten** |
+| | | **`npm run pruefen` gesamt** | **1962 in 26 Skripten** |
 | | | `npm run pruefen:db` (einstellungen + auskunft-db + mailversand-db + mail-vorlagen-db + infomails-db) | 19 + 18 + 83 + 30 + 36 |
 | | | `bash scripts/durchstich.sh` | **910** |
 

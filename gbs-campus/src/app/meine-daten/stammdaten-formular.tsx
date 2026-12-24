@@ -25,7 +25,7 @@ type Antwort = {
 
 /**
  * Selbstpflege der eigenen Stammdaten — seit dem Oberflächenplan 09/2026 in zwei
- * Blättern unter „Ich“: `teil="kontakt"` (Telefon und Adresse) und
+ * Blättern unter „Meine Daten“: `teil="kontakt"` (Telefon und Adresse) und
  * `teil="bank"` (Kontoinhaber und IBAN). Jedes Blatt schickt nur seine Felder;
  * die Route lässt nicht mitgeschickte Felder unverändert („Teilangaben sind
  * erlaubt“, api/meine-daten/route.ts).
