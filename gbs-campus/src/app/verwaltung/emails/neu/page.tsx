@@ -7,6 +7,7 @@ import { vorauswahl } from "@/lib/gruppen";
 import { ladeAuswahl } from "@/lib/gruppen-io";
 import { startText } from "@/lib/infomail";
 import { ladeMailKonfiguration } from "@/lib/mail-konfiguration-io";
+import { MitteilungErledigt } from "@/components/mitteilung-erledigt";
 import { Hinweis } from "@/components/ui/hinweis";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
 import { InfomailEditor } from "./infomail-editor";
@@ -51,7 +52,12 @@ export default async function InfomailSchreibenSeite({ searchParams }: { searchP
           </Hinweis>
         )}
         {zumAbend && (
-          <Hinweis ton="info" titel="Der Entwurf steht." className="mb-6">
+          <Hinweis
+            ton="info"
+            titel="Der Entwurf steht."
+            className="mb-6"
+            aktion={zumAbend.offen ? <MitteilungErledigt stand={zumAbend.stand} danach="/verwaltung/stundenplan" /> : undefined}
+          >
             Bitte lesen, ergänzen und dann senden. Ausgewählt sind alle Teilnehmer des Semesters{zumAbend.dozentIds.length === 0 ? "" : zumAbend.dozentIds.length === 1 ? " und der Dozent dieses Abends" : " und die Dozenten dieses Abends"}.
           </Hinweis>
         )}
@@ -59,6 +65,7 @@ export default async function InfomailSchreibenSeite({ searchParams }: { searchP
           daten={daten}
           vorgewaehlt={vorgewaehlt}
           ausMerkliste={an === "auswahl"}
+          mitteilung={vorlage ? undefined : zumAbend?.stand}
           start={{ betreff: entwurf?.betreff ?? "", text: entwurf?.text ?? startText(absender) }}
           ich={{ vorname: benutzer.vorname, nachname: benutzer.nachname, email: benutzer.email }}
           absender={smtp ? `${smtp.absenderName} <${smtp.absenderAdresse}>` : null}

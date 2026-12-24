@@ -8,7 +8,7 @@ import { alsTagText, deutscherTag } from "@/lib/semester";
 import { zahl } from "@/lib/einstellungen";
 import { dienstageImSemester, nochNichtDabei, quoteJeTeilnahme, terminText, vorschlagAbende } from "@/lib/stundenplan";
 import { FERIEN_BIS } from "@/lib/ferien";
-import { verlegtText, vorschlagNachholtag } from "@/lib/abend-aenderung";
+import { offeneMitteilungen, verlegtText, vorschlagNachholtag } from "@/lib/abend-aenderung";
 import { findetStatt } from "@/lib/termin-filter";
 import { terminVergangen } from "@/lib/selbstbestaetigung";
 import { ladeDozenten } from "@/lib/honorar-io";
@@ -25,6 +25,14 @@ import type { AbendAnzeige, SemesterRahmen } from "./typen";
 
 export const metadata = { title: "Unterricht" };
 export const dynamic = "force-dynamic";
+
+/** Die Einheit eines Abends, zu der eine E-Mail gehört: zuerst die, deren E-Mail noch fehlt. */
+function mailZu(einheiten: { id: string; abgesagtAm: Date | null; verlegtVon: Date | null }[], fehlt: ReadonlySet<string>): AbendAnzeige["mail"] {
+  const offen = einheiten.find((e) => fehlt.has(e.id));
+  if (offen) return { terminId: offen.id, fehlt: true };
+  const geaendert = einheiten.find((e) => e.abgesagtAm || e.verlegtVon);
+  return geaendert ? { terminId: geaendert.id, fehlt: false } : null;
+}
 
 /**
  * Unterricht (früher „Stundenplan“): die Abende eines Semesters als Liste mit
@@ -85,6 +93,9 @@ export default async function StundenplanSeite({
         dozent: { select: { vorname: true, nachname: true } },
         abgesagtAm: true,
         verlegtVon: true,
+        zuletztVon: true,
+        bekanntBeginn: true,
+        bekanntAbgesagt: true,
         aenderungHinweis: true,
         onlineLink: true,
         aufzeichnungLink: true,
@@ -132,12 +143,19 @@ export default async function StundenplanSeite({
   }
 
   const jetzt = new Date();
+  const mailHref =
+    teilnehmer.length > 0 && hatRecht(benutzer, RECHT.MAIL_VERTEILER_SENDEN) ? `/verwaltung/emails/neu?an=semester:${semester.id}` : null;
+  const mitteilungen = mailHref
+    ? offeneMitteilungen(termineRoh.map((t) => ({ ...t, fach: t.kurseinheit?.fach.bezeichnung ?? null })), jetzt)
+    : [];
+  const mailFehlt = new Set(mitteilungen.flatMap((m) => m.stand.map((s) => s.id)));
   const abende: AbendAnzeige[] = gruppiereAbende(termineRoh, jetzt).map((abend) => ({
     tag: abend.tag,
     titel: abendTitel(abend.datum),
     nummer: abend.nummer,
     markierung: abend.markierung,
     pause: abend.pauseDavor > 0 ? pauseText(abend.pauseDavor) : null,
+    mail: mailZu(abend.einheiten, mailFehlt),
     einheiten: abend.einheiten.map((t) => {
       const nichtDabei = nochNichtDabei(t, teilnehmer, anwesenheit);
       // Nur, wer noch zur Liste gehört: Eine Abmeldung vom Semester zählt nicht zusätzlich.
@@ -150,6 +168,7 @@ export default async function StundenplanSeite({
       kurz: tagKurz(t.beginn),
       zeit: zeitspanne(t.beginn, t.ende),
       beginn: uhrzeit(t.beginn),
+      ende: t.ende ? uhrzeit(t.ende) : null,
       fach: t.kurseinheit?.fach.bezeichnung ?? null,
       thema: t.thema,
       kurseinheitId: t.kurseinheitId,
@@ -192,7 +211,8 @@ export default async function StundenplanSeite({
     naechstes: naechstes ? { bezeichnung: naechstes.bezeichnung, start: alsTagText(naechstes.start) } : null,
     onlineLink: semester.onlineLink,
     belegt,
-    vorschlagTag: vorschlagNachholtag(grenzen, belegt, heute) ?? "",
+    // Auch abgesagte Tage sind vergeben — sonst schlüge „Nachholen“ den Tag vor, der gerade ausfällt.
+    vorschlagTag: vorschlagNachholtag(grenzen, vorhandene.map((v) => v.tag), heute) ?? "",
     dienstage: dienstage.map((d) => ({
       ...d,
       text: abendTitel(new Date(`${d.tag}T12:00:00Z`)),
@@ -228,9 +248,8 @@ export default async function StundenplanSeite({
         dozenten={dozenten}
         anwesenheit={anwesenheit}
         darfHonorar={hatRecht(benutzer, RECHT.HONORAR_ABRECHNEN)}
-        mailHref={
-          teilnehmer.length > 0 && hatRecht(benutzer, RECHT.MAIL_VERTEILER_SENDEN) ? `/verwaltung/emails/neu?an=semester:${semester.id}` : null
-        }
+        mailHref={mailHref}
+        mitteilungen={mitteilungen}
       >
         {abende.length > 0 && (
           <section aria-labelledby="quote-titel" className="mt-8">

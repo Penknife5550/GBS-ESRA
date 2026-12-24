@@ -13,10 +13,16 @@ import { join } from "path";
 import {
   abrechnungsSperre,
   aenderungsMail,
+  belegtText,
+  eintraegeFrage,
   kommendeAenderungen,
+  merkeBekannt,
+  offeneMitteilungen,
   pruefeLink,
   pruefeTag,
   tagHinweis,
+  ueberschneidet,
+  zeitNach,
   uebrigeHinweise,
   verlegtText,
   verschiebe,
@@ -70,7 +76,9 @@ console.log("\n1. Kein abgesagter Abend zählt mit: alle Abfragen im Quelltext")
   const AUSNAHMEN: [string, RegExp, string][] = [
     ["src/lib/stundenplan-io.ts", /where: \{ semesterId \}, select: \{ beginn: true \}/, "Anlegen: Ein abgesagter Abend belegt seinen Tag"],
     ["src/lib/abend-aenderung-io.ts", /where: \{ id: \{ in: ids \} \}/, "Ändern: gerade die abgesagten müssen gefunden werden"],
-    ["src/lib/abend-aenderung-io.ts", /where: \{ semesterId: termin\.semesterId \},\s+orderBy/, "E-Mail zur Absage: Sie ist der Anlass"],
+    ["src/lib/abend-aenderung-io.ts", /where: \{ semesterId \}, orderBy: \{ beginn: "asc" \}, select: MAIL_SELECT/, "E-Mail zur Absage: Sie ist der Anlass"],
+    ["src/lib/leistung-io.ts", /where: \{ dozentId, kurseinheitId: \{ not: null \} \}[\s\S]*abgesagtAm: true/, "Noten des Dozenten: ausgefallene Fächer nur, wenn es schon Noten gibt"],
+    ["src/lib/leistung-io.ts", /where: \{ dozentId, kurseinheitId, semesterId \}[\s\S]*abgesagtAm: true/, "Noten des Dozenten speichern: dieselbe Regel"],
     ["src/lib/abend-aenderung-io.ts", /count\(\{ where: \{ semesterId: e\.semesterId \} \}\)/, "Reihenfolge beim Anlegen"],
     ["src/app/verwaltung/stundenplan/page.tsx", /abgesagtAm: true/, "Seite „Unterricht“ zeigt „fällt aus“; Quote über findetStatt"],
     ["src/app/meine-daten/daten.ts", /abgesagtAm: true/, "Teilnehmer lesen „fällt aus“; Quote kommt aus dem Lader"],
@@ -137,8 +145,8 @@ console.log("\n4. Links nach Teams");
 console.log("\n5. Verlegen");
 {
   const abend = [
-    { id: "a", beginn: am("2026-10-06 19:00"), ende: am("2026-10-06 20:10"), verlegtVon: null },
-    { id: "b", beginn: am("2026-10-06 20:20"), ende: am("2026-10-06 21:30"), verlegtVon: null },
+    { id: "a", beginn: am("2026-10-06 19:00"), ende: am("2026-10-06 20:10"), verlegtVon: null, zuletztVon: null },
+    { id: "b", beginn: am("2026-10-06 20:20"), ende: am("2026-10-06 21:30"), verlegtVon: null, zuletztVon: null },
   ];
   const neu = verschiebe(abend, am("2026-12-08 18:30"));
   pruefe(
@@ -149,6 +157,7 @@ console.log("\n5. Verlegen");
   pruefe("der ursprüngliche Termin steht dabei", neu[0].verlegtVon?.getTime() === abend[0].beginn.getTime());
   const noch = verschiebe(neu, am("2026-12-15 19:00"));
   pruefe("nach dem zweiten Verlegen steht noch immer der allererste Termin da", noch[0].verlegtVon?.getTime() === abend[0].beginn.getTime());
+  pruefe("und daneben der, der bis eben galt", noch[0].zuletztVon?.getTime() === neu[0].beginn.getTime());
   const zurueck = verschiebe(noch, abend[0].beginn);
   pruefe("zurück am alten Termin ist der Vermerk weg", zurueck.every((n) => n.verlegtVon === null), zurueck);
 
@@ -159,6 +168,8 @@ console.log("\n5. Verlegen");
   pruefe("mehr als 60 Tage danach nicht mehr", "fehler" in pruefeTag("2027-01-31", semester) && !("fehler" in pruefeTag("2027-01-30", semester)));
 
   pruefe("Vorschlag: der nächste freie Dienstag, ohne Ferien und belegte Tage", vorschlagNachholtag(semester, ["2026-10-13", "2026-11-03"], "2026-10-06") === "2026-11-10");
+  const planSeite = readFileSync("src/app/verwaltung/stundenplan/page.tsx", "utf8");
+  pruefe("auch der gerade abgesagte Tag gilt für den Vorschlag als belegt", /vorschlagNachholtag\(grenzen, vorhandene\.map\(\(v\) => v\.tag\), heute\)/.test(planSeite) && vorschlagNachholtag(semester, ["2026-10-13"], "2026-10-06") === "2026-11-03");
   pruefe("vor dem Semester beginnt der Vorschlag mit dem ersten Dienstag", vorschlagNachholtag(semester, [], "2026-07-01") === "2026-09-15");
   pruefe("ist alles belegt, geht es nach dem Semesterende weiter", vorschlagNachholtag(semester, ["2026-12-01"], "2026-11-30") === "2026-12-08");
   pruefe("lange nach dem Semester gibt es keinen Vorschlag", vorschlagNachholtag(semester, [], "2027-06-01") === null);
@@ -173,10 +184,29 @@ console.log("\n5. Verlegen");
   pruefe("zu einem gewöhnlichen Dienstag steht nichts", tagHinweis("2026-11-17", semester, []) === null);
 }
 
+console.log("\n5b. Zwei Einheiten zur selben Zeit");
+{
+  const z = (beginn: string, ende: string | null) => ({ beginn: am(`2026-10-13 ${beginn}`), ende: ende ? am(`2026-10-13 ${ende}`) : null });
+  const abend = z("19:00", "21:30");
+  pruefe("mitten hinein geht nicht, auch wenn der Beginn ein anderer ist", ueberschneidet(abend, z("19:30", "20:40")) && ueberschneidet(z("18:30", "19:10"), abend) && ueberschneidet(z("18:00", "22:00"), abend));
+  pruefe("direkt danach oder davor schon", !ueberschneidet(abend, z("21:30", "22:15")) && !ueberschneidet(z("18:00", "19:00"), abend));
+  pruefe("ohne Ende gilt eine Unterrichtsstunde", ueberschneidet(z("19:00", null), z("19:40", null)) && !ueberschneidet(z("19:00", null), z("19:45", null)));
+  const vorgabe = (...enden: (string | null)[]) => Object.values(zeitNach(enden.map((ende) => ({ ende })))).join("–");
+  pruefe(
+    "eine weitere Einheit schließt an und dauert mindestens eine Unterrichtsstunde",
+    vorgabe() === "19:00–21:30" && vorgabe("20:10") === "20:10–21:30" && vorgabe("20:00", "21:15") === "21:15–22:00" && vorgabe("21:30") === "21:30–22:15" && vorgabe(null) === "19:00–21:30" && vorgabe("23:30") === "23:30–23:59",
+    [vorgabe("20:00", "21:15"), vorgabe("23:30")],
+  );
+  const text = belegtText({ ...abend, fach: "Dogmatik" });
+  pruefe("die Meldung nennt die andere Einheit und den Ausweg", text.includes("Dienstag, 13. Oktober, 19:00 bis 21:30 Uhr, Dogmatik") && text.includes("Ende"), text);
+}
+
 console.log("\n6. Abgerechnete Abende");
 pruefe("nicht abgerechnet: frei", abrechnungsSperre(null) === null);
 pruefe("offene Abrechnung: erst stornieren", abrechnungsSperre("OFFEN")?.includes("stornieren") === true);
 pruefe("freigegeben oder ausgezahlt: nicht mehr zu ändern", ["FREIGEGEBEN", "AUSGEZAHLT"].every((s) => abrechnungsSperre(s as "FREIGEGEBEN")?.includes("nicht mehr ändern")));
+
+pruefe("hängt an einem ausgefallenen Abend ein Eintrag, wird gefragt und gesagt, dass er verschwindet", eintraegeFrage(1).includes("1 Eintrag") && eintraegeFrage(3).includes("3 Einträge") && eintraegeFrage(3).includes("gelöscht"));
 
 console.log("\n7. Der Plan der Schule");
 {
@@ -199,7 +229,7 @@ console.log("\n7. Der Plan der Schule");
 
 console.log("\n8. Was Teilnehmer und Dozent lesen");
 {
-  const leer = { fach: "Dogmatik", abgesagtAm: null, verlegtVon: null, aenderungHinweis: null };
+  const leer = { fach: "Dogmatik", abgesagtAm: null, verlegtVon: null, zuletztVon: null, aenderungHinweis: null };
   const jetzt = am("2026-10-01 08:00");
   const ganz = kommendeAenderungen(
     [
@@ -234,20 +264,46 @@ console.log("\n8. Was Teilnehmer und Dozent lesen");
   );
   const zeit = kommendeAenderungen([{ ...leer, id: "1", beginn: am("2026-10-06 18:00"), verlegtVon: am("2026-10-06 19:00") }], jetzt);
   pruefe("nur eine andere Uhrzeit", zeit[0]?.satz === "Dienstag, 6. Oktober: Beginn um 18:00 Uhr statt um 19:00 Uhr", zeit);
+  const spaeter = kommendeAenderungen(
+    [{ ...leer, id: "1", beginn: am("2026-10-06 19:00") }, { ...leer, id: "2", fach: "Homiletik", beginn: am("2026-10-06 20:45"), verlegtVon: am("2026-10-06 20:15") }],
+    jetzt,
+  );
+  pruefe("rückt nur die zweite Einheit, steht das Fach dabei — nicht der ganze Abend", spaeter.length === 1 && spaeter[0].satz === "Dienstag, 6. Oktober: Homiletik beginnt um 20:45 Uhr statt um 20:15 Uhr", spaeter);
+  const zweimal = [{ ...leer, id: "1", beginn: am("2026-10-20 19:00"), verlegtVon: am("2026-10-06 19:00"), zuletztVon: am("2026-10-13 19:00") }];
+  pruefe(
+    "zweimal verlegt: Wer mit dem Termin dazwischen rechnet, liest es auch",
+    kommendeAenderungen(zweimal, am("2026-10-05 08:00"))[0]?.satz === "Dienstag, 6. Oktober: Der Unterricht ist verlegt auf Dienstag, 20. Oktober, 19:00 Uhr" &&
+      kommendeAenderungen(zweimal, am("2026-10-08 08:00"))[0]?.satz === "Dienstag, 13. Oktober: Der Unterricht ist verlegt auf Dienstag, 20. Oktober, 19:00 Uhr" &&
+      kommendeAenderungen(zweimal, am("2026-10-14 08:00")).length === 0,
+    kommendeAenderungen(zweimal, am("2026-10-08 08:00")),
+  );
+  const nachgeholt = [{ ...leer, id: "1", beginn: am("2026-10-13 18:00"), verlegtVon: am("2026-10-06 19:00"), zuletztVon: am("2026-10-13 19:00") }];
+  pruefe("erst verlegt, dann eine andere Uhrzeit am neuen Tag", kommendeAenderungen(nachgeholt, am("2026-10-08 08:00"))[0]?.satz === "Dienstag, 13. Oktober: Beginn um 18:00 Uhr statt um 19:00 Uhr", kommendeAenderungen(nachgeholt, am("2026-10-08 08:00")));
+  const beides = kommendeAenderungen(
+    [{ ...leer, id: "1", beginn: am("2026-10-06 19:00"), abgesagtAm: jetzt }, { ...leer, id: "2", fach: "Homiletik", beginn: am("2026-10-13 20:20"), verlegtVon: am("2026-10-06 20:20") }],
+    jetzt,
+  );
+  pruefe("eine Einheit fällt aus, die andere ist verlegt: keine sagt „der Unterricht“", beides.length === 2 && beides.every((b) => !b.satz.includes("Der Unterricht")), beides);
   pruefe("am Abend selbst steht, woher er kommt", verlegtText(am("2026-10-06 19:00"), am("2026-12-08 19:00")) === "verlegt vom Dienstag, 6. Oktober");
 }
 
 console.log("\n9. Die vorbereitete E-Mail");
+let laufend = 0;
+/** Eine Einheit mit dem Stand, den die Teilnehmer kennen (`kannten`), wenn er noch nicht mitgeteilt ist. */
+const e = (beginn: string, ende: string, fach: string, mehr: Partial<MailEinheit> & { kannten?: string } = {}): MailEinheit => {
+  const { kannten, ...rest } = mehr;
+  return {
+    id: String(++laufend), beginn: am(beginn), ende: am(`${beginn.split(" ")[0]} ${ende}`), fach, abgesagtAm: null, verlegtVon: null, zuletztVon: null,
+    aenderungHinweis: null, bekanntBeginn: kannten ? am(kannten) : null, bekanntAbgesagt: false, ...rest,
+  };
+};
+const absagt = am("2026-10-05 12:00");
 {
-  const e = (beginn: string, ende: string, fach: string, mehr: Partial<MailEinheit> = {}): MailEinheit => ({
-    beginn: am(beginn), ende: am(ende), fach, verlegtVon: null, abgesagt: false, hinweis: null, ...mehr,
-  });
-  const absage = aenderungsMail({
-    betroffen: [e("2026-10-06 19:00", "2026-10-06 21:30", "Dogmatik", { abgesagt: true, hinweis: "Wir holen den Abend nach." })],
-    bleiben: [],
-    naechsterAbend: am("2026-10-13 19:00"),
-    absender: "Karin Muster",
-  });
+  const jetzt = am("2026-10-05 12:00");
+  const mail = (alle: MailEinheit[], welche = alle[0]) => aenderungsMail({ alle, terminId: welche.id, absender: "Karin Muster", jetzt });
+  const naechster = e("2026-10-13 19:00", "21:30", "Dogmatik");
+
+  const absage = mail([e("2026-10-06 19:00", "21:30", "Dogmatik", { abgesagtAm: absagt, kannten: "2026-10-06 19:00", aenderungHinweis: "Wir holen den Abend nach." }), naechster]);
   pruefe("Absage: Betreff sagt alles", absage?.betreff === "Unterricht am Dienstag, 6. Oktober fällt aus", absage?.betreff);
   pruefe(
     "Absage: Anrede, Satz, Hinweis, nächster Abend, Gruß",
@@ -256,22 +312,75 @@ console.log("\n9. Die vorbereitete E-Mail");
         "Der nächste Abend ist am Dienstag, 13. Oktober um 19:00 Uhr.\n\nViele Grüße\nKarin Muster",
     absage?.text,
   );
-  const teil = aenderungsMail({
-    betroffen: [e("2026-10-06 19:00", "2026-10-06 20:10", "Dogmatik", { abgesagt: true })],
-    bleiben: [e("2026-10-06 20:20", "2026-10-06 21:30", "Homiletik")],
-    naechsterAbend: am("2026-10-13 19:00"),
-    absender: "K",
-  });
-  pruefe("Teilabsage: Es steht da, was ausfällt und was bleibt", teil?.text.includes("fällt aus: Dogmatik (19:00 bis 20:10 Uhr)") === true && teil.text.includes("Wie geplant findet statt: Homiletik (20:20 bis 21:30 Uhr)"), teil?.text);
-  const verlegung = aenderungsMail({
-    betroffen: [e("2026-12-08 19:00", "2026-12-08 21:30", "Dogmatik", { verlegtVon: am("2026-10-06 19:00") })],
-    bleiben: [],
-    naechsterAbend: null,
-    absender: "K",
-  });
+  const teil = mail([e("2026-10-06 19:00", "20:10", "Dogmatik", { abgesagtAm: absagt }), e("2026-10-06 20:20", "21:30", "Homiletik"), naechster]);
+  pruefe("Teilabsage: Es steht da, was ausfällt und was bleibt", teil?.betreff === "Dienstag, 6. Oktober: ein Teil des Unterrichts fällt aus" && teil.text.includes("fällt aus: Dogmatik (19:00 bis 20:10 Uhr)") && teil.text.includes("Wie geplant findet statt: Homiletik (20:20 bis 21:30 Uhr)") && !teil.text.includes("nächste Abend"), teil);
+
+  const verlegung = mail([e("2026-12-08 19:00", "21:30", "Dogmatik", { verlegtVon: am("2026-10-06 19:00") })]);
   pruefe("Verlegung: alter und neuer Termin", verlegung?.betreff === "Unterricht am Dienstag, 6. Oktober ist verlegt" && verlegung.text.includes("Dienstag, 8. Dezember, 19:00 bis 21:30 Uhr: Dogmatik"), verlegung);
-  pruefe("Verlegung: Weg zum Abmelden", verlegung?.text.includes("unter „Abende“") === true);
-  pruefe("ohne Absage oder Verlegung gibt es keinen Entwurf", aenderungsMail({ betroffen: [e("2026-10-06 19:00", "2026-10-06 21:30", "Dogmatik")], bleiben: [], naechsterAbend: null, absender: "K" }) === null);
+  pruefe("Verlegung: Weg zum Abmelden, und dass die alte Abmeldung nicht mehr gilt", verlegung?.text.includes("unter „Abende“") === true && verlegung.text.includes("Eine Abmeldung vom alten Termin gilt nicht mehr."));
+  const teilVerlegt = mail([e("2026-10-13 20:20", "21:30", "Homiletik", { verlegtVon: am("2026-10-06 20:20") }), e("2026-10-06 19:00", "20:10", "Dogmatik")]);
+  pruefe(
+    "Teilverlegung: Betreff und Text sagen „ein Teil“, und was am alten Tag bleibt",
+    teilVerlegt?.betreff === "Dienstag, 6. Oktober: ein Teil des Unterrichts ist verlegt" &&
+      teilVerlegt.text.includes("ein Teil des Unterrichts vom Dienstag, 6. Oktober findet an einem anderen Tag statt:") &&
+      teilVerlegt.text.includes("Am Dienstag, 6. Oktober findet wie geplant statt: Dogmatik (19:00 bis 20:10 Uhr)."),
+    teilVerlegt,
+  );
+  const uhr = mail([e("2026-10-06 20:45", "21:55", "Homiletik", { verlegtVon: am("2026-10-06 20:15") }), e("2026-10-06 19:00", "20:10", "Dogmatik")]);
+  pruefe(
+    "neue Uhrzeit nur für die zweite Einheit: Niemand kommt deshalb zur ersten zu spät",
+    uhr?.betreff === "Dienstag, 6. Oktober: neue Uhrzeit für einen Teil des Unterrichts" &&
+      uhr.text.includes("20:45 bis 21:55 Uhr: Homiletik (bisher um 20:15 Uhr)") &&
+      uhr.text.includes("Wie geplant findet statt: Dogmatik (19:00 bis 20:10 Uhr).") &&
+      uhr.text.includes("Wer schon abgemeldet ist, bleibt es."),
+    uhr,
+  );
+  const ganzeUhr = mail([e("2026-10-06 18:30", "19:40", "Dogmatik", { verlegtVon: am("2026-10-06 19:00") }), e("2026-10-06 19:50", "21:00", "Homiletik", { verlegtVon: am("2026-10-06 20:20") })]);
+  pruefe("neue Uhrzeit für den ganzen Abend", ganzeUhr?.betreff === "Unterricht am Dienstag, 6. Oktober: neue Uhrzeit" && ganzeUhr.text.includes("beginnt um 18:30 Uhr statt um 19:00 Uhr."), ganzeUhr);
+
+  const zweimal = { verlegtVon: am("2026-10-06 19:00"), zuletztVon: am("2026-10-13 19:00") };
+  pruefe("zweite Verlegung nach der E-Mail: Alle rechnen mit dem 13.", mail([e("2026-10-20 19:00", "21:30", "Dogmatik", { ...zweimal, kannten: "2026-10-13 19:00" })])?.betreff === "Unterricht am Dienstag, 13. Oktober ist verlegt");
+  pruefe("zweite Verlegung vor der E-Mail: Vom 13. weiß noch niemand", mail([e("2026-10-20 19:00", "21:30", "Dogmatik", { ...zweimal, kannten: "2026-10-06 19:00" })])?.betreff === "Unterricht am Dienstag, 6. Oktober ist verlegt");
+  const ersatz = mail([e("2026-10-13 19:00", "21:30", "Dogmatik", { abgesagtAm: absagt, verlegtVon: am("2026-10-06 19:00"), kannten: "2026-10-06 19:00" })]);
+  pruefe("verlegt, nicht mitgeteilt und dann abgesagt: alter Tag und Ersatztermin", ersatz?.betreff === "Unterricht am Dienstag, 6. Oktober fällt aus" && ersatz.text.includes("Auch der Ersatztermin am Dienstag, 13. Oktober findet nicht statt."), ersatz);
+  const nachholen = mail([e("2026-10-13 19:00", "21:30", "Dogmatik", { verlegtVon: am("2026-10-06 19:00"), kannten: "2026-10-06 19:00", bekanntAbgesagt: true })]);
+  pruefe("nachgeholt nach verschickter Absage", nachholen?.betreff === "Unterricht vom Dienstag, 6. Oktober wird nachgeholt" && nachholen.text.includes("Dienstag, 13. Oktober, 19:00 bis 21:30 Uhr"), nachholen);
+  const doch = mail([e("2026-10-06 19:00", "21:30", "Dogmatik", { kannten: "2026-10-06 19:00", bekanntAbgesagt: true })]);
+  pruefe("„Findet doch statt“ nach verschickter Absage", doch?.betreff === "Unterricht am Dienstag, 6. Oktober findet doch statt" && doch.text.includes("findet doch statt:"), doch);
+  const schonWeg = mail([e("2026-10-06 20:20", "21:30", "Homiletik", { abgesagtAm: absagt, kannten: "2026-10-06 20:20" }), e("2026-10-13 19:00", "20:10", "Dogmatik", { verlegtVon: am("2026-10-06 19:00") })]);
+  pruefe("was längst verlegt und mitgeteilt ist, macht die Absage des Rests nicht zur halben", schonWeg?.betreff === "Unterricht am Dienstag, 6. Oktober fällt aus", schonWeg?.betreff);
+  pruefe("ohne Absage oder Verlegung gibt es keinen Entwurf", mail([naechster]) === null);
+}
+
+console.log("\n9b. Die Erinnerung, dass die E-Mail noch fehlt");
+{
+  const jetzt = am("2026-10-05 12:00");
+  const sechster = { beginn: am("2026-10-06 19:00"), abgesagtAm: null, bekanntBeginn: null, bekanntAbgesagt: false };
+  const abgesagt = merkeBekannt(sechster, { beginn: sechster.beginn, abgesagt: true });
+  pruefe("Absagen: gemerkt wird, dass alle noch mit dem Abend rechnen", abgesagt.bekanntBeginn?.getTime() === sechster.beginn.getTime() && !abgesagt.bekanntAbgesagt);
+  pruefe("sofort zurückgenommen: nichts zu sagen", merkeBekannt({ ...abgesagt, beginn: sechster.beginn, abgesagtAm: jetzt }, { beginn: sechster.beginn, abgesagt: false }).bekanntBeginn === null);
+  pruefe("nach der E-Mail zurückgenommen: wieder etwas zu sagen", merkeBekannt({ ...sechster, abgesagtAm: jetzt }, { beginn: sechster.beginn, abgesagt: false }).bekanntAbgesagt);
+  const vertippt = merkeBekannt(sechster, { beginn: am("2026-10-13 19:00"), abgesagt: false });
+  const berichtigt = merkeBekannt({ ...vertippt, beginn: am("2026-10-13 19:00"), abgesagtAm: null }, { beginn: am("2026-10-20 19:00"), abgesagt: false });
+  pruefe("zweimal verlegt ohne E-Mail: Es zählt der Tag, den alle kennen", berichtigt.bekanntBeginn?.getTime() === sechster.beginn.getTime());
+  pruefe("und zurück am alten Tag ist nichts mehr offen", merkeBekannt({ ...berichtigt, beginn: am("2026-10-20 19:00"), abgesagtAm: null }, { beginn: sechster.beginn, abgesagt: false }).bekanntBeginn === null);
+  pruefe("Absage mitgeteilt, verlegt, wieder abgesagt: Es bleibt bei der Absage", merkeBekannt({ beginn: am("2026-10-13 19:00"), abgesagtAm: null, bekanntBeginn: sechster.beginn, bekanntAbgesagt: true }, { beginn: am("2026-10-13 19:00"), abgesagt: true }).bekanntBeginn === null);
+
+  const spaet = e("2026-11-10 19:00", "21:30", "Dogmatik", { kannten: "2026-11-03 19:00", verlegtVon: am("2026-11-03 19:00") });
+  const frueh = [
+    e("2026-10-06 19:00", "20:10", "Dogmatik", { abgesagtAm: absagt, kannten: "2026-10-06 19:00" }),
+    e("2026-10-06 20:20", "21:30", "Homiletik", { abgesagtAm: absagt, kannten: "2026-10-06 20:20" }),
+  ];
+  const offen = offeneMitteilungen([spaet, ...frueh, e("2026-10-13 19:00", "21:30", "Dogmatik", { abgesagtAm: absagt })], jetzt);
+  pruefe("ein Abend steht einmal da, der nächstliegende zuerst, der mitgeteilte gar nicht", offen.map((o) => o.satz).join(" | ") === "Unterricht am Dienstag, 6. Oktober fällt aus | Unterricht am Dienstag, 3. November ist verlegt", offen);
+  pruefe("mit dem Stand beider Einheiten, damit nur er als mitgeteilt gilt", offen[0]?.stand.length === 2 && offen[0].stand.every((s) => s.abgesagt) && offen[0].stand[0].beginn === "2026-10-06T17:00:00.000Z", offen[0]);
+  pruefe("ist alles vorbei, wird nicht mehr erinnert", offeneMitteilungen(frueh, am("2026-10-06 22:00")).length === 0);
+  pruefe("der alte Tag ist vorbei, der neue nicht: Die E-Mail nützt noch", offeneMitteilungen([spaet], am("2026-11-04 08:00")).length === 1);
+
+  const infomail = readFileSync("src/lib/infomail-io.ts", "utf8");
+  pruefe("erledigt ist es erst, wenn die E-Mail an alle Teilnehmer geht", /mitgeteilt = await erreichtAlleTeilnehmer\([^)]*\);\s+if \(mitgeteilt\) await schliesseMitteilung/.test(infomail));
+  const io = readFileSync("src/lib/abend-aenderung-io.ts", "utf8");
+  pruefe("verschickt wird nichts von selbst", !/sendeMail|legeInfomailAn|versende/.test(io));
 }
 
 console.log("\n10. „Ich kann nicht kommen“: ohne Grund, ohne Spur im Protokoll");
@@ -282,6 +391,8 @@ console.log("\n10. „Ich kann nicht kommen“: ohne Grund, ohne Spur im Protoko
   pruefe("gespeichert wird nur, wer, welcher Abend und wann", felder.join() === "terminId,termin,teilnahmeId,teilnahme,erstelltAm", felder);
   const route = readFileSync("src/app/api/meine-daten/abmeldung/route.ts", "utf8");
   pruefe("die Route nimmt kein weiteres Feld an, auch keinen Grund", /z\.object\(\{ terminId: z\.string\(\)\.uuid\(\), kommt: z\.boolean\(\) \}\)\.strict\(\)/.test(route));
+  const schule = readFileSync("src/app/api/stundenplan/abmeldung/route.ts", "utf8");
+  pruefe("auch die Schule gibt keinen Grund an und braucht ihr Recht", /kommt: z\.boolean\(\) \}\)\.strict\(\)/.test(schule) && /RECHT\.SEMESTER_VERWALTEN/.test(schule));
   pruefe("sie wirkt nur auf die angemeldete Person", /setzeAbmeldung\(benutzer\.id,/.test(route) && /RECHT\.PERSON_BEARBEITEN_EIGENE/.test(route));
   const io = readFileSync("src/lib/abend-aenderung-io.ts", "utf8");
   const teil = io.slice(io.indexOf("export async function setzeAbmeldung"), io.indexOf("export async function raeumeAbmeldungenAuf"));
@@ -301,7 +412,7 @@ console.log("\n11. Links und Freitext gehören nicht ins Protokoll");
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 71;
+const ERWARTET = 105;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

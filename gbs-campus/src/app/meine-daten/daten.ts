@@ -31,6 +31,7 @@ export type MeinAbend = {
   /** Abgesagt: Der Abend zählt nicht und lässt sich nicht bestätigen. */
   abgesagtAm: Date | null;
   verlegtVon: Date | null;
+  zuletztVon: Date | null;
   /** Der Satz der Schule zu Absage oder Verlegung. */
   aenderungHinweis: string | null;
   /** Der eigene Link des Abends, sonst der des Semesters. */
@@ -82,6 +83,7 @@ export async function ladeMeineSemester(personId: string, jetzt: Date): Promise<
         thema: true,
         abgesagtAm: true,
         verlegtVon: true,
+        zuletztVon: true,
         aenderungHinweis: true,
         onlineLink: true,
         aufzeichnungLink: true,
@@ -117,6 +119,7 @@ export async function ladeMeineSemester(personId: string, jetzt: Date): Promise<
           istZuEnde: einheitVorbei(termin.beginn, termin.ende, jetzt),
           abgesagtAm: termin.abgesagtAm,
           verlegtVon: termin.verlegtVon,
+          zuletztVon: termin.zuletztVon,
           aenderungHinweis: termin.aenderungHinweis,
           onlineLink: termin.onlineLink ?? t.semester.onlineLink,
           aufzeichnungLink: termin.aufzeichnungLink,

@@ -151,7 +151,7 @@ export function AnwesenheitAbschnitt({
                           ? "selbst bestätigt"
                           : "von der Schule erfasst"
                         : einheit.abgemeldet
-                          ? "Sie hatten sich abgemeldet"
+                          ? "Sie waren abgemeldet"
                           : null;
                   const unterzeile = [einheit.thema, einheit.aenderung, herkunft].filter(Boolean).join(" · ");
                   return (

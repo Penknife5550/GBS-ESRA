@@ -201,6 +201,12 @@ Findet sie den Text in der Akte?
 „Der Dozent für nächsten Dienstag ist ausgefallen. Der Abend fällt aus und wird später nachgeholt.“ — Findet sie Unterricht
 und dort „…“ am Abend? Ist klar, dass die E-Mail erst rausgeht, wenn sie „Senden“ drückt? Danach am Handy als
 Teilnehmer: Ist auf den ersten Blick zu sehen, dass der Abend ausfällt und wann er nachgeholt wird?
+Und: Sie sagt einen Abend ab, schreibt die E-Mail aber nicht. Findet sie auf „Heute“ die Erinnerung und versteht sie den
+Unterschied zwischen „E-Mail schreiben“ und „Keine E-Mail nötig“?
+
+**B1d-2 · Jemand ruft an.**
+„Esther ruft an, sie kann am nächsten Dienstag nicht. Trag das ein.“ — Findet sie „Jemanden abmelden“? Fragt sie nach einem
+Feld für den Grund? (Es gibt absichtlich keines.)
 
 **B1e · Eine Gruppe anlegen.**
 „Drei Leute singen im Chor. Mach daraus eine Gruppe, damit du ihnen beim nächsten Mal mit einem Klick schreiben kannst.“ —
@@ -322,7 +328,7 @@ Zusammengetragen aus [`UEBERGABE.md`](UEBERGABE.md). Der Laientest ist nur der e
 
 ### Inhalt und Daten
 - [ ] Laientest durchgeführt, Blocker-Findings behoben
-- [ ] Durchstich gegen das gebaute Image grün (Soll 918) und `npm run pruefen:db` grün — zuletzt am 24.12.2026,
+- [ ] Durchstich gegen das gebaute Image grün (Soll 922) und `npm run pruefen:db` grün — zuletzt am 24.12.2026,
   siehe [`UEBERGABE.md`](UEBERGABE.md)
 - [ ] Handprüfungen aus Teil 5 erledigt
 - [ ] Mindestens **ein Semester** in der Produktivdatenbank angelegt und als laufend gesetzt (bei leerer

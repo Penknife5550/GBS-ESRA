@@ -27,6 +27,7 @@ import {
   zuletztZeilen,
   type ZuletztEreignis,
 } from "@/lib/heute";
+import { ladeOffeneMitteilungen } from "@/lib/abend-aenderung-io";
 import { offeneErfassung } from "@/lib/stundenplan";
 import { terminVergangen } from "@/lib/selbstbestaetigung";
 import { ANMELDUNG_SICHTBAR, PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
@@ -109,6 +110,7 @@ export default async function HeuteSeite() {
     system: hatRecht(benutzer, RECHT.SYSTEM_EINSTELLUNGEN),
     audit: hatRecht(benutzer, RECHT.AUDIT_LESEN),
     eigeneErfassung: hatRecht(benutzer, RECHT.ANWESENHEIT_ERFASSEN_EIGENE),
+    infomails: hatRecht(benutzer, RECHT.MAIL_VERTEILER_SENDEN),
   };
 
   const aktuelles = await prisma.semester.findFirst({
@@ -119,7 +121,7 @@ export default async function HeuteSeite() {
   // Die Teilnahmen sind dieselbe Menge wie die Teilnehmerliste (aktiv, für das
   // Semester nicht abgemeldet); Einheiten und Anwesenheit liefern Quote und
   // offene Erfassung aus EINER Abfrage je Tabelle.
-  const [teilnahmen, termine, anwesenheiten, schwelle, offeneAnmeldungen, emailFehler, folge, ersteErinnerung, kommende] =
+  const [teilnahmen, termine, anwesenheiten, schwelle, offeneAnmeldungen, emailFehler, folge, ersteErinnerung, kommende, mitteilungen] =
     await Promise.all([
       aktuelles
         ? prisma.teilnahme.findMany({
@@ -192,6 +194,7 @@ export default async function HeuteSeite() {
             },
           })
         : Promise.resolve([]),
+      darf.infomails ? ladeOffeneMitteilungen(jetzt) : Promise.resolve([]),
     ]);
 
   // --- Anwesenheit: Quote je Teilnahme (Modell A) und offene Erfassung ------
@@ -246,6 +249,29 @@ export default async function HeuteSeite() {
       titel: wechsel.satz,
       text: wechsel.unterzeile ?? "",
       knopf: wechsel.ziel ?? { text: "Semester", href: "/verwaltung/semester" },
+    });
+  }
+
+  // Abgesagt oder verlegt, aber noch niemandem geschrieben: Sonst steht am Abend jemand vor der Tür.
+  const nichtGesagt = aufteilen(mitteilungen, HOECHSTENS_JE_ART);
+  for (const m of nichtGesagt.einzeln) {
+    aufgaben.push({
+      schluessel: `mitteilung-${m.terminId}`,
+      icon: "senden",
+      ton: "gelb",
+      titel: `E-Mail fehlt noch: ${m.satz}`,
+      text: "Im Portal steht es schon, die E-Mail an alle Teilnehmer ist vorbereitet.",
+      knopf: { text: "E-Mail schreiben", href: `/verwaltung/emails/neu?an=semester:${m.semesterId}&abend=${m.terminId}` },
+    });
+  }
+  if (nichtGesagt.rest.length > 0) {
+    aufgaben.push({
+      schluessel: "mitteilung-rest",
+      icon: "senden",
+      ton: "gelb",
+      titel: `E-Mail fehlt noch zu ${anzahl(nichtGesagt.rest.length, "weiterem geänderten Abend", "weiteren geänderten Abenden")}`,
+      text: "Zu sehen im Stundenplan des jeweiligen Semesters.",
+      knopf: { text: "Stundenplan", href: `/verwaltung/stundenplan?semester=${nichtGesagt.rest[0].semesterId}` },
     });
   }
 

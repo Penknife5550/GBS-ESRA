@@ -10,6 +10,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import type { MitgeteilterStand } from "@/lib/abend-aenderung";
 import { sendeAnfrage, type FehlerDetail } from "@/lib/api-client";
 import {
   bekommtInfomails,
@@ -59,6 +60,7 @@ export function InfomailEditor({
   daten,
   vorgewaehlt,
   ausMerkliste,
+  mitteilung,
   start,
   ich,
   absender,
@@ -69,6 +71,8 @@ export function InfomailEditor({
   vorgewaehlt: string[];
   /** Die in der Personenliste Angekreuzten übernehmen. */
   ausMerkliste: boolean;
+  /** Welche Absage oder Verlegung der Entwurf nennt; geht mit und schließt die Erinnerung daran. */
+  mitteilung?: MitgeteilterStand[];
   start: { betreff: string; text: string };
   ich: Person;
   /** „Name <Adresse>“ oder null, solange kein Mailversand eingerichtet ist. */
@@ -185,19 +189,20 @@ export function InfomailEditor({
 
   async function senden() {
     setLaeuft("senden");
-    const antwort = await sendeAnfrage<{ id: string; anzahl: number; ausgelassen: number }>("/api/infomails", {
+    const antwort = await sendeAnfrage<{ id: string; anzahl: number; ausgelassen: number; mitgeteilt?: boolean }>("/api/infomails", {
       methode: "POST",
-      rumpf: { ...werte, id: kennung, personIds: [...gewaehlt] },
+      rumpf: { ...werte, id: kennung, personIds: [...gewaehlt], mitteilung },
     });
     setLaeuft(null);
     setBlatt(null);
     if (!antwort.ok) return zeigeFehler(antwort);
     setGesendet(true);
     if (ausMerkliste) leereMerkliste();
-    const { id, anzahl, ausgelassen } = antwort.daten;
+    const { id, anzahl, ausgelassen, mitgeteilt } = antwort.daten;
     kurzmeldung.ok(
       `Die E-Mail geht jetzt an ${personenText(anzahl)}.` +
-        (ausgelassen > 0 ? ` ${personenText(ausgelassen)} ausgelassen, weil sie keine Infomails mehr bekommen.` : ""),
+        (ausgelassen > 0 ? ` ${personenText(ausgelassen)} ausgelassen, weil sie keine Infomails mehr bekommen.` : "") +
+        (mitgeteilt === false ? " Einige Teilnehmer waren nicht dabei, deshalb bleibt die Erinnerung stehen." : ""),
     );
     router.push(`/verwaltung/emails/${id}`);
   }

@@ -25,7 +25,7 @@ import {
   type LeistungWert,
 } from "@/lib/leistung";
 import { PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
-import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
+import { findetStatt, TERMIN_FINDET_STATT } from "@/lib/termin-filter";
 
 // -----------------------------------------------------------------------------
 // Ladeansichten (Matrix je Kurseinheit)
@@ -180,19 +180,60 @@ function zuKursZeilen(termine: TerminKursRoh[]): KursZeile[] {
 }
 
 /**
+ * Fächer, zu denen es in diesen Semestern schon Noten gibt. Eine Note steht auf
+ * dem Zeugnis, auch wenn alle Abende des Fachs danach abgesagt wurden — dann muss
+ * sie sich auch noch ansehen und ändern lassen. Gefragt wird nur nach Noten von
+ * Teilnahmen, die in der Matrix stehen.
+ */
+async function faecherMitNoten(semesterIds: string[], kurseinheitIds?: string[]): Promise<KursZeile[]> {
+  const noten = await prisma.leistung.findMany({
+    where: {
+      ...(kurseinheitIds ? { kurseinheitId: { in: kurseinheitIds } } : {}),
+      teilnahme: { semesterId: { in: semesterIds }, teilnahmeform: "SCHUELER", ...TEILNAHME_ZAEHLT },
+    },
+    orderBy: { kurseinheit: { sortierung: "asc" } },
+    select: {
+      kurseinheitId: true,
+      kurseinheit: KURS_SELECT.kurseinheit,
+      teilnahme: { select: { semesterId: true, semester: KURS_SELECT.semester } },
+    },
+  });
+  return zuKursZeilen(noten.map((n) => ({ ...n.teilnahme, kurseinheitId: n.kurseinheitId, kurseinheit: n.kurseinheit })));
+}
+
+/**
  * Die Kurseinheiten, die die Person als Dozent unterrichtet (`dozentId` an einem
  * ihrer Termine, Kurseinheit zugeordnet), gruppiert nach Semester (neuestes
  * zuerst) — mit aktiven Teilnehmern und bereits erfassten Noten. Streng auf
  * `dozentId` gescoped; Termine ohne Kurseinheit fallen weg (ohne Fach nichts zu
- * benoten).
+ * benoten). Fallen alle eigenen Abende eines Fachs aus, bleibt es nur stehen,
+ * wenn es schon Noten dazu gibt.
  */
 export async function ladeEigeneDozentKurseinheiten(dozentId: string): Promise<NotenSemesterGruppe[]> {
   const termine = await prisma.unterrichtstermin.findMany({
-    where: { dozentId, kurseinheitId: { not: null }, ...TERMIN_FINDET_STATT },
+    where: { dozentId, kurseinheitId: { not: null } },
     orderBy: [{ semester: { start: "desc" } }, { beginn: "asc" }],
-    select: KURS_SELECT,
+    select: { ...KURS_SELECT, abgesagtAm: true },
   });
-  return baueNotenGruppen(zuKursZeilen(termine));
+  const ausgefallen = zuKursZeilen(termine.filter((t) => !findetStatt(t)));
+  const benotet = ausgefallen.length === 0 ? [] : await faecherMitNoten(ausgefallen.map((z) => z.semesterId), ausgefallen.map((z) => z.kurseinheitId));
+  const zeigen = termine.filter(
+    (t) => findetStatt(t) || benotet.some((b) => b.semesterId === t.semesterId && b.kurseinheitId === t.kurseinheitId),
+  );
+  return baueNotenGruppen(zuKursZeilen(zeigen));
+}
+
+/** Die Fächer eines Semesters, die sich benoten lassen: unterrichtete und schon benotete. */
+async function faecherDesSemesters(semesterId: string): Promise<KursZeile[]> {
+  const [termine, benotet] = await Promise.all([
+    prisma.unterrichtstermin.findMany({
+      where: { semesterId, kurseinheitId: { not: null }, ...TERMIN_FINDET_STATT },
+      orderBy: { beginn: "asc" },
+      select: KURS_SELECT,
+    }),
+    faecherMitNoten([semesterId]),
+  ]);
+  return [...zuKursZeilen(termine), ...benotet];
 }
 
 /**
@@ -201,12 +242,7 @@ export async function ladeEigeneDozentKurseinheiten(dozentId: string): Promise<N
  * fallen weg.
  */
 export async function ladeNotenUebersicht(semesterId: string): Promise<NotenKurseinheit[]> {
-  const termine = await prisma.unterrichtstermin.findMany({
-    where: { semesterId, kurseinheitId: { not: null }, ...TERMIN_FINDET_STATT },
-    orderBy: { beginn: "asc" },
-    select: KURS_SELECT,
-  });
-  const gruppen = await baueNotenGruppen(zuKursZeilen(termine));
+  const gruppen = await baueNotenGruppen(await faecherDesSemesters(semesterId));
   return gruppen[0]?.kurseinheiten ?? [];
 }
 
@@ -247,12 +283,8 @@ export async function ladePersonNoten(personId: string, semesterId: string): Pro
 
   // Nur die Kurseinheiten DIESES Semesters + die Leistungen DIESER einen Teilnahme
   // laden — nicht die ganze Semester-Kohorte (das täte `ladeNotenUebersicht`).
-  const [termine, leistungen] = await Promise.all([
-    prisma.unterrichtstermin.findMany({
-      where: { semesterId, kurseinheitId: { not: null }, ...TERMIN_FINDET_STATT },
-      orderBy: { beginn: "asc" },
-      select: KURS_SELECT,
-    }),
+  const [zeilen, leistungen] = await Promise.all([
+    faecherDesSemesters(semesterId),
     prisma.leistung.findMany({
       where: { teilnahmeId: teilnahme.id },
       select: { kurseinheitId: true, ergebnis: true, punkte: true, note: true },
@@ -266,7 +298,7 @@ export async function ladePersonNoten(personId: string, semesterId: string): Pro
   // Dedup: ein Termin je Abend → dieselbe Kurseinheit taucht mehrfach auf.
   const gesehen = new Set<string>();
   const kurseinheiten: PersonNotenKurs[] = [];
-  for (const z of zuKursZeilen(termine)) {
+  for (const z of zeilen) {
     if (gesehen.has(z.kurseinheitId)) continue;
     gesehen.add(z.kurseinheitId);
     kurseinheiten.push({ kurseinheitId: z.kurseinheitId, fach: z.fach, titel: z.titel, wert: wertProKurs.get(z.kurseinheitId) ?? null });
@@ -380,11 +412,12 @@ export async function erfasseNoteAlsDozent({
   eintraege: LeistungEintrag[];
   headers: Headers;
 }): Promise<NotenErfassErgebnis> {
-  const eigenerAbend = await prisma.unterrichtstermin.findFirst({
-    where: { dozentId, kurseinheitId, semesterId, ...TERMIN_FINDET_STATT },
-    select: { id: true },
+  const eigene = await prisma.unterrichtstermin.findMany({
+    where: { dozentId, kurseinheitId, semesterId },
+    select: { abgesagtAm: true },
   });
-  if (!eigenerAbend) return { fehler: "fremd" };
+  const darf = eigene.some(findetStatt) || (eigene.length > 0 && (await faecherMitNoten([semesterId], [kurseinheitId])).length > 0);
+  if (!darf) return { fehler: "fremd" };
 
   const normal = normalisiereEintraege(eintraege);
   if (!normal) return { fehler: "ungueltig" };
@@ -411,7 +444,7 @@ export type NotenVerwaltenErgebnis =
 /**
  * Die Schulleitung erfasst Noten für EINE Kurseinheit in einem Semester, alle
  * Fächer (Recht NOTEN_VERWALTEN). Kein `fremd` — geprüft wird nur, dass die
- * Kurseinheit in diesem Semester überhaupt unterrichtet wird (sonst
+ * Kurseinheit in diesem Semester unterrichtet wird oder schon Noten hat (sonst
  * `kontext_fehlt`). Options-Objekt wie `erfasseNoteAlsDozent`.
  */
 export async function erfasseNote({
@@ -431,7 +464,7 @@ export async function erfasseNote({
     where: { kurseinheitId, semesterId, ...TERMIN_FINDET_STATT },
     select: { id: true },
   });
-  if (!abend) return { fehler: "kontext_fehlt" };
+  if (!abend && (await faecherMitNoten([semesterId], [kurseinheitId])).length === 0) return { fehler: "kontext_fehlt" };
 
   const normal = normalisiereEintraege(eintraege);
   if (!normal) return { fehler: "ungueltig" };

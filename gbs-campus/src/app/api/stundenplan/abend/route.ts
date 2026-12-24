@@ -12,7 +12,7 @@ const hinweis = z.string().trim().max(HINWEIS_MAX).nullish();
 const schema = z.discriminatedUnion("art", [
   z.object({ art: z.literal("absagen"), terminIds, hinweis }),
   z.object({ art: z.literal("zuruecknehmen"), terminIds }),
-  z.object({ art: z.literal("verlegen"), terminIds, hinweis, tag: z.string(), beginn: z.string() }),
+  z.object({ art: z.literal("verlegen"), terminIds, hinweis, tag: z.string(), beginn: z.string(), eintraegeLoeschen: z.boolean().optional() }),
 ]);
 
 /**
@@ -35,7 +35,14 @@ export async function POST(request: NextRequest) {
         ? await sageAbendAb({ terminIds: daten.terminIds, hinweis: daten.hinweis || null, ...wer })
         : daten.art === "zuruecknehmen"
           ? await nimmAbsageZurueck({ terminIds: daten.terminIds, ...wer })
-          : await verlegeAbend({ terminIds: daten.terminIds, tag: daten.tag, beginn: daten.beginn, hinweis: daten.hinweis || null, ...wer });
+          : await verlegeAbend({
+              terminIds: daten.terminIds,
+              tag: daten.tag,
+              beginn: daten.beginn,
+              hinweis: daten.hinweis || null,
+              eintraegeLoeschen: daten.eintraegeLoeschen,
+              ...wer,
+            });
     if ("nein" in ergebnis) return fehler(ergebnis.nein.meldung, ergebnis.nein.status);
     return erfolg(ergebnis);
   });

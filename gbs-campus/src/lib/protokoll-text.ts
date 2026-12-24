@@ -10,6 +10,7 @@
 export const AKTION_TEXT: Record<string, string> = {
   ABEND_ABGESAGT: "Unterrichtsabend abgesagt",
   ABEND_ABSAGE_ZURUECKGENOMMEN: "Absage zurückgenommen, der Abend findet statt",
+  ABEND_MITTEILUNG_NICHT_NOETIG: "Geänderter Unterrichtsabend: keine E-Mail nötig",
   ABEND_VERLEGT: "Unterrichtsabend verlegt",
   ABGEMELDET: "Abgemeldet",
   ANGEMELDET: "Mit Anmeldelink angemeldet",

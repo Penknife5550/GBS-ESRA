@@ -174,10 +174,10 @@ frisch erzeugter `ENCRYPTION_KEY` macht bereits verschlüsselte Felder unlesbar.
 | `npm run db:deploy` | Migrationen einspielen (Produktion) |
 | `npm run db:seed` | Grunddaten setzen — idempotent, mehrfach ausführbar. Semester nur bei leerer Tabelle, Einwilligungstexte nur anlegen (bei Abweichung WARNUNG; bei einer neuen Fassung setzt er `aktivBis` der älteren), Statusschalter, Rechte und Kursraster werden nachgezogen (Kursnamen nicht: die gehören der Schulleitung) |
 | `npm run db:studio` | Prisma Studio |
-| `npm run pruefen` | **2046 Prüfungen in 27 DB-freien Skripten** (Stand 24.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
+| `npm run pruefen` | **2081 Prüfungen in 27 DB-freien Skripten** (Stand 24.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
 | `npm test` | dasselbe wie `npm run pruefen` |
-| `bash scripts/durchstich.sh` | **918 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
-| `npm run pruefen:db` | 19 + 18 + 83 + 30 + 36 + 45 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript, Mailtexte, Gruppen und Infomails, Abende absagen und verlegen), **braucht** eine örtliche Datenbank |
+| `bash scripts/durchstich.sh` | **922 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
+| `npm run pruefen:db` | 19 + 18 + 83 + 30 + 36 + 70 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript, Mailtexte, Gruppen und Infomails, Abende absagen und verlegen), **braucht** eine örtliche Datenbank |
 
 Die Soll-Zahlen je Skript stehen in [`UEBERGABE.md`](UEBERGABE.md) unter „Prüfzahlen“; jedes Skript prüft
 seine eigene (`ERWARTET`), der Durchstich `SOLL` am Skriptende. Neue Prüfskripte in `scripts/pruefe-alle.ts`
@@ -523,18 +523,30 @@ Verwaltung). Gruppen pflegt, wer Personen bearbeiten darf (`PERSON_BEARBEITEN_AL
   nirgends mehr. Dafür filtert jede Abfrage, die rechnet oder Aufgaben stellt, mit `TERMIN_FINDET_STATT`
   (`src/lib/termin-filter.ts`). Wer eine neue Terminabfrage schreibt, muss sich entscheiden: Filter oder Eintrag in der
   Ausnahmeliste von `scripts/pruefe-abend-aenderung.ts`; sonst wird der Lauf rot.
-- **Verlegen und Nachholen** sind dasselbe: neuer Tag, neue Uhrzeit, `verlegtVon` merkt sich den ersten Termin. Mehrere
-  Einheiten eines Abends behalten ihren Abstand. Liegt der neue Tag nach dem Semesterende, verlängert sich das Semester
-  bis dahin (höchstens `NACHHOLFRIST_TAGE`); das Blatt sagt es vorher. Abmeldungen für den alten Tag verfallen.
+- **Verlegen und Nachholen** sind dasselbe: neuer Tag, neue Uhrzeit. `verlegtVon` merkt sich den ersten Termin, `zuletztVon`
+  den, der bis eben galt. Mehrere Einheiten eines Abends behalten ihren Abstand. Liegt der neue Tag nach dem
+  Semesterende, verlängert sich das Semester bis dahin (höchstens `NACHHOLFRIST_TAGE`); das Blatt sagt es vorher.
+  Abmeldungen für den alten Tag verfallen; ändert sich nur die Uhrzeit, bleiben sie.
+- **Überschneidungen** weist der Server ab (`ueberschneidet`; ohne Ende gelten `OHNE_ENDE_MINUTEN`), beim Verlegen,
+  Hinzufügen, Zurücknehmen und beim Ändern des Endes (`bis` in `PUT /api/stundenplan/termine/[id]`).
 - **Gesperrt** ist beides, sobald ein Honorar für den Abend abgerechnet ist (`FOR UPDATE`, wie beim Dozentenwechsel); die
   Abrechnung prüft ihrerseits noch einmal, dass kein Abend inzwischen abgesagt oder verlegt wurde. Verlegen geht außerdem
   nicht mehr, wenn Anwesenheit erfasst ist. Absagen geht dann noch („es war doch niemand da“); zurückgenommen gilt die
-  erfasste Anwesenheit wieder.
+  erfasste Anwesenheit wieder. Wird ein solcher Abend nachgeholt, löscht `eintraegeLoeschen` die alten Einträge, erst
+  nach Rückfrage.
 - **Die E-Mail** schreibt niemand von selbst: Nach dem Ändern führt der Knopf zu „E-Mail schreiben“ mit fertigem Betreff
   und Text (`/verwaltung/emails/neu?an=semester:…&abend=…`). Betreff und Text entstehen in `aenderungsMail`.
+- **Die Erinnerung daran:** `bekanntBeginn` und `bekanntAbgesagt` halten den Stand fest, den die Teilnehmer zuletzt
+  mitgeteilt bekamen (`merkeBekannt`); `null` heißt, es gibt nichts zu sagen. Solange etwas offen ist, erinnern „Heute“ und
+  „Unterricht“ (`offeneMitteilungen`). Geschlossen wird es, wenn die Infomail aus dem Entwurf an **alle** Teilnehmer
+  geht, oder mit „Keine E-Mail nötig“ (`POST /api/stundenplan/mitteilung`). Beide schicken den Stand mit, den sie meinen: Wurde
+  der Abend inzwischen noch einmal geändert, bleibt die Erinnerung.
 - **Abmelden** (`abend_abmeldungen`, `POST /api/meine-daten/abmeldung`) kennt kein Feld für einen Grund und weist eines ab.
   Es ist eine Ansage, keine Anwesenheit: Der Dozent findet Abgemeldete beim Erfassen auf „Fehlt“ vor und kann es ändern.
   Abmeldungen stehen nicht im Protokoll (das ist unlöschbar) und verschwinden nach `AUFRAEUMEN_ABMELDUNG_TAGE`.
+  Ruft jemand an, setzt die Schule dieselbe Abmeldung (`POST /api/stundenplan/abmeldung`, `SEMESTER_VERWALTEN`).
+- **Noten:** Ein Fach, dessen Abende alle ausfallen, bleibt in Notenübersicht, Akte und Dozentenbereich, sobald es dazu
+  schon Noten gibt (`faecherMitNoten` in `leistung-io.ts`). Sonst stünden sie im Zeugnis, ohne dass jemand sie ändern kann.
 - **Links** (`Semester.onlineLink`, `Unterrichtstermin.onlineLink`, `aufzeichnungLink`) sind nur `https`-Adressen. Das
   Protokoll hält fest, ob es einen gibt, nie den Link: Er ist ein Zugang.
 - **Ferien** (`src/lib/ferien.ts`) sind eine Liste im Code, für NRW bis Sommer 2030, und nur ein Vorschlag beim Anlegen.

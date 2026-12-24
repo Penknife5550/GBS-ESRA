@@ -4087,6 +4087,15 @@ DA_T=$($PSQL "select id from unterrichtstermine where \"semesterId\"='${DA_SEM}'
 pruefe "die Schulleitung legt einen einzelnen Abend an (201); ohne Recht 403, zur selben Zeit 409" \
   "$(gleich "${DA_FREMD}/${DA_NEU}/${DA_DOPPELT}" "403/201/409")" "${DA_FREMD}/${DA_NEU}/${DA_DOPPELT} $(cat /tmp/gbs-rumpf.txt)"
 
+# Mitten in einen anderen Abend hinein geht nichts, auch nicht mit anderem Beginn; das Ende laesst sich vorziehen.
+da_spaeter() { echo "{\"semesterId\":\"${DA_SEM}\",\"tag\":\"$(tag 7)\",\"von\":\"21:00\",\"bis\":\"22:00\",\"kurseinheitId\":null,\"dozentId\":\"${DA_DORA}\",\"thema\":null}"; }
+da_ende() { echo "{\"kurseinheitId\":null,\"dozentId\":\"${DA_DORA}\",\"thema\":null,\"bis\":\"$1\"}"; }
+DA_UEBER=$(json_post "${SP}/termine" "$KEKS_SL" "$(da_spaeter)"); DA_UEBER_TEXT=$(cat /tmp/gbs-rumpf.txt)
+DA_ENDE_FALSCH=$(json_put "${SP}/termine/${DA_T}" "$KEKS_SL" "$(da_ende 18:00)")
+DA_ENDE=$(json_put "${SP}/termine/${DA_T}" "$KEKS_SL" "$(da_ende 21:00)")
+pruefe "ueberschneidet sich eine Einheit mit einer anderen, sagt das Portal mit welcher (409); ein Ende vor dem Beginn geht nicht (400)" \
+  "$([ "${DA_UEBER}/${DA_ENDE_FALSCH}/${DA_ENDE}" = "409/400/200" ] && [ "$(enthaelt "$DA_UEBER_TEXT" '19:00 bis 21:30 Uhr')" = "1" ] && [ "$($PSQL "select to_char(ende at time zone 'UTC' at time zone 'Europe/Berlin', 'HH24:MI') from unterrichtstermine where id='${DA_T}';")" = "21:00" ] && echo 1 || echo 0)" "${DA_UEBER}/${DA_ENDE_FALSCH}/${DA_ENDE} ${DA_UEBER_TEXT}"
+
 DA_LINK_FALSCH=$(json_put "${BASIS}/api/semester/${DA_SEM}/online-link" "$KEKS_SL" '{"link":"javascript:alert(1)"}')
 DA_LINK=$(json_put "${BASIS}/api/semester/${DA_SEM}/online-link" "$KEKS_SL" '{"link":"https://teams.example.org/geheimer-raum"}')
 DA_SEITE=$(curl -s "${BASIS}/meine-daten" -H "Cookie: ${KEKS_TILDA}")
@@ -4099,6 +4108,14 @@ DA_DOZENT=$(curl -s "${BASIS}/dozent" -H "Cookie: ${KEKS_DORA}")
 pruefe "„Ich kann nicht kommen“: ohne Grund (mit Grund 400), der Dozent sieht es, das Protokoll nicht" \
   "$([ "${DA_GRUND}/${DA_AB}" = "400/200" ] && [ "$(enthaelt "$DA_DOZENT" '1 abgemeldet: Tilda Dienstag')" = "1" ] && [ "$($PSQL "select count(*) from audit_log where \"akteurId\"='${DA_TILDA}' and aktion like '%ABM%';")" = "0" ] && echo 1 || echo 0)" "${DA_GRUND}/${DA_AB}"
 
+DA_TN=$($PSQL "select id from teilnahmen where \"personId\"='${DA_TILDA}';")
+da_abm() { echo "{\"teilnahmeId\":\"${DA_TN}\",\"terminId\":\"${DA_T}\",\"kommt\":$1}"; }
+DA_SCH_FREMD=$(json_post "${SP}/abmeldung" "$KEKS_DORA" "$(da_abm true)")
+DA_SCH_KOMMT=$(json_post "${SP}/abmeldung" "$KEKS_SL" "$(da_abm true)"); DA_SCH_NULL=$($PSQL "select count(*) from abend_abmeldungen;")
+DA_SCH_AB=$(json_post "${SP}/abmeldung" "$KEKS_SL" "$(da_abm false)")
+pruefe "ruft jemand an, traegt die Schule die Abmeldung ein und nimmt sie zurueck; der Dozent darf das nicht (403)" \
+  "$([ "${DA_SCH_FREMD}/${DA_SCH_KOMMT}/${DA_SCH_AB}/${DA_SCH_NULL}" = "403/200/200/0" ] && [ "$($PSQL "select count(*) from abend_abmeldungen where \"teilnahmeId\"='${DA_TN}' and \"terminId\"='${DA_T}';")" = "1" ] && echo 1 || echo 0)" "${DA_SCH_FREMD}/${DA_SCH_KOMMT}/${DA_SCH_AB}/${DA_SCH_NULL}"
+
 DA_ABS_FREMD=$(json_post "${SP}/abend" "$KEKS_DORA" "{\"art\":\"absagen\",\"terminIds\":[\"${DA_T}\"],\"hinweis\":null}")
 DA_ABS=$(json_post "${SP}/abend" "$KEKS_SL" "{\"art\":\"absagen\",\"terminIds\":[\"${DA_T}\"],\"hinweis\":\"Der Heizkessel ist defekt.\"}")
 DA_SEITE=$(curl -s "${BASIS}/meine-daten" -H "Cookie: ${KEKS_TILDA}")
@@ -4109,9 +4126,26 @@ DA_MAIL=$(curl -s "${BASIS}/verwaltung/emails/neu?an=semester:${DA_SEM}&abend=${
 pruefe "die E-Mail dazu steht fertig da, an Teilnehmer und Dozent — verschickt ist noch nichts" \
   "$([ "$(enthaelt "$DA_MAIL" 'fällt aus')" = "1" ] && [ "$(enthaelt "$DA_MAIL" '2 Personen')" = "1" ] && [ "$($PSQL "select count(*) from email_versand where \"personId\" in ('${DA_TILDA}','${DA_DORA}');")" = "0" ] && echo 1 || echo 0)"
 
+# Die Erinnerung bleibt, bis die E-Mail an ALLE Teilnehmer geht oder jemand sagt, dass keine noetig ist.
+da_stand() { $PSQL "select '[{\"id\":\"' || id || '\",\"beginn\":\"' || to_char(beginn, 'YYYY-MM-DD\"T\"HH24:MI:SS.MS') || 'Z\",\"abgesagt\":' || (\"abgesagtAm\" is not null) || '}]' from unterrichtstermine where id='${DA_T}';"; }
+da_heute() { curl -s "${BASIS}/verwaltung" -H "Cookie: ${KEKS_SL}"; }
+da_mail() { echo "{\"id\":\"$(cat /proc/sys/kernel/random/uuid)\",\"betreff\":\"Zum Abend\",\"text\":\"Hallo {{vorname}}, bitte beachten.\",\"antwortAn\":\"\",\"personIds\":[$1],\"mitteilung\":$(da_stand)}"; }
+DA_ERINNERT=$(enthaelt "$(da_heute)" 'E-Mail fehlt noch')
+DA_M_TEIL=$(json_post "${BASIS}/api/infomails" "$KEKS_SL" "$(da_mail "\"${DA_DORA}\"")"); DA_M_TEIL_TEXT=$(cat /tmp/gbs-rumpf.txt)
+DA_ERINNERT_2=$(enthaelt "$(da_heute)" 'E-Mail fehlt noch')
+DA_M_ALLE=$(json_post "${BASIS}/api/infomails" "$KEKS_SL" "$(da_mail "\"${DA_DORA}\",\"${DA_TILDA}\"")")
+pruefe "ist die E-Mail zur Absage nicht verschickt, erinnert „Heute“ daran — auch nach einer Mail nur an den Dozenten, erst die an alle erledigt es" \
+  "$([ "${DA_ERINNERT}/${DA_M_TEIL}/${DA_ERINNERT_2}/${DA_M_ALLE}" = "1/201/1/201" ] && [ "$(enthaelt "$DA_M_TEIL_TEXT" '"mitgeteilt":false')" = "1" ] && [ "$(fehlt_in "$(da_heute)" 'E-Mail fehlt noch')" = "1" ] && echo 1 || echo 0)" "${DA_ERINNERT}/${DA_M_TEIL}/${DA_ERINNERT_2}/${DA_M_ALLE} ${DA_M_TEIL_TEXT}"
+
 DA_NACH=$(json_post "${SP}/abend" "$KEKS_SL" "{\"art\":\"verlegen\",\"terminIds\":[\"${DA_T}\"],\"hinweis\":null,\"tag\":\"$(tag 28)\",\"beginn\":\"18:30\"}")
 pruefe "nachholen nach dem Semesterende: der Abend findet wieder statt, das Semester reicht bis dahin, die Abmeldung ist weg, beide Termine stehen im Protokoll" \
   "$([ "$DA_NACH" = "200" ] && [ "$($PSQL "select count(*) from audit_log where aktion='ABEND_VERLEGT' and vorher->>'beginn' like '$(tag 7)T%' and nachher->>'beginn' like '$(tag 28)T%';")" = "1" ] && [ "$($PSQL "select (t.\"abgesagtAm\" is null) || '/' || (t.\"verlegtVon\" is not null) || '/' || s.ende || '/' || (select count(*) from abend_abmeldungen) || '/' || to_char(t.beginn at time zone 'UTC' at time zone 'Europe/Berlin', 'YYYY-MM-DD HH24:MI') from unterrichtstermine t join semester s on s.id=t.\"semesterId\" where t.id='${DA_T}';")" = "true/true/$(tag 28)/0/$(tag 28) 18:30" ] && echo 1 || echo 0)" "$DA_NACH $(cat /tmp/gbs-rumpf.txt)"
+
+DA_ERINNERT=$(enthaelt "$(da_heute)" 'wird nachgeholt')
+DA_NOETIG_FREMD=$(json_post "${SP}/mitteilung" "$KEKS_DORA" "{\"stand\":$(da_stand)}")
+DA_NOETIG=$(json_post "${SP}/mitteilung" "$KEKS_SL" "{\"stand\":$(da_stand)}")
+pruefe "nach dem Nachholen erinnert „Heute“ wieder; „Keine E-Mail noetig“ erledigt es und steht im Protokoll (der Dozent darf es nicht: 403)" \
+  "$([ "${DA_ERINNERT}/${DA_NOETIG_FREMD}/${DA_NOETIG}" = "1/403/200" ] && [ "$(fehlt_in "$(da_heute)" 'E-Mail fehlt noch')" = "1" ] && [ "$($PSQL "select count(*) from audit_log where aktion='ABEND_MITTEILUNG_NICHT_NOETIG';")" = "1" ] && echo 1 || echo 0)" "${DA_ERINNERT}/${DA_NOETIG_FREMD}/${DA_NOETIG}"
 
 # Ein gehaltener Abend: Aufzeichnung eintragen; abgesagt zaehlt er nicht mehr.
 DA_ALT=$($PSQL "insert into unterrichtstermine (id, \"semesterId\", \"dozentId\", beginn, reihenfolge, \"erstelltAm\") values (gen_random_uuid(), '${DA_SEM}', '${DA_DORA}', now() - interval '2 days', 1, now()) returning id;")
@@ -4136,10 +4170,10 @@ pruefe "weder das Server-Log noch das Worker-Log enthaelt das SMTP-Passwort" \
 docker rm -f gbs-durchstich-mailpit > /dev/null 2>&1
 rm -rf "${MAIL_ZERT}"
 
-# 917 Pruefungen plus diese eine, die sich selbst mitzaehlt. Der Aufruf in der
+# 921 Pruefungen plus diese eine, die sich selbst mitzaehlt. Der Aufruf in der
 # Protokoll-Schleife von Abschnitt 19 laeuft 17-mal. Kein Aufruf steht in einem
 # if-Zweig — die Zahl ist fest.
-SOLL=918
+SOLL=922
 pruefe "alle ${SOLL} Pruefungen sind gelaufen" "$(gleich "$((ok + fehler + 1))" "${SOLL}")" "$((ok + fehler + 1))"
 
 echo

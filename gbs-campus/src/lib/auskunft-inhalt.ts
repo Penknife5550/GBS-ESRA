@@ -335,7 +335,7 @@ export function baueAuskunftBloecke(daten: AuskunftDaten): PdfBlock[] {
     b.push({ art: "kv", label: terminText(a.beginn), wert: anwesenheitText(a) });
   }
   for (const a of daten.abendAbmeldungen) {
-    b.push({ art: "kv", label: terminText(a.beginn), wert: `Sie haben sich am ${datumZeit(a.am)} für diesen Abend abgemeldet` });
+    b.push({ art: "kv", label: terminText(a.beginn), wert: `Abgemeldet am ${datumZeit(a.am)}, durch Sie oder für Sie durch die Schule` });
   }
 
   b.push({ art: "h2", text: "7. Leistungen und Noten" });

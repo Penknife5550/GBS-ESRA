@@ -11,13 +11,18 @@ import { z } from "zod";
 import { erfolg, fehler, mitFehlerbehandlung, nieErreicht } from "@/lib/api";
 import { pruefeZugriff } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
+import { MitgeteilterStandSchema } from "@/lib/abend-antwort";
 import { PersonIds } from "@/lib/gruppen-antwort";
 import { INFOMAIL_EMPFAENGER_MAX } from "@/lib/infomail";
 import { InfomailText, leseAntwortAn, nichtEingerichtet } from "@/lib/infomail-antwort";
 import { legeInfomailAn, versendeWartendeInfomails } from "@/lib/infomail-io";
 import { eingabeFehler } from "@/lib/mail-vorlagen-antwort";
 
-const Eingabe = InfomailText.extend({ id: z.string().uuid(), personIds: PersonIds });
+const Eingabe = InfomailText.extend({
+  id: z.string().uuid(),
+  personIds: PersonIds,
+  mitteilung: MitgeteilterStandSchema.optional(),
+});
 
 export async function POST(request: NextRequest) {
   const benutzer = await pruefeZugriff(RECHT.MAIL_VERTEILER_SENDEN);
@@ -31,7 +36,7 @@ export async function POST(request: NextRequest) {
     const ergebnis = await legeInfomailAn({ ...eingabe.data, antwortAn: antwortAn.adresse }, benutzer, request.headers);
     if (ergebnis.ok) {
       after(versendeWartendeInfomails);
-      return erfolg({ id: ergebnis.id, anzahl: ergebnis.anzahl, ausgelassen: ergebnis.ausgelassen }, 201);
+      return erfolg({ id: ergebnis.id, anzahl: ergebnis.anzahl, ausgelassen: ergebnis.ausgelassen, mitgeteilt: ergebnis.mitgeteilt }, 201);
     }
     switch (ergebnis.art) {
       case "EINGABE":

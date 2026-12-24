@@ -278,8 +278,10 @@ console.log("\n4. Noten, Zeugnisse, Unterricht");
   pruefe("beim Dozenten endet es dort, ohne Knopf", dozent.bei === "Schulleitung" && dozent.ziel === undefined);
   kasten("Noten ohne Schüler", notenJetzt({ faecher: [], zeugnisse: "/z" }));
 
-  const u = { semesterId: "s1", einheiten: 32, offen: [] as string[], ohneZuordnung: 0, naechsterAbend: "Di, 12. Januar" as string | null };
+  const u = { semesterId: "s1", einheiten: 32, mitteilungen: [] as string[], offen: [] as string[], ohneZuordnung: 0, naechsterAbend: "Di, 12. Januar" as string | null };
   pruefe("Unterricht: ohne Abende zuerst anlegen", /^Legen Sie die Unterrichtsabende an/.test(kasten("Plan leer", unterrichtJetzt({ ...u, einheiten: 0 })).satz));
+  const ungesagt = kasten("Plan ungesagt", unterrichtJetzt({ ...u, mitteilungen: ["Unterricht am Dienstag, 12. Januar fällt aus", "x"], offen: ["Di., 22.12. Bibelkunde"] }));
+  pruefe("eine Absage ohne E-Mail kommt vor allem anderen", /^E-Mail fehlt noch: Unterricht am .* fällt aus$/.test(ungesagt.satz) && /noch 1 weitere Änderung\./.test(ungesagt.unterzeile ?? ""), ungesagt);
   const zwei = kasten("Plan offen", unterrichtJetzt({ ...u, offen: ["Di., 22.12. Bibelkunde", "Di., 22.12. Kirchengeschichte"], ohneZuordnung: 3 }));
   pruefe("offene Anwesenheit nennt die älteste und zählt den Rest", /Bibelkunde$/.test(zwei.satz) && /noch 1 weitere Einheit\./.test(zwei.unterzeile ?? ""), zwei);
   pruefe("dann fehlende Zuordnungen", /Fach oder Dozent$/.test(kasten("Plan Lücke", unterrichtJetzt({ ...u, ohneZuordnung: 1 })).satz));
@@ -510,7 +512,7 @@ console.log("\n12. Quelltext: ein Aufbau für alle Seiten");
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 133;
+const ERWARTET = 134;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 
