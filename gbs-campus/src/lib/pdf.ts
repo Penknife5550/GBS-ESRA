@@ -340,8 +340,13 @@ function tabellenZeilen(b: Extract<PdfBlock, { art: "tabelle" }>): Zeile[] {
     return [{ ...block[0], braucht: block.reduce((h, z) => h + (z.hoehe ?? 0), 0) }, ...block.slice(1)];
   };
 
-  return [...reihe(b.kopf, undefined, KLEIN, true, true), ...b.zeilen.flatMap((z) => reihe(z.zellen, z.zusatz, GROESSE, false, false))];
+  const kopf = reihe(b.kopf, undefined, KLEIN, true, true);
+  const reihen = b.zeilen.map((z) => reihe(z.zellen, z.zusatz, GROESSE, false, false));
+  // Der Kopf steht nie allein unten auf der Seite.
+  return [{ ...kopf[0], braucht: hoehe(kopf) + hoehe(reihen[0] ?? []) }, ...kopf.slice(1), ...reihen.flat()];
 }
+
+const hoehe = (zeilen: Zeile[]) => zeilen.reduce((h, z) => h + (z.hoehe ?? z.size * ZEILENABSTAND), 0);
 
 function unterschriftZeilen(felder: [Unterschriftsfeld, Unterschriftsfeld]): Zeile[] {
   const LUECKE = 40;
@@ -360,17 +365,24 @@ function unterschriftZeilen(felder: [Unterschriftsfeld, Unterschriftsfeld]): Zei
 export function erzeugePdf(bloecke: PdfBlock[]): Buffer {
   // 1) Bloecke in physische Zeilen (mit Groesse/Schnitt) uebersetzen.
   const zeilen: Zeile[] = [];
-  for (const b of bloecke) {
+  for (const [i, b] of bloecke.entries()) {
+    const anfang = zeilen.length;
     switch (b.art) {
       case "titel":
         fuegeEin(zeilen, b.text, 20, true, false);
         zeilen.push({ text: "", size: 8, bold: false, gray: false });
         break;
-      case "h2":
+      case "h2": {
         zeilen.push({ text: "", size: 8, bold: false, gray: false });
         fuegeEin(zeilen, b.text, 13, true, false);
         zeilen.push({ text: "", size: 3, bold: false, gray: false });
+        // Auch die Ueberschrift einer Tabelle bleibt bei ihrer ersten Reihe.
+        const danach = bloecke[i + 1];
+        if (danach?.art === "tabelle") {
+          zeilen[anfang] = { ...zeilen[anfang], braucht: hoehe(zeilen.slice(anfang)) + (tabellenZeilen(danach)[0].braucht ?? 0) };
+        }
         break;
+      }
       case "absatz":
         fuegeEin(zeilen, b.text, 10.5, false, false);
         break;

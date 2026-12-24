@@ -445,8 +445,21 @@ pruefe(
   !/IBAN erfassen/.test(abrIo) && (abrIo.match(/Die IBAN trägt der Dozent selbst unter „Meine Daten“ ein\./g) ?? []).length === 1,
 );
 
+{
+  // Ungleich lange Vorspänne schieben die Tabelle an jede Stelle der Seite.
+  const allein = Array.from({ length: 60 }, (_, n) => n).filter((n) => {
+    const pdf = erzeugePdf([
+      ...Array.from({ length: n }, () => ({ art: "absatz" as const, text: "x" })),
+      { art: "h2", text: "Ueberschrift" },
+      { art: "tabelle", kopf: ["Kopf", "Betrag"], breiten: [0.8, 0.2], zeilen: [{ zellen: ["Reihe", "1"] }, { zellen: ["Zweite", "2"] }] },
+    ]).toString("latin1");
+    return !pdf.split("endstream").some((seite) => ["(Ueberschrift)", "(Kopf)", "(Reihe)"].every((t) => seite.includes(t)));
+  });
+  pruefe("im PDF stehen Überschrift und Kopf einer Tabelle nie allein unten auf der Seite", allein.length === 0, allein);
+}
+
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 89;
+const ERWARTET = 90;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

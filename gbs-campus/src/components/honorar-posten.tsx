@@ -67,7 +67,7 @@ export function FahrtenListe({ fahrten, summeCent }: { fahrten: Fahrt[]; summeCe
                         className="inline-flex min-h-8 max-w-full items-center gap-1.5 font-medium text-ink underline underline-offset-2 hover:no-underline"
                       >
                         <Icon name="formulare" className="h-4 w-4 shrink-0 text-ink-2" />
-                        <span className="truncate">{b.dateiname}</span>
+                        <span className="min-w-0 break-words [overflow-wrap:anywhere]">{b.dateiname}</span>
                         <span className="shrink-0 font-normal text-ink-2">({groesseText(b.groesse)})</span>
                       </a>
                     )}

@@ -21,14 +21,16 @@ const ARTEN: { wert: FahrtArt; titel: string; text: string }[] = [
 ];
 
 /** Knopf „Verkehrsmittel hinzufügen“ mit seinem Blatt. */
-export function VerkehrsmittelNeu({ heute }: { heute: string }) {
+export function VerkehrsmittelNeu({ ab: abVorgabe }: { ab: string }) {
   const router = useRouter();
   const id = useId();
   const [offen, setOffen] = useState(false);
   const [name, setName] = useState("");
   const [art, setArt] = useState<FahrtArt>("KILOMETER");
   const [satz, setSatz] = useState("");
-  const [ab, setAb] = useState(heute);
+  // Vorgabe ist der Beginn des laufenden Semesters: Ab heute ließen sich die
+  // Fahrten der letzten Wochen damit nicht beantragen.
+  const [ab, setAb] = useState(abVorgabe);
   const [laeuft, setLaeuft] = useState(false);
   const [meldung, setMeldung] = useState<Meldung | null>(null);
 
@@ -95,7 +97,12 @@ export function VerkehrsmittelNeu({ heute }: { heute: string }) {
               ))}
             </div>
           </fieldset>
-          {art === "KILOMETER" && <SatzFelder id={id} satz={satz} ab={ab} onSatz={setSatz} onAb={setAb} />}
+          {art === "KILOMETER" && (
+            <div>
+              <SatzFelder id={id} satz={satz} ab={ab} onSatz={setSatz} onAb={setAb} />
+              <p className="mt-1.5 text-sm text-ink-2">Fahrten vor diesem Tag lassen sich damit nicht beantragen.</p>
+            </div>
+          )}
           <MeldungsBox meldung={meldung} />
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={() => setOffen(false)} className={knopf("sekundaer")}>

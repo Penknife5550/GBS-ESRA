@@ -60,7 +60,7 @@ export default async function DozentSeite() {
       darfErfassen && offen
         ? {
             tag: offen.tagMitName,
-            zeile: [offen.fach, offen.kurzThema].filter(Boolean).join(" · "),
+            zeile: [offen.fach, offen.thema].filter(Boolean).join(" · "),
             stand: erfassStand(offen),
             ziel: `#termin-${offen.id}`,
           }
@@ -68,7 +68,7 @@ export default async function DozentSeite() {
     notenOffen,
     naechsterAbend:
       naechste.length > 0
-        ? { beginn: naechste[0].beginn, zeile: naechste.map((e) => [[e.zeit, e.fach].filter(Boolean).join(" "), e.kurzThema].filter(Boolean).join(": ")).join(", ") }
+        ? { beginn: naechste[0].beginn, zeile: naechste.map((e) => [[e.zeit, e.fach].filter(Boolean).join(" "), e.thema].filter(Boolean).join(": ")).join(", ") }
         : null,
     hatGehaltene,
     honorarZurueck: honorar?.antraege.filter((a) => a.selbst && a.status === "ZURUECKGEGEBEN"),

@@ -22,8 +22,6 @@ export type ErfassAbend = {
   zeit: string;
   bis: string | null;
   fach: string | null;
-  kurzThema: string | null;
-  /** Das ganze Thema, zum Bearbeiten. */
   thema: string | null;
   istVergangen: boolean;
   erfasst: number;
@@ -307,8 +305,8 @@ export function StundenplanDozent({
               const kannOeffnen = kannErfassen || (darfPflegen && !abend.istVergangen && !abend.faelltAus);
               const inhalt = (
                 <>
-                  <span className="min-w-0 flex-1 truncate text-base text-ink lg:text-sm">
-                    {abend.tag} · {abend.kurzThema ?? abend.fach ?? "Unterricht"}
+                  <span className="min-w-0 flex-1 break-words text-base text-ink lg:text-sm">
+                    {abend.tag} · {abend.thema ?? abend.fach ?? "Unterricht"}
                   </span>
                   {abend.faelltAus ? (
                     <StatusPunkt ton="rot">fällt aus</StatusPunkt>
@@ -459,7 +457,7 @@ function ErfassBlatt({
     { n: zaehle(ANWESENHEIT.ENTSCHULDIGT), text: anwesenheitName(ANWESENHEIT.ENTSCHULDIGT) },
     { n: zaehle(null), text: "offen" },
   ].filter((w) => w.n > 0);
-  const unterzeile = [abend.kurzThema, abend.bis ? `${abend.zeit} bis ${abend.bis}` : abend.zeit].filter(Boolean).join(" · ");
+  const unterzeile = [abend.thema, abend.bis ? `${abend.zeit} bis ${abend.bis}` : abend.zeit].filter(Boolean).join(" · ");
 
   return (
     <Blatt

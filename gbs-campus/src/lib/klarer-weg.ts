@@ -695,7 +695,9 @@ export function honorarWeg(
         : {
             satz: "Prüfen und genehmigen",
             bei: zustaendig(e.darfGenehmigen, e.genehmiger),
-            unterzeile: "Mit der Genehmigung geht der Zahlungsbeleg samt Anlagen an die Finanzbuchhaltung. Danach ändert sich der Betrag nicht mehr.",
+            unterzeile: e.fibuEingerichtet
+              ? "Mit der Genehmigung geht der Zahlungsbeleg samt Anlagen an die Finanzbuchhaltung. Danach ändert sich der Betrag nicht mehr."
+              : "Die Adresse der Finanzbuchhaltung fehlt noch. Der Zahlungsbeleg bleibt nach der Genehmigung liegen, bis der Administrator sie eingetragen hat.",
           },
     };
   }

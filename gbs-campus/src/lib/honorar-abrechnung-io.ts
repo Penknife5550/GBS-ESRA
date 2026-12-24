@@ -953,6 +953,10 @@ export async function sendeAbrechnungsBelegNach(
     });
   }
 
+  // Fielen beide Mails aus, genügt ein Klick: Die Archivkopie geht gleich mit. Ob das
+  // gelingt, steht im Verlauf; für die Auszahlung zählt nur die Finanzbuchhaltung.
+  if (ziel === "FIBU" && ausgang === "GESENDET") await sendeAbrechnungsBelegNach(abrechnungId, "DMS", akteurId, headers);
+
   return nachversandErgebnis(a.belegNr, ausgang, ziel);
 }
 

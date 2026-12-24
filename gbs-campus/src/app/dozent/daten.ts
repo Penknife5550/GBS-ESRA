@@ -16,7 +16,7 @@ import { einheitVorbei } from "@/lib/heute";
 import { ladeEigeneDozentTermine } from "@/lib/stundenplan-io";
 import { nochNichtDabei, offeneErfassung } from "@/lib/stundenplan";
 import { berlinerTag, tagKurz, uhrzeit } from "@/lib/datum";
-import { kurzThema, tagMitName } from "@/app/meine-daten/abend-text";
+import { tagMitName } from "@/app/meine-daten/abend-text";
 import type { ErfassAbend, ErfassGruppe } from "./stundenplan-dozent";
 
 /** Ein Abend für die Karten oben (Server), mit echtem Zeitpunkt für den Kalenderblock. */
@@ -118,7 +118,6 @@ export async function ladeDozentUebersicht(dozentId: string, jetzt: Date): Promi
         zeit: uhrzeit(d.beginn),
         bis: d.ende ? uhrzeit(d.ende) : null,
         fach: t.fach,
-        kurzThema: kurzThema(d.thema),
         istVergangen: t.istVergangen,
         erfasst,
         gesamt: dabei.length,
@@ -208,7 +207,6 @@ function mitAbgesagten(abende: KartenAbend[], abgesagte: { id: string; beginn: D
         zeit: uhrzeit(t.beginn),
         bis: null,
         fach: t.fach,
-        kurzThema: kurzThema(t.thema),
         thema: t.thema,
         istVergangen: false,
         erfasst: 0,
@@ -233,7 +231,6 @@ function alsListenAbend(a: KartenAbend): ErfassAbend {
     zeit: a.zeit,
     bis: a.bis,
     fach: a.fach,
-    kurzThema: a.kurzThema,
     thema: a.thema,
     istVergangen: a.istVergangen,
     erfasst: a.erfasst,

@@ -104,6 +104,7 @@ export function AntragsFormular({
       }),
     ),
   );
+  // Vorbelegt mit der Fahrt aus dem letzten Antrag; gilt auch für „Fahrt eintragen“ am einzelnen Abend.
   const [vorgabe, setVorgabe] = useState(() => ({
     verkehrsmittelId: verkehrsmittel.find((v) => v.id === letzteFahrt?.verkehrsmittelId)?.id ?? verkehrsmittel[0]?.id ?? "",
     km: kmEingabe(letzteFahrt?.kmZehntel),
@@ -118,7 +119,11 @@ export function AntragsFormular({
   const [meldung, setMeldung] = useState<Meldung | null>(null);
 
   const mittel = (id: string) => verkehrsmittel.find((v) => v.id === id);
-  const aendereTag = (tag: string, neu: (alt: Tag) => Tag) => setStand((alles) => ({ ...alles, [tag]: neu(alles[tag]) }));
+  const aendereTag = (tag: string, neu: (alt: Tag) => Tag) => {
+    setStand((alles) => ({ ...alles, [tag]: neu(alles[tag]) }));
+    // „Bitte den Beleg hochladen“ gilt nicht mehr, sobald etwas geändert ist.
+    setMeldung(null);
+  };
   const aendereFahrt = (tag: string, schluessel: number, werte: (alt: Fahrt) => Partial<Fahrt>) =>
     aendereTag(tag, (t) => ({
       ...t,
@@ -275,7 +280,7 @@ export function AntragsFormular({
             <Abschnitt titel="Jeden Abend gleich gefahren?" />
             <div className={KARTE}>
               <p className="text-sm text-ink-2">Einmal ausfüllen und bei allen Abenden eintragen. Danach lässt sich jeder Abend einzeln ändern.</p>
-              <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_minmax(0,1.2fr)]">
+              <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_8.5rem_minmax(0,1.2fr)]">
                 <MittelWahl
                   id="vorgabe-mittel"
                   verkehrsmittel={verkehrsmittel}
@@ -346,7 +351,7 @@ export function AntragsFormular({
                         return (
                           <fieldset key={f.schluessel} className={i > 0 ? "border-t border-dashed border-ink-3/60 pt-4" : ""}>
                             <legend className="sr-only">{`Fahrt ${i + 1} am ${datumText}`}</legend>
-                            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_minmax(0,1.2fr)]">
+                            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8.5rem_minmax(0,1.2fr)]">
                               <MittelWahl
                                 id={`${id}-mittel`}
                                 verkehrsmittel={verkehrsmittel}
@@ -430,7 +435,7 @@ export function AntragsFormular({
                           onClick={() =>
                             aendereTag(t.tag, (alt) => ({
                               ...alt,
-                              fahrten: [...alt.fahrten, neueFahrt(alt.fahrten.length === 0 ? { verkehrsmittelId: vorgabe.verkehrsmittelId } : {})],
+                              fahrten: [...alt.fahrten, neueFahrt(alt.fahrten.length === 0 ? vorgabe : {})],
                             }))
                           }
                           className={`justify-self-start ${knopf(fahrten.length === 0 ? "sekundaer" : "leise", "klein")}`}
@@ -525,14 +530,13 @@ function KmFeld({ id, wert, fehler, onEingabe }: { id: string; wert: string; feh
   return (
     <div>
       <label htmlFor={id} className="text-sm text-ink-2">
-        km gesamt
+        km hin und zurück
       </label>
       <input
         id={id}
         inputMode="decimal"
         autoComplete="off"
         placeholder="24"
-        title="Hin- und Rückweg zusammen"
         value={wert}
         aria-invalid={fehler ? true : undefined}
         onChange={(e) => onEingabe(e.target.value)}

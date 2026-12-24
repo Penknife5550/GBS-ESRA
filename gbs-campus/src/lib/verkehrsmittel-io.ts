@@ -41,6 +41,11 @@ function istDoppelt(fehler: unknown): boolean {
   return fehler instanceof Prisma.PrismaClientKnownRequestError && fehler.code === "P2002";
 }
 
+/** Denselben Namen gibt es nur einmal, auch in anderer Schreibweise („auto“); der Index der Datenbank fängt nur den gleichen. */
+async function nameVergeben(bezeichnung: string, ausserId?: string): Promise<boolean> {
+  return (await prisma.verkehrsmittel.count({ where: { bezeichnung: { equals: bezeichnung, mode: "insensitive" }, id: { not: ausserId } } })) > 0;
+}
+
 type Akteur = { id: string; headers?: Headers };
 
 /** Legt ein Verkehrsmittel an; bei KILOMETER gleich mit dem ersten Satz. */
@@ -51,6 +56,7 @@ export async function legeVerkehrsmittelAn(
   if (e.art === "KILOMETER" && e.centJeKm === null) return { ok: false, code: "eingabe", meldung: "Bitte den Satz je Kilometer eintragen." };
   const gueltigAb = alsTagesdatum(e.gueltigAb);
   if (!gueltigAb) return { ok: false, code: "eingabe", meldung: "Bitte ein gültiges Datum angeben." };
+  if (await nameVergeben(e.bezeichnung)) return NAME_VERGEBEN;
   try {
     const letztes = await prisma.verkehrsmittel.aggregate({ _max: { sortierung: true } });
     const angelegt = await prisma.verkehrsmittel.create({
@@ -88,6 +94,7 @@ export async function aendereVerkehrsmittel(
 ): Promise<PflegeErgebnis> {
   const vorher = await prisma.verkehrsmittel.findUnique({ where: { id }, select: { bezeichnung: true, aktiv: true } });
   if (!vorher) return { ok: false, code: "fehlt", meldung: "Dieses Verkehrsmittel gibt es nicht." };
+  if (e.bezeichnung !== undefined && (await nameVergeben(e.bezeichnung, id))) return NAME_VERGEBEN;
   try {
     const nachher = await prisma.verkehrsmittel.update({ where: { id }, data: e, select: { bezeichnung: true, aktiv: true } });
     if (nachher.bezeichnung !== vorher.bezeichnung || nachher.aktiv !== vorher.aktiv) {

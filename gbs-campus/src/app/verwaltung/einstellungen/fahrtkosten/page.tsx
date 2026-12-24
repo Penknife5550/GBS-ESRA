@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { ladeMitRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { heuteBerlin } from "@/lib/datum";
+import { prisma } from "@/lib/db";
 import { kmSatzAm } from "@/lib/fahrtkosten";
 import { ladeVerkehrsmittel } from "@/lib/verkehrsmittel-io";
 import { Hinweis } from "@/components/ui/hinweis";
@@ -21,6 +22,8 @@ export default async function FahrtkostenSeite() {
   if (!benutzer) redirect("/anmelden");
 
   const heute = heuteBerlin();
+  const semester = await prisma.semester.findFirst({ where: { istAktuell: true }, select: { start: true } });
+  const semesterStart = semester?.start.toISOString().slice(0, 10) ?? heute;
   const alle = (await ladeVerkehrsmittel()).map((v) => ({ ...v, aktuell: kmSatzAm(heute, v.saetze) }));
   const aktiv = alle.filter((v) => v.aktiv);
   const aus = alle.filter((v) => !v.aktiv);
@@ -32,7 +35,7 @@ export default async function FahrtkostenSeite() {
         zurueck={{ href: "/verwaltung/einstellungen", text: "Einstellungen" }}
         titel="Fahrtkosten"
         untertitel="Diese Verkehrsmittel stehen den Dozenten zur Wahl, wenn sie Honorar beantragen."
-        aktionen={<VerkehrsmittelNeu heute={heute} />}
+        aktionen={<VerkehrsmittelNeu ab={semesterStart < heute ? semesterStart : heute} />}
       />
       <Inhalt breite="lesen">
         {ohneSatz.length > 0 && (

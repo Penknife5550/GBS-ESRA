@@ -338,6 +338,7 @@ console.log("\n6. Honorar");
     akteHref: "/verwaltung/personen/d1",
   };
   pruefe("eingereicht: genehmigen", weg("Honorar offen", honorarWeg(basis)).jetztDran?.bei === "Sie");
+  pruefe("eingereicht ohne Adresse der Buchhaltung: genehmigen geht, der Hinweis steht dabei", /Adresse der Finanzbuchhaltung fehlt/.test(weg("Honorar offen ohne FiBu", honorarWeg({ ...basis, fibuEingerichtet: false })).jetztDran?.unterzeile ?? ""));
   pruefe("ohne Bankverbindung ist der Dozent dran", weg("Honorar ohne IBAN", honorarWeg({ ...basis, hatBankverbindung: false })).jetztDran?.bei === "Dozent");
   pruefe("ohne das Recht: Schulleitung", weg("Honorar ohne Recht", honorarWeg({ ...basis, darfGenehmigen: false })).jetztDran?.bei === "Schulleitung");
   pruefe("das Honorar der Schulleitung genehmigt die Verwaltung", weg("Honorar der Schulleitung", honorarWeg({ ...basis, darfGenehmigen: false, genehmiger: "Verwaltung" })).jetztDran?.bei === "Verwaltung");
@@ -558,7 +559,7 @@ console.log("\n12. Quelltext: ein Aufbau für alle Seiten");
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 152;
+const ERWARTET = 153;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

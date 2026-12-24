@@ -103,6 +103,7 @@ export default async function AbrechnungDetailSeite({
         gesamt={gesamtText(a)}
         dozentName={a.dozentName.split(", ").reverse().join(" ")}
         selbstEingereicht={a.selbstEingereicht}
+        fibuEingerichtet={fibu !== null}
       />
     ) : belegFehlt ? (
       fibu !== null && darfNachsenden ? nachsenden("FIBU", true) : undefined
@@ -162,6 +163,13 @@ export default async function AbrechnungDetailSeite({
 
         <div className="mt-7 grid gap-x-8 gap-y-7 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="min-w-0">
+            {/* Vor den Posten: Sie erklärt meist, warum etwas anders ist als sonst. */}
+            {a.notiz && (
+              <section className="mb-7">
+                <Abschnitt titel={a.selbstEingereicht ? "Bemerkung des Dozenten" : "Bemerkung"} />
+                <p className="whitespace-pre-line rounded-xl bg-card px-4 py-3 text-sm ring-1 ring-hairline">{a.notiz}</p>
+              </section>
+            )}
             {a.posten.length > 0 && (
               <section>
                 <Abschnitt titel={a.posten.length === 1 ? "1 Einheit" : `${a.posten.length} Einheiten`} />
@@ -178,12 +186,6 @@ export default async function AbrechnungDetailSeite({
               <div className="mt-4">
                 <GesamtZeile summe={a.summe} fahrtkostenCent={a.fahrtkostenCent} />
               </div>
-            )}
-            {a.notiz && (
-              <section className="mt-7">
-                <Abschnitt titel={a.selbstEingereicht ? "Bemerkung des Dozenten" : "Bemerkung"} />
-                <p className="whitespace-pre-line rounded-xl bg-card px-4 py-3 text-sm ring-1 ring-hairline">{a.notiz}</p>
-              </section>
             )}
           </div>
 

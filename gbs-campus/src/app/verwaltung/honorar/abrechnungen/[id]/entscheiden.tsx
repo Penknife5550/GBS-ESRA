@@ -23,12 +23,14 @@ export function Entscheiden({
   gesamt,
   dozentName,
   selbstEingereicht,
+  fibuEingerichtet,
 }: {
   abrechnungId: string;
   stand: string;
   gesamt: string;
   dozentName: string;
   selbstEingereicht: boolean;
+  fibuEingerichtet: boolean;
 }) {
   const router = useRouter();
   const [laeuft, setLaeuft] = useState<"genehmigen" | "zurueckgeben" | null>(null);
@@ -39,7 +41,10 @@ export function Entscheiden({
   const pfad = `/api/honorar/abrechnungen/${abrechnungId}`;
 
   async function genehmigen() {
-    if (!confirm(`${gesamt} für ${dozentName} genehmigen? Der Zahlungsbeleg geht mit allen Anlagen an die Finanzbuchhaltung.`)) return;
+    const danach = fibuEingerichtet
+      ? "Der Zahlungsbeleg geht mit allen Anlagen an die Finanzbuchhaltung."
+      : "Der Zahlungsbeleg bleibt liegen, bis die Adresse der Finanzbuchhaltung eingetragen ist.";
+    if (!confirm(`${gesamt} für ${dozentName} genehmigen? ${danach}`)) return;
     setLaeuft("genehmigen");
     setFehler(null);
     // Der Server verschickt drei E-Mails; ein hakender Mailserver kostet je 20 Sekunden.

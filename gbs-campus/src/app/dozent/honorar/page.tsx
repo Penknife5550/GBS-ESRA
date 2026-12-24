@@ -133,7 +133,9 @@ export default async function MeinHonorarSeite() {
                 </summary>
                 <div className="bg-surface px-4 py-4">
                   <Inhalte a={a} />
-                  <BelegLink id={a.id} />
+                  <div className="mt-4">
+                    <BelegLink id={a.id} />
+                  </div>
                 </div>
               </details>
             ))}
@@ -171,7 +173,7 @@ function Inhalte({ a }: { a: MeinAntrag }) {
 
 function BelegLink({ id }: { id: string }) {
   return (
-    <a href={`/api/honorar/abrechnungen/${id}/beleg`} target="_blank" rel="noopener" className={`mt-4 ${knopf("sekundaer", "klein")}`}>
+    <a href={`/api/honorar/abrechnungen/${id}/beleg`} target="_blank" rel="noopener" className={knopf("sekundaer", "klein")}>
       Beleg als PDF
     </a>
   );

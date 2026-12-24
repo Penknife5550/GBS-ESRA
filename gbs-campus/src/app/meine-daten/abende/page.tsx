@@ -5,7 +5,6 @@ import { RECHT, type RechtCode } from "@/lib/constants";
 import { berlinerTag, tagLang, uhrzeit } from "@/lib/datum";
 import { bereichFuer } from "@/lib/navigation";
 import { LeererZustand } from "@/components/ui/hinweis";
-import { kurzThema } from "../abend-text";
 import { AnwesenheitAbschnitt, type AbendTag } from "../anwesenheit-abschnitt";
 import { ladeMeineSemester, naechsterTag, type MeinAbend } from "../daten";
 import { HandySeite } from "../handy-seite";
@@ -64,7 +63,7 @@ function nachTagen(abende: MeinAbend[], naechste: ReadonlySet<string>): AbendTag
       id: abend.id,
       zeit: uhrzeit(abend.beginn),
       fach: abend.fach,
-      thema: kurzThema(abend.thema),
+      thema: abend.thema,
       istVergangen: abend.istVergangen,
       status: abend.status,
       darfBestaetigen: abend.darfBestaetigen,

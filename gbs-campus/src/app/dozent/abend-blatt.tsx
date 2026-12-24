@@ -65,7 +65,7 @@ export function AbendBlatt({
   const router = useRouter();
   const [meldet, setMeldet] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
-  const unterzeile = [abend.kurzThema, abend.bis ? `${abend.zeit} bis ${abend.bis}` : abend.zeit].filter(Boolean).join(" · ");
+  const unterzeile = [abend.thema, abend.bis ? `${abend.zeit} bis ${abend.bis}` : abend.zeit].filter(Boolean).join(" · ");
 
   async function melde(faelltAus: boolean) {
     if (faelltAus && !confirm(`Der Schule melden, dass Sie am ${abend.tag} ausfallen?`)) return;

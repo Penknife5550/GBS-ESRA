@@ -203,8 +203,8 @@ async function main() {
     const bahnId = bahn.ok ? bahn.id : "";
     const radId = rad.ok ? rad.id : "";
     pruefe("anlegen: mit Satz je Kilometer oder nach Beleg", auto.ok && bahn.ok && rad.ok, [auto, bahn, rad]);
-    const doppelt = await legeVerkehrsmittelAn({ bezeichnung: MITTEL[0], art: "BELEG", centJeKm: null, gueltigAb: "2025-01-01" }, pflege);
-    pruefe("denselben Namen gibt es nur einmal", !doppelt.ok && doppelt.code === "konflikt", doppelt);
+    const doppelt = await legeVerkehrsmittelAn({ bezeichnung: MITTEL[0].toUpperCase(), art: "BELEG", centJeKm: null, gueltigAb: "2025-01-01" }, pflege);
+    pruefe("denselben Namen gibt es nur einmal, auch in anderer Schreibweise", !doppelt.ok && doppelt.code === "konflikt", doppelt);
     pruefe("Kilometergeld ohne Satz geht nicht, ein Satz für die Bahn auch nicht", !(await legeVerkehrsmittelAn({ bezeichnung: "Prüf-X", art: "KILOMETER", centJeKm: null, gueltigAb: "2025-01-01" }, pflege)).ok && !(await trageKmSatzEin(bahnId, { centJeKm: 10, gueltigAb: "2025-01-01" }, pflege)).ok);
     pruefe("neuer Satz ab einem Datum", (await trageKmSatzEin(autoId, { centJeKm: 38, gueltigAb: "2025-09-20" }, pflege)).ok);
     await aendereVerkehrsmittel(radId, { aktiv: false }, pflege);
@@ -333,7 +333,7 @@ async function main() {
     const nachreichen = await reiche({ tage: [{ tag: "2025-10-07", honorar: true, fahrten: [] }], erwartet: { summe: betrag("2025-10-07"), fahrtkostenCent: 0 }, bemerkung: null });
     const zweiterId = nachreichen.ok ? nachreichen.id : "";
     const zweiter = await ladeAbrechnung(zweiterId);
-    abgelehnt.push(FIBU);
+    abgelehnt.push(FIBU, DMS);
     const gescheitert = await genehmigeAbrechnung(zweiterId, alsLeitung, zweiter?.eingereichtAm ?? new Date(0), headers);
     pruefe("genehmigt bleibt genehmigt, der Ausgang wird ehrlich gemeldet", gescheitert.ok && gescheitert.fibu === "FEHLGESCHLAGEN" && (await ladeAbrechnung(zweiterId))?.fibuGesendetAm === null, gescheitert);
     abgelehnt.length = 0;
@@ -341,6 +341,7 @@ async function main() {
     const nach = await sendeAbrechnungsBelegNach(zweiterId, "FIBU", leitung.id, headers);
     const [n] = an(FIBU, vorNachversand);
     pruefe("nachgesendet mit derselben Beleg-Nr. und der Warnung vor doppelter Zahlung", nach.ok && gescheitert.ok && nach.belegNr === gescheitert.belegNr && /Nachversand/.test(n?.betreff ?? "") && /nicht erneut anweisen/.test(n?.text ?? ""), n);
+    pruefe("die Archivkopie geht mit demselben Klick nach", an(DMS, vorNachversand).length === 1 && (await ladeAbrechnung(zweiterId))?.dmsGesendetAm != null);
 
     console.log("\n8. Die Schulleitung unterrichtet selbst; Buchhaltung und DMS in einem Postfach");
     process.env.DMS_EMAIL = FIBU.toUpperCase();
@@ -439,7 +440,7 @@ async function main() {
   }
 
   // Soll-Zahl wie in den übrigen Prüfskripten. Beim Ergänzen anheben.
-  const ERWARTET = 73;
+  const ERWARTET = 74;
   const gelaufen = geprueft + 1;
   pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
   console.log(`\n${geprueft} Prüfungen, ${fehlgeschlagen} fehlgeschlagen.`);
