@@ -28,6 +28,7 @@ import { entschluesseln } from "../src/lib/encryption";
 import { PASSWORT_NEU_EINGEBEN, type SmtpZugang } from "../src/lib/mail-konfiguration";
 import {
   dmsAdresse,
+  fibuAdresse,
   ladeMailKonfiguration,
   smtpKonfiguriert,
   speichereMailKonfiguration,
@@ -94,6 +95,7 @@ const MAIL_VARIABLEN = [
   "MAIL_ABSENDER_ADRESSE",
   "MAIL_ANTWORT_AN",
   "DMS_EMAIL",
+  "FIBU_EMAIL",
 ] as const;
 
 const BETREFF = "[pruefe-mailversand-db]";
@@ -110,6 +112,7 @@ const EINGABE = {
   absenderAdresse: "versand@example.org",
   antwortAn: "sekretariat@example.org",
   dmsEmail: "dms@example.org",
+  fibuEmail: "fibu@example.org",
 };
 
 /** Verschlüsselt wie src/lib/encryption.ts, aber mit einem fremden Schlüssel. */
@@ -388,6 +391,16 @@ async function main() {
       "leeres DMS-Feld: DMS_EMAIL aus der .env gilt weiter",
       (await dmsAdresse()) === "dms-env@example.org" && (await prisma.mailKonfiguration.findUnique({ where: { id: 1 } }))?.dmsEmail === null,
     );
+    await speichereMailKonfiguration(EINGABE, AKTEUR, { pruefe: async () => ({ ok: true }) });
+    pruefe("die Adresse der Finanzbuchhaltung gilt sofort nach dem Speichern", (await fibuAdresse()) === "fibu@example.org");
+    process.env.FIBU_EMAIL = "fibu-env@example.org";
+    await speichereMailKonfiguration({ ...EINGABE, fibuEmail: "" }, AKTEUR, { pruefe: async () => ({ ok: true }) });
+    pruefe("leeres Feld: FIBU_EMAIL aus der .env gilt weiter", (await fibuAdresse()) === "fibu-env@example.org");
+    delete process.env.FIBU_EMAIL;
+    vergissMailKonfiguration();
+    pruefe("steht nirgends eine Adresse, gibt es keine, auch nicht die des DMS", (await fibuAdresse()) === null, await fibuAdresse());
+    const krumm = await speichereMailKonfiguration({ ...EINGABE, fibuEmail: "fibu" }, AKTEUR, { pruefe: async () => ({ ok: true }) });
+    pruefe("eine unvollständige Adresse wird abgelehnt", !krumm.ok && krumm.art === "EINGABE" && typeof krumm.fehler.fibuEmail === "string", krumm);
     await speichereMailKonfiguration(EINGABE, AKTEUR, { pruefe: async () => ({ ok: true }) });
 
     // -------------------------------------------------------------------------
@@ -1244,7 +1257,7 @@ async function main() {
   }
 
   // Soll-Zahl wie in den übrigen Prüfskripten. Beim Ergänzen anheben.
-  const ERWARTET = 83;
+  const ERWARTET = 87;
   // vorgegriffen, damit sich die Prüfung selbst mitzählt.
   const gelaufen = geprueft + 1;
   pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);

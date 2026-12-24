@@ -170,6 +170,9 @@ const RECHTE = [
   // das Recht oeffnet nur die Tuer. GASTDOZENT bleibt bewusst rechtlos (Token-Flow).
   { code: RECHT.EIGENE_TERMINE_LESEN, bezeichnung: "Eigene Unterrichtsabende sehen", bereich: "UNTERRICHT" },
   { code: RECHT.ANWESENHEIT_ERFASSEN_EIGENE, bezeichnung: "Anwesenheit der eigenen Abende erfassen", bereich: "UNTERRICHT" },
+  // Paket 2: Thema und Ausfallmeldung am eigenen Abend. Ob ein Abend ausfaellt,
+  // entscheidet weiter die Schule (Recht SEMESTER_VERWALTEN).
+  { code: RECHT.EIGENE_TERMINE_PFLEGEN, bezeichnung: "Thema der eigenen Abende eintragen und Ausfall melden", bereich: "UNTERRICHT" },
   // Release 0.4 — Noten Stufe 1. Der Dozent bewertet nur seine EIGENEN
   // Kurseinheiten (Scope-Guard: es existiert ein eigener Abend zu Kurseinheit und
   // Semester); die Schulleitung verwaltet alle Fächer. Bewusst NICHT bei der
@@ -191,15 +194,17 @@ const RECHTE = [
   // Release 0.3: einen Honorarsatz mit Gueltig-ab-Datum genehmigen. Das Eintragen
   // ist die Genehmigung; danach geht ein Beleg an das DMS.
   { code: RECHT.HONORAR_SATZ_GENEHMIGEN, bezeichnung: "Honorarsatz genehmigen", bereich: "FINANZEN" },
-  // Release 0.3: Honorar-Abrechnungen erstellen, freigeben und als ausgezahlt
-  // markieren. Die Freigabe (Beleg mit IBAN ans DMS) verlangt zusaetzlich
-  // BANKVERBINDUNG_LESEN — geprueft in der Route.
+  // Release 0.3: Honorar-Abrechnungen erstellen und als ausgezahlt markieren.
   { code: RECHT.HONORAR_ABRECHNEN, bezeichnung: "Honorar abrechnen und auszahlen", bereich: "FINANZEN" },
+  // Paket 2 (E-48): Genehmigen ist Sache der Schulleitung. Wer genehmigt, sieht
+  // die IBAN nicht — sie steht nur im Beleg, der an die Finanzbuchhaltung geht.
+  { code: RECHT.HONORAR_GENEHMIGEN, bezeichnung: "Honorar und Fahrtkosten genehmigen", bereich: "FINANZEN" },
+  { code: RECHT.HONORAR_BEANTRAGEN_EIGENE, bezeichnung: "Eigenes Honorar und Fahrtkosten beantragen", bereich: "FINANZEN" },
   { code: RECHT.BENUTZER_VERWALTEN, bezeichnung: "Konten und Rollen verwalten", bereich: "SYSTEM" },
   { code: RECHT.SYSTEM_EINSTELLUNGEN, bezeichnung: "Systemeinstellungen aendern", bereich: "SYSTEM" },
   // 11_SPEC-Mailversand-Einstellungen, E-28: eigenes Recht, weil der SMTP-Zugang
   // alle Mails des Portals traegt, auch die Anmeldelinks.
-  { code: RECHT.SYSTEM_MAILVERSAND, bezeichnung: "E-Mail-Versand einrichten (SMTP-Zugang, DMS-Postfach)", bereich: "SYSTEM" },
+  { code: RECHT.SYSTEM_MAILVERSAND, bezeichnung: "E-Mail-Versand einrichten (SMTP-Zugang, Postfächer für DMS und Buchhaltung)", bereich: "SYSTEM" },
   { code: RECHT.AUDIT_LESEN, bezeichnung: "Audit-Log lesen", bereich: "SYSTEM" },
   { code: RECHT.IMPERSONATION, bezeichnung: "Sicht einer anderen Person einnehmen (noch ohne Funktion)", bereich: "SYSTEM" },
 ];
@@ -255,6 +260,7 @@ const ROLLEN = [
       RECHT.HONORAR_LESEN,
       RECHT.HONORAR_SATZ_GENEHMIGEN,
       RECHT.HONORAR_ABRECHNEN,
+      RECHT.HONORAR_GENEHMIGEN,
       // Ohne dieses Recht sähe die Schulleitung die Protokollansicht nicht — und
       // genau die Vorgänge dort sind ihre: Meldungen aus dem Hilfeformular,
       // Adressänderungen an fremden Konten, fehlgeschlagene Anmeldeversuche.
@@ -305,7 +311,9 @@ const ROLLEN = [
       RECHT.PERSON_BEARBEITEN_EIGENE,
       RECHT.EIGENE_TERMINE_LESEN,
       RECHT.ANWESENHEIT_ERFASSEN_EIGENE,
+      RECHT.EIGENE_TERMINE_PFLEGEN,
       RECHT.NOTEN_ERFASSEN_EIGENE,
+      RECHT.HONORAR_BEANTRAGEN_EIGENE,
     ],
   },
   {
@@ -409,6 +417,19 @@ const ERMAESSIGUNGEN = [
     aktiv: true,
     sortierung: 10,
   },
+];
+
+// -----------------------------------------------------------------------------
+// Verkehrsmittel — Startwerte der Fahrtkosten
+//
+// `centJeKm: null` heisst: erstattet wird, was auf dem Beleg steht. 0,30 € und
+// 0,20 € je Kilometer sind die Pauschalen, die im Reisekostenrecht ueblich sind.
+// -----------------------------------------------------------------------------
+const VERKEHRSMITTEL: { bezeichnung: string; centJeKm: number | null }[] = [
+  { bezeichnung: "Auto", centJeKm: 30 },
+  { bezeichnung: "Motorrad oder Roller", centJeKm: 20 },
+  { bezeichnung: "Zug", centJeKm: null },
+  { bezeichnung: "Bus", centJeKm: null },
 ];
 
 // -----------------------------------------------------------------------------
@@ -657,6 +678,24 @@ async function main() {
   }
   await prisma.einstellung.deleteMany({ where: { schluessel: "HONORAR_SATZ_PRO_ABEND" } });
 
+  console.log("[Seed] Verkehrsmittel...");
+  // Startwerte nur bei leerer Tabelle. Danach gehoeren Verkehrsmittel und Saetze
+  // der Schule (Einstellungen → Fahrtkosten); ein Update fasst sie nie an.
+  if ((await prisma.verkehrsmittel.count()) === 0) {
+    for (const [i, v] of VERKEHRSMITTEL.entries()) {
+      await prisma.verkehrsmittel.create({
+        data: {
+          bezeichnung: v.bezeichnung,
+          art: v.centJeKm === null ? "BELEG" : "KILOMETER",
+          sortierung: (i + 1) * 10,
+          saetze: v.centJeKm === null ? undefined : { create: { centJeKm: v.centJeKm, gueltigAb: new Date("2000-01-01") } },
+        },
+      });
+    }
+  } else {
+    console.log("[Seed] Verkehrsmittel existieren bereits — unveraendert gelassen.");
+  }
+
   console.log("[Seed] Ermaessigungen...");
   for (const ermaessigung of ERMAESSIGUNGEN) {
     await prisma.ermaessigung.upsert({
@@ -722,6 +761,7 @@ async function main() {
     faecher: await prisma.fach.count(),
     kurseinheiten: await prisma.kurseinheit.count(),
     honorarSaetze: await prisma.honorarSatz.count(),
+    verkehrsmittel: await prisma.verkehrsmittel.count(),
   };
   console.log("[Seed] Fertig:", zahlen);
 }

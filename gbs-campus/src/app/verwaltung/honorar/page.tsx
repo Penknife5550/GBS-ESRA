@@ -19,9 +19,10 @@ export const dynamic = "force-dynamic";
 
 /**
  * Read-only Honorar-Übersicht je Semester: gehaltene Unterrichtsabende je Dozent,
- * jeder Abend zu dem Satz, der zu seinem Datum galt (Satz-Historie). Die
- * Genehmigung der Sätze läuft über die Unterseite „Sätze"; Abrechnen, Freigeben
- * (Zahlungsbeleg ans DMS) und das Festhalten der Auszahlung über „Abrechnungen".
+ * jeder Abend zu dem Satz, der zu seinem Datum galt (Satz-Historie). Sätze
+ * genehmigen läuft über „Sätze“, Verkehrsmittel und Kilometersätze über
+ * „Fahrtkosten“; Genehmigen (Zahlungsbeleg an die Finanzbuchhaltung) und das
+ * Festhalten der Auszahlung über „Abrechnungen“.
  */
 export default async function HonorarSeite({
   searchParams,
@@ -41,6 +42,14 @@ export default async function HonorarSeite({
         <Link href="/verwaltung/honorar/saetze" className={knopf("sekundaer")}>
           <span>
             Sätze
+            <LadeHinweis className="ml-1.5" />
+          </span>
+        </Link>
+      )}
+      {hatRecht(benutzer, RECHT.HONORAR_SATZ_GENEHMIGEN) && (
+        <Link href="/verwaltung/einstellungen/fahrtkosten" className={knopf("sekundaer")}>
+          <span>
+            Fahrtkosten
             <LadeHinweis className="ml-1.5" />
           </span>
         </Link>
@@ -75,7 +84,11 @@ export default async function HonorarSeite({
     ladeHonorarUebersicht(semester.id),
     ladeAbrechnungsUebersicht(semester.id),
   ]);
-  const darfAbrechnen = hatRecht(benutzer, RECHT.HONORAR_ABRECHNEN);
+  const betrachter = {
+    id: benutzer.id,
+    darfAbrechnen: hatRecht(benutzer, RECHT.HONORAR_ABRECHNEN),
+    darfGenehmigen: hatRecht(benutzer, RECHT.HONORAR_GENEHMIGEN),
+  };
 
   return (
     <main>
@@ -85,7 +98,7 @@ export default async function HonorarSeite({
       <Inhalt breite="lesen">
         <JetztDranKasten
           className="mb-7 rounded-xl bg-card ring-1 ring-hairline"
-          dran={honorarJetzt(honorarStand(semester.id, abrechnungen, darfAbrechnen))}
+          dran={honorarJetzt(honorarStand(semester.id, abrechnungen, betrachter))}
         />
         {uebersicht.zeilen.length === 0 ? (
           <LeererZustand icon="honorar" titel="Noch kein gehaltener Abend">
@@ -122,8 +135,9 @@ export default async function HonorarSeite({
         )}
 
         <Hinweis className="mt-6">
-          Jeder Abend zählt mit dem Satz, der an seinem Tag galt, derzeit {euro(uebersicht.aktuellerSatz)} je Abend.
-          Abgerechnet, zur Auszahlung freigegeben und als ausgezahlt markiert wird unter „Abrechnungen“.
+          Jeder Abend zählt mit dem Satz, der an seinem Tag galt, derzeit {euro(uebersicht.aktuellerSatz)} je Abend, ohne
+          Fahrtkosten. Beantragen können die Dozenten selbst; genehmigt und als ausgezahlt markiert wird unter
+          „Abrechnungen“.
         </Hinweis>
       </Inhalt>
     </main>

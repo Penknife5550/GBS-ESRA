@@ -6,9 +6,12 @@
 
 ## Wo das Projekt steht
 
-> **Neu (24.12.2026): Der Dienstagabend** — Abende absagen, verlegen und nachholen, „Ich kann nicht kommen“, Teams-Links;
-> seit dem 24.12.2026 auf `main`. Neun Korrekturen dazu und die Erinnerung „E-Mail fehlt noch“ liegen auf dem Branch
-> `claude/dazzling-dirac-of6kbd`.
+> **Neu (24.12.2026): Dozenten beantragen Honorar und Fahrtkosten digital** — mit pflegbaren Verkehrsmitteln und Sätzen; die
+> Schulleitung genehmigt, die Finanzbuchhaltung bekommt Zahlungsbeleg und Fahrkarten per E-Mail. Dazu tragen Dozenten ihr Thema
+> selbst ein und melden „Ich falle aus“. Auf dem Branch `claude/dazzling-dirac-of6kbd`.
+>
+> **24.12.2026: Der Dienstagabend** — Abende absagen, verlegen und nachholen, „Ich kann nicht kommen“, Teams-Links, Erinnerung
+> „E-Mail fehlt noch“; seit dem 24.12.2026 auf `main`.
 >
 > **24.12.2026: Infomails und Gruppen** — an einen Kurs, alle Schüler, Interessenten oder eine eigene Gruppe
 > schreiben, der Text steht danach in jeder Akte und im Gesamtprotokoll. Dazu Mailtexte je Vorgang in den Einstellungen
@@ -33,8 +36,8 @@ ergeben, darunter drei, die den Betrieb komplett lahmlegen konnten, und zwei zur
 kamen vier verbindliche Fachentscheidungen (Anonymisierung auch der Zeugnis-Snapshots; „bin raus“ meldet die Teilnahme ab, nicht die Person; ABSOLVENT ist kein Endzustand; die Gemeindezugehörigkeit bleibt in
 Export und Oberfläche).
 
-**Verifiziert (24.12.2026, Branch `claude/dazzling-dirac-of6kbd`):** 2081 Prüfungen der Fachlogik in 27 Skripten,
-Durchstich 922/922 gegen das gebaute Image, DB-Prüfungen 19 + 18 + 83 + 30 + 36 + 70.
+**Verifiziert (24.12.2026, Branch `claude/dazzling-dirac-of6kbd`):** 2199 Prüfungen der Fachlogik in 28 Skripten,
+Durchstich 936/936 gegen das gebaute Image, DB-Prüfungen 19 + 18 + 87 + 30 + 36 + 70 + 85.
 
 **Verifiziert (27.09.2026, spät):** **1341 Prüfungen der Fachlogik in 20 Skripten** grün, Produktionsbuild
 grün, alle 25 Migrationen fehlerfrei, zuletzt mit Docker gegen PostgreSQL 16 (frische Datenbank und
@@ -61,7 +64,7 @@ Aktualisierung einer bestehenden).
 
 | Datei | Was drinsteht | Wann brauchst du sie |
 |---|---|---|
-| [`1_Bauplan.html`](1_Bauplan.html) | **Der fachliche Wahrheitsstand.** Auftrag, Scope-Schnitt, Rollen, Statusmaschine, Module M0–M11, drei Releases, Docker-Betriebsmodell, Termine, Entscheidungsregister E-01…E-40 (E-33 bis E-40: Entscheidungen vom 24.12.2026), Risiken. | Für jede fachliche Frage. Hier wird jede Statusänderung nachgetragen. |
+| [`1_Bauplan.html`](1_Bauplan.html) | **Der fachliche Wahrheitsstand.** Auftrag, Scope-Schnitt, Rollen, Statusmaschine, Module M0–M11, drei Releases, Docker-Betriebsmodell, Termine, Entscheidungsregister E-01…E-52 (E-33 bis E-52: vom 24.12.2026), Risiken. | Für jede fachliche Frage. Hier wird jede Statusänderung nachgetragen. |
 | [`2_Code-Review.html`](2_Code-Review.html) | **Der Review-Report vom 27.07., vormittags.** Alle 11 GoLive-Blocker mit Nachweis, gebündelte MAJOR-Befunde, was gut ist, Reihenfolge zum Beheben. | Um zu verstehen, warum der Code an bestimmten Stellen so aussieht, wie er aussieht. |
 | [`3_Code-Review-2.html`](3_Code-Review-2.html) | **Das zweite Review vom selben Abend samt Komplettfix.** 160 Befunde, die sechs Blocker mit Begründung, was daraus im Code entstand — und der blinde Fleck: Nichts davon ist geprüft. | Bevor du am Code vom Abend des 27.07. etwas anfasst. Und für die drei offenen Betriebsentscheidungen. |
 | [`gbs-campus/README.md`](gbs-campus/README.md) | **Der technische Einstieg.** Wie man startet, was im Fundament steckt, was verifiziert wurde und wie. | Bevor du eine Zeile Code anfasst. |

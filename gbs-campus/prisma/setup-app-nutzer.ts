@@ -78,12 +78,15 @@ async function main() {
   // Eigentümer der Tabelle aus, dafür braucht gbs_app kein DELETE. Honorarsätze
   // und Zeugnisse nie direkt löschen; UPDATE bleibt für die Nachträge, die der
   // Trigger zulässt (DMS-Versand, Statuswechsel, Anonymisierung). Auf
-  // honorar_abrechnungen bleibt DELETE für den Storno (Trigger: nur OFFEN).
+  // honorar_abrechnungen bleibt DELETE für Storno, Zurückziehen und
+  // Neueinreichen (Trigger: nur OFFEN oder ZURUECKGEGEBEN).
   // Grenze: Aus demselben Grund (Cascade als Eigentümer) verschwinden Zeugnisse
   // mit ihrer Person, wenn gbs_app eine Person löscht — das REVOKE unten sperrt
   // nur das direkte DELETE. Heute löscht kein Code Personen (Art. 17 =
   // Anonymisierung).
   await prisma.$executeRawUnsafe(`REVOKE UPDATE, DELETE, TRUNCATE ON honorar_abrechnung_posten FROM gbs_app`);
+  // Fahrten wie Posten; UPDATE bleibt für die Anonymisierung der Strecke (Trigger).
+  await prisma.$executeRawUnsafe(`REVOKE DELETE, TRUNCATE ON honorar_fahrten FROM gbs_app`);
   await prisma.$executeRawUnsafe(`REVOKE DELETE, TRUNCATE ON honorar_saetze FROM gbs_app`);
   await prisma.$executeRawUnsafe(`REVOKE DELETE, TRUNCATE ON zeugnisse FROM gbs_app`);
 

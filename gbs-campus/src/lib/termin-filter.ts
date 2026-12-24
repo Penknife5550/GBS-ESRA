@@ -15,6 +15,15 @@
 
 export const TERMIN_FINDET_STATT = { abgesagtAm: null } as const;
 
+/**
+ * Was fürs Honorar zählt: Der Abend findet statt, und sein Dozent hat sich nicht
+ * selbst abgemeldet („Ich falle aus“). Solange die Schule darüber nicht
+ * entschieden hat, weiß das Portal nicht, wer unterrichtet hat — dann wird der
+ * Abend weder beantragt noch abgerechnet. Entschieden ist mit der Absage, mit
+ * einem anderen Dozenten oder mit „Hat doch unterrichtet“.
+ */
+export const TERMIN_FUERS_HONORAR = { ...TERMIN_FINDET_STATT, ausfallGemeldetAm: null } as const;
+
 /** Dieselbe Regel für schon geladene Abende. */
 export function findetStatt(termin: { abgesagtAm: Date | null }): boolean {
   return termin.abgesagtAm === null;

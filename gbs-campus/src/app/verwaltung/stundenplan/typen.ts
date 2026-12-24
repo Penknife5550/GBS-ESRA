@@ -28,6 +28,8 @@ export type Einheit = {
   kommend: boolean;
   /** Fällt aus. */
   abgesagt: boolean;
+  /** Der Dozent hat „Ich falle aus“ gemeldet, und die Schule hat noch nicht entschieden. */
+  ausfallGemeldet: boolean;
   /** „verlegt vom Dienstag, 6. Oktober“ oder null. */
   verlegt: string | null;
   /** Der Satz für alle zu Absage oder Verlegung. */

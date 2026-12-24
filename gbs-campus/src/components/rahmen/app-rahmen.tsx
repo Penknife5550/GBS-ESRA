@@ -18,6 +18,7 @@ import { RECHT, type RechtCode } from "@/lib/constants";
 import {
   DOZENT_NAV,
   MEINE_DATEN,
+  MEIN_HONORAR,
   MEIN_UNTERRICHT,
   TEILNEHMER_NAV,
   VERWALTUNG_HAUPT,
@@ -62,7 +63,7 @@ export async function AppRahmen({ children }: { children: ReactNode }) {
             punkt.schluessel === "anmeldungen" ? { ...punkt, zahl: offeneAnmeldungen } : punkt,
           )}
           weitere={sichtbarePunkte(VERWALTUNG_WEITERE, hat)}
-          persoenlich={sichtbarePunkte([MEIN_UNTERRICHT, MEINE_DATEN], hat)}
+          persoenlich={sichtbarePunkte([MEIN_UNTERRICHT, MEIN_HONORAR, MEINE_DATEN], hat)}
         />
         <div id="inhalt" tabIndex={-1} className="pb-10 outline-none">
           {children}
@@ -72,10 +73,10 @@ export async function AppRahmen({ children }: { children: ReactNode }) {
     );
   }
 
-  const punkte = bereich === "dozent" ? DOZENT_NAV : TEILNEHMER_NAV;
+  const punkte = sichtbarePunkte(bereich === "dozent" ? DOZENT_NAV : TEILNEHMER_NAV, hat);
   return (
     <>
-      <PortalKopf {...gemeinsam} startPfad={punkte[0].pfad} handyMenue={false} punkte={[...punkte]} />
+      <PortalKopf {...gemeinsam} startPfad={punkte[0].pfad} handyMenue={false} punkte={punkte} />
       <div id="inhalt" tabIndex={-1} className="pb-[calc(env(safe-area-inset-bottom)+5rem)] outline-none sm:pb-10">
         {children}
       </div>

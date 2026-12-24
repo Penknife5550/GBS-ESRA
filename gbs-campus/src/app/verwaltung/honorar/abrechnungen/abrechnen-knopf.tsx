@@ -41,7 +41,8 @@ export function AbrechnenKnopf({
     if (
       !confirm(
         `Abrechnung für ${dozentName} erstellen (${abende === 1 ? "1 Abend" : `${abende} Abende`}, ${betrag})? ` +
-          `Alle offenen Abende dieses Dozenten im Semester werden zusammengefasst und die Beträge festgeschrieben.`,
+          `Alle offenen Abende dieses Dozenten im Semester werden zusammengefasst und die Beträge festgeschrieben. ` +
+          `Fahrtkosten kann nur der Dozent selbst beantragen. Genehmigen muss die Schulleitung.`,
       )
     ) {
       return;

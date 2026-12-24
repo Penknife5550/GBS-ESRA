@@ -12,7 +12,7 @@ import { ladeEigeneZeugnisse } from "@/lib/zeugnis-io";
 import { KalenderBlock, Ring, type AnzeigeTon } from "@/components/ui/anzeige";
 import { LeererZustand } from "@/components/ui/hinweis";
 import { Gruppe, Symbol, Zeile } from "@/components/ui/liste";
-import { kurzThema, tagDatum, wochentag } from "./abend-text";
+import { tagDatum, wochentag } from "./abend-text";
 import { AbmeldeKnopf } from "./abmelde-knopf";
 import { Aenderungen } from "./aenderungen";
 import { aktuellesSemester, ladeMeineSemester, naechsterTag, type MeinAbend, type MeinSemester } from "./daten";
@@ -163,7 +163,7 @@ function offeneFrage(semester: MeinSemester[]) {
       : `Waren Sie am ${wochentag(abend.beginn)} da?`,
     abgemeldet: abend.abgemeldet,
     aufzeichnungLink: abend.aufzeichnungLink,
-    zeile: [tagDatum(abend.beginn), uhrzeit(abend.beginn), abend.fach, kurzThema(abend.thema)].filter(Boolean).join(" · "),
+    zeile: [tagDatum(abend.beginn), uhrzeit(abend.beginn), abend.fach, abend.thema].filter(Boolean).join(" · "),
     weitere: offene.length - 1,
   };
 }
@@ -220,7 +220,7 @@ function NaechsterAbendKarte({ einheiten, hinweise, darfAbmelden }: { einheiten:
         {einheiten.map((e) => (
           <p key={e.id} className="mt-0.5 text-base text-ink">
             <span className="font-semibold">{uhrzeit(e.beginn)}</span>{" "}
-            {[e.fach ?? "Unterricht", kurzThema(e.thema)].filter(Boolean).join(" · ")}
+            {[e.fach ?? "Unterricht", e.thema].filter(Boolean).join(" · ")}
           </p>
         ))}
         {hinweise.map((h) => (

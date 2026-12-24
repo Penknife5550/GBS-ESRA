@@ -278,6 +278,8 @@ export async function verlegeAbend(e: {
     if (belegt) return nein(409, belegt, "tag");
 
     const offen = await hatTeilnehmer(tx, semesterId);
+    // „Ich falle aus“ galt für den alten Tag; eine neue Uhrzeit am selben Tag ändert daran nichts.
+    const neuerTag = berlinerTag(einheiten[0].beginn) !== e.tag;
     for (const [i, n] of neu.entries()) {
       const bekannt = merkeBekannt(einheiten[i], { beginn: n.beginn, abgesagt: false });
       await tx.unterrichtstermin.update({
@@ -289,13 +291,14 @@ export async function verlegeAbend(e: {
           // Zurück auf den Termin, den alle kennen: Das Dazwischen hat niemand mitgeteilt bekommen.
           zuletztVon: bekannt.bekanntBeginn ? n.zuletztVon : null,
           abgesagtAm: null,
+          ...(neuerTag ? { ausfallGemeldetAm: null } : {}),
           aenderungHinweis: e.hinweis,
           ...(offen ? bekannt : NICHTS_OFFEN),
         },
       });
     }
     if (eintraege > 0) await tx.anwesenheit.deleteMany({ where: { terminId: { in: ids } } });
-    if (berlinerTag(einheiten[0].beginn) !== e.tag) await tx.abendAbmeldung.deleteMany({ where: { terminId: { in: ids } } });
+    if (neuerTag) await tx.abendAbmeldung.deleteMany({ where: { terminId: { in: ids } } });
     if (pruefung.verlaengert) await verlaengere(tx, semesterId, e.tag);
     return {
       ids,
@@ -606,12 +609,22 @@ async function aendereAbmeldung(
   return { abgemeldet: !kommt };
 }
 
-/** Löscht Abmeldungen, deren Abend länger als `tage` zurückliegt (Aufräumlauf). */
+/**
+ * Löscht Abmeldungen und Ausfallmeldungen, deren Abend länger als `tage`
+ * zurückliegt (Aufräumlauf). Eine Ausfallmeldung geht nur, wenn der Abend
+ * abgesagt ist: Ohne sie zählte ein ungeklärter Abend auf einmal als gehalten
+ * und ließe sich abrechnen (`TERMIN_FUERS_HONORAR`).
+ */
 export async function raeumeAbmeldungenAuf(tage: number, jetzt: Date): Promise<number> {
-  const { count } = await prisma.abendAbmeldung.deleteMany({
-    where: { termin: { beginn: { lt: new Date(jetzt.getTime() - tage * TAG_MS) } } },
-  });
-  return count;
+  const beginn = { lt: new Date(jetzt.getTime() - tage * TAG_MS) };
+  const [teilnehmer, dozenten] = await Promise.all([
+    prisma.abendAbmeldung.deleteMany({ where: { termin: { beginn } } }),
+    prisma.unterrichtstermin.updateMany({
+      where: { beginn, ausfallGemeldetAm: { not: null }, abgesagtAm: { not: null } },
+      data: { ausfallGemeldetAm: null },
+    }),
+  ]);
+  return teilnehmer.count + dozenten.count;
 }
 
 // ---------------------------------------------------------------------------

@@ -18,7 +18,7 @@
 
 import { berlinerTag, tagLang, tagPlus, uhrzeit } from "@/lib/datum";
 import { unterrichtsfrei } from "@/lib/ferien";
-import type { AbrechnungStatus } from "@/lib/honorar-korrektur";
+import { ABEND_IN_ABRECHNUNG, type AbrechnungStatus } from "@/lib/honorar-korrektur";
 import { ABEND_BEGINN, ABEND_ENDE, dienstageImSemester } from "@/lib/stundenplan";
 
 export const HINWEIS_MAX = 300;
@@ -61,9 +61,9 @@ export function pruefeLink(eingabe: string | null | undefined): { wert: string |
  */
 export function abrechnungsSperre(status: AbrechnungStatus | null): string | null {
   if (status === null) return null;
-  return status === "OFFEN"
-    ? "Dieser Abend ist bereits abgerechnet — erst die Abrechnung stornieren."
-    : "Dieser Abend ist bereits in einer freigegebenen Abrechnung enthalten und lässt sich nicht mehr ändern.";
+  return status === "OFFEN" || status === "ZURUECKGEGEBEN"
+    ? ABEND_IN_ABRECHNUNG
+    : "Dieser Abend ist bereits in einer genehmigten Abrechnung enthalten und lässt sich nicht mehr ändern.";
 }
 
 export const SCHON_ERFASST =
@@ -534,4 +534,44 @@ export function aenderungsMail(e: {
     betroffen: betroffen.map((t) => t.id),
     stand: standVon(betroffen),
   };
+}
+
+// ---------------------------------------------------------------------------
+// „Ich falle aus“ — Meldungen der Dozenten
+// ---------------------------------------------------------------------------
+
+/** Ein Dozent fällt an einem Tag aus; mehrere Einheiten desselben Abends sind eine Meldung. */
+export type AusfallMeldung = {
+  semesterId: string;
+  /** Berliner Kalendertag „JJJJ-MM-TT“. */
+  tag: string;
+  beginn: Date;
+  dozentName: string;
+  terminIds: string[];
+  /** „19:00 Dogmatik, 20:45 Ethik“. */
+  einheiten: string;
+  /** Der Abend hat begonnen oder ist vorbei, und niemand hat entschieden: Wer hat unterrichtet? */
+  vorbei: boolean;
+};
+
+/** Die Meldungen, über die noch zu entscheiden ist: erst die kommenden (der nächste zuerst), dann die schon vergangenen. */
+export function gruppiereAusfaelle(
+  termine: readonly { id: string; semesterId: string; beginn: Date; dozentId: string | null; dozentName: string; fach: string | null }[],
+  jetzt: Date,
+): AusfallMeldung[] {
+  const gruppen = new Map<string, typeof termine[number][]>();
+  for (const t of [...termine].sort((a, b) => a.beginn.getTime() - b.beginn.getTime())) {
+    const schluessel = `${berlinerTag(t.beginn)} ${t.dozentId}`;
+    gruppen.set(schluessel, [...(gruppen.get(schluessel) ?? []), t]);
+  }
+  const meldungen = [...gruppen.values()].map((g) => ({
+    semesterId: g[0].semesterId,
+    tag: berlinerTag(g[0].beginn),
+    beginn: g[0].beginn,
+    dozentName: g[0].dozentName,
+    terminIds: g.map((t) => t.id),
+    einheiten: g.map((t) => [uhrzeit(t.beginn), t.fach].filter(Boolean).join(" ")).join(", "),
+    vorbei: g[0].beginn.getTime() <= jetzt.getTime(),
+  }));
+  return [...meldungen.filter((m) => !m.vorbei), ...meldungen.filter((m) => m.vorbei)];
 }

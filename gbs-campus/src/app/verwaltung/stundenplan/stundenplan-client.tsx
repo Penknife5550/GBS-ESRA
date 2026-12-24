@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
 import { ANWESENHEIT_OPTIONEN } from "@/lib/stundenplan";
-import type { OffeneMitteilung } from "@/lib/abend-aenderung";
+import type { AusfallMeldung, OffeneMitteilung } from "@/lib/abend-aenderung";
+import { tagLang } from "@/lib/datum";
 import { unterrichtJetzt } from "@/lib/klarer-weg";
 import { Icon } from "@/components/icons";
 import { Blatt } from "@/components/ui/blatt";
@@ -17,7 +18,7 @@ import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
 import { Menue, type MenuePunkt } from "@/components/ui/menue";
 import { StatusPunkt } from "@/components/ui/status-punkt";
 import { MitteilungErledigt } from "@/components/mitteilung-erledigt";
-import { AbmeldenBlatt, AenderungsBlatt, AnlegenBlatt, EinheitNeuBlatt, Feld, OnlineLinkBlatt, type Vorhaben } from "./abend-blaetter";
+import { AbmeldenBlatt, AenderungsBlatt, AnlegenBlatt, EinheitNeuBlatt, Feld, nochNichtGenehmigt, OnlineLinkBlatt, type Vorhaben } from "./abend-blaetter";
 import {
   feldKlasse,
   type AbendAnzeige,
@@ -37,9 +38,9 @@ const STATUS_OPTIONEN = [{ wert: "", label: "— nicht erfasst —" }, ...ANWESE
  * Einheit nicht löschen; Fach und Thema bleiben frei (honorar-neutral).
  */
 function abrechnungsHinweis(status: string): string {
-  return status === "OFFEN"
-    ? "Abgerechnet (Abrechnung noch offen): Den Dozenten wechseln oder die Einheit löschen geht erst nach einem Storno der Abrechnung."
-    : "In einer freigegebenen Abrechnung: Der Dozent lässt sich nicht mehr wechseln, die Einheit nicht löschen.";
+  return nochNichtGenehmigt(status)
+    ? "Honorar ist beantragt, aber noch nicht genehmigt: Den Dozenten wechseln oder die Einheit löschen geht erst, wenn der Antrag zurückgezogen oder storniert ist."
+    : "In einer genehmigten Abrechnung: Der Dozent lässt sich nicht mehr wechseln, die Einheit nicht löschen.";
 }
 
 /**
@@ -62,6 +63,7 @@ export function StundenplanClient({
   darfHonorar,
   mailHref,
   mitteilungen,
+  ausfaelle,
   children,
 }: {
   rahmen: SemesterRahmen;
@@ -73,12 +75,14 @@ export function StundenplanClient({
   dozenten: Dozent[];
   /** terminId → teilnahmeId → Status. */
   anwesenheit: Record<string, Record<string, string>>;
-  /** Ob der Link zur Abrechnung angeboten wird (Recht HONORAR_ABRECHNEN). */
+  /** Ob der Link zur Abrechnung angeboten wird (Recht HONORAR_ABRECHNEN oder HONORAR_GENEHMIGEN). */
   darfHonorar: boolean;
   /** „E-Mail an alle“ dieses Semesters — null ohne Recht oder ohne Teilnehmer. */
   mailHref: string | null;
   /** Absagen und Verlegungen, zu denen die E-Mail an die Teilnehmer noch fehlt. */
   mitteilungen: OffeneMitteilung[];
+  /** „Ich falle aus“-Meldungen, über die noch niemand entschieden hat; die kommenden Abende zuerst. */
+  ausfaelle: AusfallMeldung[];
   /** Unter der Liste, etwa die Anwesenheit je Teilnehmer. */
   children?: ReactNode;
 }) {
@@ -133,10 +137,49 @@ export function StundenplanClient({
     router.refresh();
   }
 
-  function plane(art: Vorhaben["art"], abend: AbendAnzeige) {
+  function plane(art: Vorhaben["art"], abend: AbendAnzeige, nur?: readonly string[]) {
     setBearbeiten(null);
     setMeldung(null);
-    setVorhaben({ art, abend });
+    setVorhaben({ art, abend, nur });
+  }
+
+  /** „Kommt doch“ oder „Hat doch unterrichtet“: Die Meldung gilt nicht mehr. */
+  async function kommtDoch(a: AusfallMeldung) {
+    setMeldung(null);
+    const antwort = await sendeAnfrage("/api/stundenplan/ausfall", { methode: "DELETE", rumpf: { terminIds: a.terminIds } });
+    if (!antwort.ok) return setMeldung({ art: "fehler", text: antwort.meldung });
+    erledigt(
+      a.vorbei
+        ? `Festgehalten: ${a.dozentName} hat am ${tagLang(a.beginn)} unterrichtet.`
+        : `${a.dozentName} unterrichtet am ${tagLang(a.beginn)} wie geplant.`,
+    );
+  }
+
+  /** Was sich zu einer Ausfallmeldung entscheiden lässt. */
+  function ausfallKnoepfe(a: AusfallMeldung) {
+    const abend = abende.find((x) => x.tag === a.tag);
+    return (
+      <>
+        <button type="button" onClick={() => kommtDoch(a)} className={knopf("sekundaer")}>
+          {a.vorbei ? "Hat doch unterrichtet" : "Kommt doch"}
+        </button>
+        <button type="button" onClick={() => setBearbeiten(a.terminIds[0])} className={knopf("sekundaer")}>
+          Vertretung eintragen
+        </button>
+        {abend && (
+          <>
+            {!a.vorbei && (
+              <button type="button" onClick={() => plane("verlegen", abend, a.terminIds)} className={knopf("sekundaer")}>
+                Verlegen …
+              </button>
+            )}
+            <button type="button" onClick={() => plane("absagen", abend, a.terminIds)} className={knopf("primaer")}>
+              {a.vorbei ? "Ist ausgefallen …" : "Absagen …"}
+            </button>
+          </>
+        )}
+      </>
+    );
   }
 
   async function nimmZurueck(abend: AbendAnzeige) {
@@ -204,6 +247,7 @@ export function StundenplanClient({
   const dran = unterrichtJetzt({
     semesterId: rahmen.id,
     einheiten: einheiten.length,
+    ausfaelle: ausfaelle.map((a) => ({ wer: `${a.dozentName} am ${tagLang(a.beginn)}`, vorbei: a.vorbei })),
     mitteilungen: mitteilungen.map((m) => m.satz),
     offen: offene.map((e) => [e.kurz, e.fach].filter(Boolean).join(" ")),
     ohneZuordnung: ohneZuordnung.length,
@@ -254,6 +298,8 @@ export function StundenplanClient({
           aktion={
             abende.length === 0 ? (
               anlegen("primaer")
+            ) : ausfaelle.length > 0 ? (
+              ausfallKnoepfe(ausfaelle[0])
             ) : mitteilungen.length > 0 ? (
               <>
                 <MitteilungErledigt stand={mitteilungen[0].stand} />
@@ -502,6 +548,11 @@ function EinheitZeile({ e, onOeffnen, onErfassen }: { e: Einheit; onOeffnen: () 
       <div className="col-span-3 col-start-1 row-start-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 lg:contents">
         <div className="text-sm text-ink-2 lg:col-start-3 lg:row-start-1">
           {e.dozentName ?? "ohne Dozent"}
+          {e.ausfallGemeldet && (
+            <span className="mt-0.5 block">
+              <StatusPunkt ton="rot">{e.kommend ? "kann nicht" : "Ausfall ungeklärt"}</StatusPunkt>
+            </span>
+          )}
           {e.abrechnung && <span className="block text-xs">abgerechnet</span>}
         </div>
         <div className="lg:col-start-4 lg:row-start-1 lg:justify-self-start">
@@ -594,7 +645,8 @@ function EinheitBlatt({
       rumpf: {
         kurseinheitId: fach || null,
         dozentId: dozent || null,
-        thema: thema.trim() || null,
+        // Nur, wenn es hier geändert wurde: Auch der Dozent trägt das Thema ein.
+        ...(thema.trim() !== (e.thema ?? "") ? { thema: thema.trim() || null } : {}),
         ...(endeGeaendert ? { bis } : {}),
         ...(linksGeaendert ? { onlineLink: online.trim() || null, aufzeichnungLink: aufzeichnung.trim() || null } : {}),
       },

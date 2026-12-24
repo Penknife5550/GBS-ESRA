@@ -1756,10 +1756,14 @@ pruefe "es bleiben genau 2 Posten fuer den Dozenten (kein Doppel)" \
 ABR_T=$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASIS}/api/honorar/abrechnungen" -H "Cookie: ${KEKS2}" -H 'Content-Type: application/json' -d "{\"dozentId\":\"${DOZENT_ID}\",\"semesterId\":\"${SEMESTER_ID}\"}")
 pruefe "ein Teilnehmer darf nicht abrechnen (403)" "$(gleich "$ABR_T" "403")" "$ABR_T"
 
-# IBAN-Schutz: die reine Schulleitung hat HONORAR_ABRECHNEN, aber NICHT
-# BANKVERBINDUNG_LESEN -> die Freigabe (Beleg mit IBAN ans DMS) ist verboten (403).
-FREI_S=$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASIS}/api/honorar/abrechnungen/${ABR_ID}/freigeben" -H "Cookie: ${KEKS}")
-pruefe "Freigabe ohne IBAN-Recht ist verboten (403)" "$(gleich "$FREI_S" "403")" "$FREI_S"
+# Genehmigt wird genau die Fassung, die auf dem Bildschirm stand (`stand`).
+abr_stand() { $PSQL "select to_char(\"eingereichtAm\", 'YYYY-MM-DD\"T\"HH24:MI:SS.MS') || 'Z' from honorar_abrechnungen where id='$1';"; }
+genehmige() { # $1 = Abrechnung, $2 = Sitzung, $3 = Stand (leer = der aktuelle)
+  rumpf_und_status -X POST "${BASIS}/api/honorar/abrechnungen/$1/genehmigen" -H "Cookie: $2" \
+    -H 'Content-Type: application/json' -d "{\"stand\":\"${3:-$(abr_stand "$1")}\"}"
+}
+FREI_T=$(genehmige "$ABR_ID" "$KEKS2")
+pruefe "ein Teilnehmer darf nicht genehmigen (403)" "$(gleich "$FREI_T" "403")" "$FREI_T"
 pruefe "die Abrechnung ist dadurch weiterhin OFFEN" \
   "$(gleich "$($PSQL "select status from honorar_abrechnungen where id='${ABR_ID}';")" "OFFEN")"
 
@@ -1768,8 +1772,8 @@ pruefe "die Abrechnung ist dadurch weiterhin OFFEN" \
 AUS_OFFEN=$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASIS}/api/honorar/abrechnungen/${ABR_ID}/auszahlen" -H "Cookie: ${KEKS}" -H 'Content-Type: application/json' -d "{\"ausgezahltAm\":\"${HEUTE}\"}")
 pruefe "Auszahlen einer OFFENEN Abrechnung ist verboten (409)" "$(gleich "$AUS_OFFEN" "409")" "$AUS_OFFEN"
 
-# --- Echte Freigabe ueber die API mit einer Verwaltungs-Session (hat
-# HONORAR_ABRECHNEN UND BANKVERBINDUNG_LESEN) und einer verschluesselten IBAN. ---
+# --- Echte Genehmigung ueber die API. Das ist Sache der Schulleitung (E-48); die
+# Verwaltung rechnet ab und haelt die Auszahlung fest, genehmigt aber nicht. ---
 VERWALTUNG_ID=$($PSQL "insert into personen (id, vorname, nachname, email, \"statusCode\", \"erstelltAm\", \"aktualisiertAm\") values (gen_random_uuid(), 'Vera', 'Verwalta', 'verwalta@beispiel.de', 'AKTIV', now(), now()) returning id;")
 $PSQL "insert into person_rolle (\"personId\", \"rolleCode\") values ('${VERWALTUNG_ID}', 'VERWALTUNG');" > /dev/null
 TOKEN_V=$(uuidgen | tr 'A-Z' 'a-z')
@@ -1779,15 +1783,15 @@ curl -s -D /tmp/gbs-kopf-v.txt -o /dev/null -X POST "${BASIS}/api/auth/token" -H
 KEKS_V=$(grep -i '^set-cookie:' /tmp/gbs-kopf-v.txt | head -1 | sed 's/^[^:]*: //' | cut -d';' -f1)
 pruefe "Verwaltungs-Session eingeloest" "$([ -n "$KEKS_V" ] && echo 1 || echo 0)"
 
-# Noch hat die Dozentin keine Bankverbindung: Ohne IBAN keine Freigabe (409),
+# Noch hat die Dozentin keine Bankverbindung: Ohne IBAN keine Genehmigung (409),
 # und die Detailseite sagt das, statt einen klickbaren Knopf anzubieten.
-FREI_OHNE_IBAN=$(rumpf_und_status -X POST "${BASIS}/api/honorar/abrechnungen/${ABR_ID}/freigeben" -H "Cookie: ${KEKS_V}")
-pruefe "Freigabe ohne hinterlegte IBAN wird abgewiesen (409, „keine Bankverbindung“)" \
+FREI_OHNE_IBAN=$(genehmige "$ABR_ID" "$KEKS")
+pruefe "Genehmigung ohne hinterlegte IBAN wird abgewiesen (409, „keine Bankverbindung“)" \
   "$([ "$FREI_OHNE_IBAN" = "409" ] && grep -q 'keine Bankverbindung' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$FREI_OHNE_IBAN $(cat /tmp/gbs-rumpf.txt)"
 pruefe "die Abrechnung bleibt dabei OFFEN" \
   "$(gleich "$($PSQL "select status from honorar_abrechnungen where id='${ABR_ID}';")" "OFFEN")"
-DET_OHNE_IBAN=$(curl -s "${BASIS}/verwaltung/honorar/abrechnungen/${ABR_ID}" -H "Cookie: ${KEKS_V}")
-pruefe "die Detailseite sperrt die Freigabe und nennt den Weg („Meine Daten“)" \
+DET_OHNE_IBAN=$(curl -s "${BASIS}/verwaltung/honorar/abrechnungen/${ABR_ID}" -H "Cookie: ${KEKS}")
+pruefe "die Detailseite sperrt die Genehmigung und nennt den Weg („Meine Daten“)" \
   "$([ "$(enthaelt "$DET_OHNE_IBAN" 'Gesperrt: keine Bankverbindung hinterlegt.')" = "1" ] && [ "$(enthaelt "$DET_OHNE_IBAN" 'Meine Daten')" = "1" ] && echo 1 || echo 0)"
 
 # Dem Dozenten eine gueltige (verschluesselte) IBAN geben — die eines beliebigen
@@ -1796,35 +1800,36 @@ $PSQL "update personen set \"ibanVerschluesselt\" = (select \"ibanVerschluesselt
 pruefe "der Dozent hat jetzt eine Bankverbindung" \
   "$(gleich "$($PSQL "select \"ibanVerschluesselt\" is not null from personen where id='${DOZENT_ID}';")" "t")"
 
-# Freigabe durch die Verwaltung (200): Beleg-Nr gesetzt, Status FREIGEGEBEN, Audit.
-FREI_V=$(rumpf_und_status -X POST "${BASIS}/api/honorar/abrechnungen/${ABR_ID}/freigeben" -H "Cookie: ${KEKS_V}")
-FREI_V_RUMPF=$(cat /tmp/gbs-rumpf.txt)
-pruefe "die Verwaltung gibt die Abrechnung frei (200)" "$(gleich "$FREI_V" "200")" "$FREI_V"
-# Die Freigabe ist die fachliche Tatsache; der Beleg geht best-effort ans DMS.
-# Ohne DMS_EMAIL sagt die Antwort genau das (statt „E-Mail noch nicht eingerichtet").
-pruefe "die Freigabe meldet den Belegversand ehrlich: keine DMS-Adresse" "$(enthaelt "$FREI_V_RUMPF" '"dmsVersand":"KEINE_ADRESSE"')" "$FREI_V_RUMPF"
-pruefe "und der Beleg gilt als nicht zugestellt (dmsGesendetAm leer)" \
-  "$(gleich "$($PSQL "select \"dmsGesendetAm\" is null from honorar_abrechnungen where id='${ABR_ID}';")" "t")"
+# Genehmigung durch die Schulleitung (200): Beleg-Nr gesetzt, Status FREIGEGEBEN, Audit.
+FREI_V=$(genehmige "$ABR_ID" "$KEKS_V")
+FREI_S=$(genehmige "$ABR_ID" "$KEKS"); FREI_S_RUMPF=$(cat /tmp/gbs-rumpf.txt)
+pruefe "die Schulleitung genehmigt (200), die Verwaltung darf es nicht (403)" "$(gleich "${FREI_V}/${FREI_S}" "403/200")" "${FREI_V}/${FREI_S}"
+# Die Genehmigung ist die fachliche Tatsache; der Beleg geht danach hinaus.
+# Ohne Adressen sagt die Antwort genau das (statt „E-Mail noch nicht eingerichtet").
+pruefe "die Genehmigung meldet den Belegversand ehrlich: keine Adresse, weder Finanzbuchhaltung noch DMS" \
+  "$([ "$(enthaelt "$FREI_S_RUMPF" '"fibu":"KEINE_ADRESSE"')" = "1" ] && [ "$(enthaelt "$FREI_S_RUMPF" '"dms":"KEINE_ADRESSE"')" = "1" ] && echo 1 || echo 0)" "$FREI_S_RUMPF"
+pruefe "und der Beleg gilt als nicht zugestellt (beide Zeitpunkte leer)" \
+  "$(gleich "$($PSQL "select \"dmsGesendetAm\" is null and \"fibuGesendetAm\" is null from honorar_abrechnungen where id='${ABR_ID}';")" "t")"
 pruefe "die Abrechnung ist danach FREIGEGEBEN" \
   "$(gleich "$($PSQL "select status from honorar_abrechnungen where id='${ABR_ID}';")" "FREIGEGEBEN")"
 pruefe "eine DMS-Beleg-Nr ist vergeben (HONA-...)" \
   "$(enthaelt "$($PSQL "select \"belegNr\" from honorar_abrechnungen where id='${ABR_ID}';")" "HONA-")"
-pruefe "die Freigabe steht im Audit-Log" \
+pruefe "die Genehmigung steht im Audit-Log" \
   "$(gleich "$($PSQL "select count(*) > 0 from audit_log where aktion='HONORAR_ABRECHNUNG_FREIGEGEBEN';")" "t")"
 
 # Doppelfreigabe ist ausgeschlossen (atomarer Statuswechsel). Konflikt mit dem
 # Stand -> 409 (seit Code-Review 4, vorher 400).
-FREI_2=$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASIS}/api/honorar/abrechnungen/${ABR_ID}/freigeben" -H "Cookie: ${KEKS_V}")
-pruefe "eine zweite Freigabe wird abgewiesen (409)" "$(gleich "$FREI_2" "409")" "$FREI_2"
+FREI_2=$(genehmige "$ABR_ID" "$KEKS")
+pruefe "eine zweite Genehmigung wird abgewiesen (409)" "$(gleich "$FREI_2" "409")" "$FREI_2"
 
 # Die Rueckmeldung nach der Freigabe traegt die Seite ueber ?freigabe= — aber nur
 # einen Ausgang, der zum gespeicherten Stand passt, und nur bekannte Werte.
 FREI_SEITE=$(curl -s "${BASIS}/verwaltung/honorar/abrechnungen/${ABR_ID}?freigabe=KEINE_ADRESSE" -H "Cookie: ${KEKS_V}")
-pruefe "die Seite nach der Freigabe nennt den Ausgang (Beleg erzeugt, nicht ans DMS)" \
-  "$(enthaelt "$FREI_SEITE" 'erzeugt, aber nicht an das DMS gesendet')"
+pruefe "die Seite nach der Genehmigung nennt den Ausgang (Beleg erzeugt, nicht an die Buchhaltung)" \
+  "$(enthaelt "$FREI_SEITE" 'erzeugt, aber nicht an die Finanzbuchhaltung gesendet')"
 FREI_SEITE_X=$(curl -s "${BASIS}/verwaltung/honorar/abrechnungen/${ABR_ID}?freigabe=%3Cscript%3E" -H "Cookie: ${KEKS_V}")
 pruefe "ein unbekannter Ausgang in der Adresse erzeugt keinen Freigabetext" \
-  "$(fehlt_in "$FREI_SEITE_X" 'erzeugt, aber nicht an das DMS gesendet')"
+  "$(fehlt_in "$FREI_SEITE_X" 'erzeugt, aber nicht an die Finanzbuchhaltung gesendet')"
 
 # Ungueltiges Auszahlungsdatum wird abgewiesen (400) — geprueft, SOLANGE die
 # Abrechnung freigegeben ist. Nach der Auszahlung bestuende die Pruefung auch ohne
@@ -1845,19 +1850,21 @@ pruefe "das Auszahlungsdatum ist gesetzt (heute)" \
 pruefe "das Auszahlen steht im Audit-Log" \
   "$(gleich "$($PSQL "select count(*) > 0 from audit_log where aktion='HONORAR_ABRECHNUNG_AUSGEZAHLT';")" "t")"
 
-# Zahlungsbeleg nachsenden (M12): dieselben Rechte wie die Freigabe (der Beleg
-# traegt die IBAN). Ohne DMS-Adresse ein Betriebsfehler (500) mit Hinweis —
-# und kein Protokolleintrag, weil nichts versucht wurde.
-NACH_S=$(status_von -X POST "${BASIS}/api/honorar/abrechnungen/${ABR_ID}/beleg-senden" -H "Cookie: ${KEKS}")
-NACH_T=$(status_von -X POST "${BASIS}/api/honorar/abrechnungen/${ABR_ID}/beleg-senden" -H "Cookie: ${KEKS2}")
-pruefe "Nachsenden: Schulleitung ohne IBAN-Recht und Teilnehmer abgewiesen (403/403)" \
-  "$([ "$NACH_S" = "403" ] && [ "$NACH_T" = "403" ] && echo 1 || echo 0)" "${NACH_S}/${NACH_T}"
-NACH_V=$(rumpf_und_status -X POST "${BASIS}/api/honorar/abrechnungen/${ABR_ID}/beleg-senden" -H "Cookie: ${KEKS_V}")
-pruefe "Nachsenden ohne DMS-Adresse: 500 mit Hinweis auf die Einstellungen" \
+# Zahlungsbeleg nachsenden (M12): wer genehmigen darf, sonst Abrechnen plus
+# IBAN-Recht. Ohne Adresse ein Betriebsfehler (500) mit Hinweis — und kein
+# Protokolleintrag, weil nichts versucht wurde.
+sende_nach() { # $1 = Abrechnung, $2 = Sitzung, $3 = Ziel
+  rumpf_und_status -X POST "${BASIS}/api/honorar/abrechnungen/$1/beleg-senden" -H "Cookie: $2" -H 'Content-Type: application/json' -d "{\"ziel\":\"$3\"}"
+}
+NACH_T=$(sende_nach "$ABR_ID" "$KEKS2" FIBU)
+NACH_X=$(sende_nach "$ABR_ID" "$KEKS_V" IRGENDWOHIN)
+pruefe "Nachsenden: Teilnehmer abgewiesen (403), ein unbekanntes Ziel auch (400)" "$(gleich "${NACH_T}/${NACH_X}" "403/400")" "${NACH_T}/${NACH_X}"
+NACH_V=$(sende_nach "$ABR_ID" "$KEKS_V" FIBU)
+pruefe "Nachsenden ohne Adresse der Buchhaltung: 500 mit Hinweis auf die Einstellungen" \
   "$([ "$NACH_V" = "500" ] && grep -q 'Einstellungen → E-Mail-Versand, Administrator' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$NACH_V $(cat /tmp/gbs-rumpf.txt)"
 pruefe "dabei bleibt der Beleg offen und ohne Nachversand-Eintrag" \
-  "$(gleich "$($PSQL "select (select \"dmsGesendetAm\" is null from honorar_abrechnungen where id='${ABR_ID}') || '/' || (select count(*) from audit_log where aktion='HONORAR_ABRECHNUNG_BELEG_NACHVERSAND');")" "true/0")"
-NACH_404=$(status_von -X POST "${BASIS}/api/honorar/abrechnungen/$(neuer_token)/beleg-senden" -H "Cookie: ${KEKS_V}")
+  "$(gleich "$($PSQL "select (select \"fibuGesendetAm\" is null from honorar_abrechnungen where id='${ABR_ID}') || '/' || (select count(*) from audit_log where aktion='HONORAR_ABRECHNUNG_BELEG_NACHVERSAND');")" "true/0")"
+NACH_404=$(sende_nach "$(neuer_token)" "$KEKS_V" FIBU)
 pruefe "Nachsenden einer unbekannten Abrechnung ist 404" "$(gleich "$NACH_404" "404")" "$NACH_404"
 
 # Seiten: Uebersicht + Detail (Schulleitung 200, Teilnehmer weggeleitet 307).
@@ -1867,14 +1874,14 @@ UEB_T=$(curl -s -o /dev/null -w '%{http_code}' "${BASIS}/verwaltung/honorar/abre
 pruefe "ein Teilnehmer wird von der Abrechnungs-Uebersicht weggeleitet (307)" "$(gleich "$UEB_T" "307")" "$UEB_T"
 DET_S=$(curl -s -o /dev/null -w '%{http_code}' "${BASIS}/verwaltung/honorar/abrechnungen/${ABR_ID}" -H "Cookie: ${KEKS}")
 pruefe "die Schulleitung sieht die Abrechnungs-Detailseite (200)" "$(gleich "$DET_S" "200")" "$DET_S"
-# Ohne DMS-Adresse endete „Beleg erneut senden" sicher in einer 500 — die Seiten
+# Ohne Adresse endete „Beleg erneut senden" sicher in einer 500 — die Seiten
 # zeigen dann den Grund statt des Knopfs, fuer jede Rolle.
 DET_V=$(curl -s "${BASIS}/verwaltung/honorar/abrechnungen/${ABR_ID}" -H "Cookie: ${KEKS_V}")
 pruefe "Detailseite (Verwaltung): Hinweis auf die Einstellungen statt „Beleg erneut senden“" \
   "$([ "$(enthaelt "$DET_V" 'Einstellungen → E-Mail-Versand, Administrator')" = "1" ] && [ "$(fehlt_in "$DET_V" 'Beleg erneut senden')" = "1" ] && echo 1 || echo 0)"
 DET_S_HTML=$(curl -s "${BASIS}/verwaltung/honorar/abrechnungen/${ABR_ID}" -H "Cookie: ${KEKS}")
-pruefe "Detailseite (Schulleitung): derselbe Hinweis hat Vorrang vor dem Rechtehinweis" \
-  "$([ "$(enthaelt "$DET_S_HTML" 'Einstellungen → E-Mail-Versand, Administrator')" = "1" ] && [ "$(fehlt_in "$DET_S_HTML" 'Nachsenden erfordert das Recht')" = "1" ] && echo 1 || echo 0)"
+pruefe "Detailseite (Schulleitung): derselbe Hinweis, und die IBAN steht dort nicht" \
+  "$([ "$(enthaelt "$DET_S_HTML" 'Einstellungen → E-Mail-Versand, Administrator')" = "1" ] && [ "$(fehlt_in "$DET_S_HTML" 'DE[0-9][0-9]')" = "1" ] && echo 1 || echo 0)"
 SAETZE_HTML=$(curl -s "${BASIS}/verwaltung/honorar/saetze" -H "Cookie: ${KEKS}")
 pruefe "Satz-Verwaltung: Hinweis auf die Einstellungen statt „Beleg erneut senden“" \
   "$([ "$(enthaelt "$SAETZE_HTML" 'Einstellungen → E-Mail-Versand, Administrator')" = "1" ] && [ "$(fehlt_in "$SAETZE_HTML" 'Beleg erneut senden')" = "1" ] && echo 1 || echo 0)"
@@ -1907,8 +1914,8 @@ DOZENT_B_ID=$($PSQL "insert into personen (id,vorname,nachname,email,\"statusCod
 $PSQL "insert into person_rolle (\"personId\",\"rolleCode\") values ('${DOZENT_B_ID}','DOZENT');" > /dev/null
 
 WECHSEL_FREI=$(rumpf_und_status -X PUT "${BASIS}/api/stundenplan/termine/${DT1}" -H "Cookie: ${KEKS}" -H 'Content-Type: application/json' -d "{\"dozentId\":\"${DOZENT_B_ID}\"}")
-pruefe "Dozentenwechsel an einem freigegebenen Abend wird abgewiesen (409)" \
-  "$([ "$WECHSEL_FREI" = "409" ] && grep -q 'freigegebenen Abrechnung' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$WECHSEL_FREI $(cat /tmp/gbs-rumpf.txt)"
+pruefe "Dozentenwechsel an einem genehmigten Abend wird abgewiesen (409)" \
+  "$([ "$WECHSEL_FREI" = "409" ] && grep -q 'genehmigten Abrechnung' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$WECHSEL_FREI $(cat /tmp/gbs-rumpf.txt)"
 pruefe "der Abend bleibt bei der bisherigen Dozentin" \
   "$(gleich "$($PSQL "select \"dozentId\" from unterrichtstermine where id='${DT1}';")" "$DOZENT_ID")"
 # Die Stundenplanseite schickt Fach und Dozent immer gemeinsam — eine reine
@@ -1927,7 +1934,7 @@ pruefe "eine zweite Abrechnung entsteht fuer den neuen Abend (201, 1 Abend zu 12
 WECHSEL_OFFEN=$(rumpf_und_status -X PUT "${BASIS}/api/stundenplan/termine/${DT3}" -H "Cookie: ${KEKS}" -H 'Content-Type: application/json' -d "{\"dozentId\":\"${DOZENT_B_ID}\"}")
 pruefe "Dozentenwechsel an einem OFFEN abgerechneten Abend: 409 mit Weg (erst stornieren)" \
   "$([ "$WECHSEL_OFFEN" = "409" ] && grep -q 'erst die Abrechnung stornieren' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$WECHSEL_OFFEN $(cat /tmp/gbs-rumpf.txt)"
-NACH_OFFEN=$(status_von -X POST "${BASIS}/api/honorar/abrechnungen/${ABR2_ID}/beleg-senden" -H "Cookie: ${KEKS_V}")
+NACH_OFFEN=$(sende_nach "$ABR2_ID" "$KEKS_V" FIBU)
 pruefe "eine OFFENE Abrechnung hat noch keinen Beleg zum Nachsenden (409)" "$(gleich "$NACH_OFFEN" "409")" "$NACH_OFFEN"
 pruefe "ihre Detailseite bietet den Storno an" \
   "$(enthaelt "$(curl -s "${BASIS}/verwaltung/honorar/abrechnungen/${ABR2_ID}" -H "Cookie: ${KEKS}")" 'Abrechnung stornieren')"
@@ -1943,8 +1950,8 @@ pruefe "Abrechnung und Posten sind weg (Cascade trotz entzogenem DELETE auf Post
   "$(gleich "$($PSQL "select (select count(*) from honorar_abrechnungen where id='${ABR2_ID}') + (select count(*) from honorar_abrechnung_posten where \"abrechnungId\"='${ABR2_ID}');")" "0")"
 pruefe "der Storno steht mit den geloeschten Posten im Protokoll" \
   "$(gleich "$($PSQL "select jsonb_array_length(vorher->'posten') from audit_log where aktion='HONORAR_ABRECHNUNG_STORNIERT' and \"objektId\"='${ABR2_ID}';")" "1")"
-FREI_STORNIERT=$(rumpf_und_status -X POST "${BASIS}/api/honorar/abrechnungen/${ABR2_ID}/freigeben" -H "Cookie: ${KEKS_V}")
-pruefe "eine stornierte Abrechnung gibt es nicht mehr (Freigabe: 404)" \
+FREI_STORNIERT=$(genehmige "$ABR2_ID" "$KEKS" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)")
+pruefe "eine stornierte Abrechnung gibt es nicht mehr (Genehmigung: 404)" \
   "$([ "$FREI_STORNIERT" = "404" ] && grep -q 'gibt es nicht' /tmp/gbs-rumpf.txt && echo 1 || echo 0)" "$FREI_STORNIERT $(cat /tmp/gbs-rumpf.txt)"
 # Jetzt ist der Abend wieder frei: umhaengen und fuer den neuen Dozenten abrechnen.
 WECHSEL_NACH=$(status_von -X PUT "${BASIS}/api/stundenplan/termine/${DT3}" -H "Cookie: ${KEKS}" -H 'Content-Type: application/json' -d "{\"dozentId\":\"${DOZENT_B_ID}\"}")
@@ -2133,7 +2140,7 @@ pruefe "ohne Dozentenrecht fuehrt /dozent weg (307)" "$(gleich "$DZ_GUARD" "307"
 DZ_SEITE=$(curl -s "${BASIS}/dozent" -H "Cookie: ${KEKS_DOZ}")
 pruefe "die Dozentenseite rendert (Mein Unterricht)" "$(enthaelt "$DZ_SEITE" 'Mein Unterricht')"
 pruefe "die Seite zeigt die eigenen Abende (nicht den Leerzustand)" "$(fehlt_in "$DZ_SEITE" 'noch keine Unterrichtsabende zugeordnet')"
-pruefe "ein vergangener eigener Abend bietet die Erfassung an" "$(enthaelt "$DZ_SEITE" 'data-erfassbar="ja"')"
+pruefe "ein vergangener eigener Abend bietet die Erfassung an" "$(enthaelt "$DZ_SEITE" 'Anwesenheit erfassen: ')"
 pruefe "ein kuenftiger eigener Abend ist markiert (geplant)" "$(enthaelt "$DZ_SEITE" 'geplant')"
 # „Offene Aufgaben" springt per Anker zum Abend im Stundenplan: DZ_TERMIN liegt
 # zurueck und ist noch fuer niemanden erfasst.
@@ -3459,7 +3466,7 @@ AUSK_DOZ_TOKEN=$(neuer_token)
 $PSQL "update datenauskuenfte set \"tokenHash\"='$(hash_von "$AUSK_DOZ_TOKEN")' where id=(select id from datenauskuenfte where \"personId\"='${DOZENT_ID}' order by \"erstelltAm\" desc limit 1);" > /dev/null
 AUSK_DOZ_ABRUF=$(curl -s -o /tmp/gbs-auskunft-doz.pdf -w '%{http_code}' -X POST "${BASIS}/api/auskunft/abrufen" -H 'Content-Type: application/json' -d "{\"token\":\"${AUSK_DOZ_TOKEN}\"}")
 pruefe "die Auskunft der Dozentin nennt ihre Honorarabrechnung samt Summe" \
-  "$([ "$AUSK_DOZ" = "200" ] && [ "$AUSK_DOZ_ABRUF" = "200" ] && grep -aqF 'Summe \(' /tmp/gbs-auskunft-doz.pdf && echo 1 || echo 0)" "${AUSK_DOZ}/${AUSK_DOZ_ABRUF}"
+  "$([ "$AUSK_DOZ" = "200" ] && [ "$AUSK_DOZ_ABRUF" = "200" ] && grep -aqF 'Honorar \(2 Abende\): 190 EUR' /tmp/gbs-auskunft-doz.pdf && echo 1 || echo 0)" "${AUSK_DOZ}/${AUSK_DOZ_ABRUF}"
 # Ein offener Auskunftslink liegt im BISHERIGEN Postfach. Aendert die Verwaltung
 # die Adresse (etwa weil das alte Postfach uebernommen ist), muss er verfallen.
 NA=$(status_von -X POST "${BASIS}/api/personen/${NEU_ID}/auskunft" -H "Cookie: ${KEKS}")
@@ -3765,9 +3772,9 @@ mp_text() { # $1 = Mailpit-Suche -> Text der neuesten passenden Mail
   id=$(curl -s -G "${MP_API}/search" --data-urlencode "query=$1" | grep -o '"ID":"[^"]*"' | head -1 | cut -d'"' -f4)
   [ -n "$id" ] && curl -s "${MP_API}/message/${id}" | grep -o '"Text":"[^"]*"'
 }
-mail_form() { # $1 = SMTP-Passwort (leer = das gespeicherte behalten), $2 = Absendername
-  printf '{"host":"host.docker.internal","port":2525,"verschluesselung":"STARTTLS","benutzer":"%s","passwort":"%s","absenderName":"%s","absenderAdresse":"%s","antwortAn":"","dmsEmail":""}' \
-    "$MP_BENUTZER" "$1" "$2" "$MP_BENUTZER"
+mail_form() { # $1 = SMTP-Passwort (leer = das gespeicherte behalten), $2 = Absendername, $3 = Finanzbuchhaltung
+  printf '{"host":"host.docker.internal","port":2525,"verschluesselung":"STARTTLS","benutzer":"%s","passwort":"%s","absenderName":"%s","absenderAdresse":"%s","antwortAn":"","dmsEmail":"","fibuEmail":"%s"}' \
+    "$MP_BENUTZER" "$1" "$2" "$MP_BENUTZER" "${3:-}"
 }
 health_warte() { # $1 = Basis-URL, $2 = erwarteter Status; wartet bis 40 s und gibt den letzten Status aus
   local h="" i
@@ -4162,6 +4169,100 @@ DA_ERF_2=$(json_post "${BASIS}/api/dozent/anwesenheit" "$KEKS_DORA" "$DA_ERF")
 pruefe "an einem abgesagten Abend laesst sich nichts erfassen (409), nach dem Zuruecknehmen wieder (200)" \
   "$(gleich "${DA_ERF_1}/${DA_ERF_2}" "409/200")" "${DA_ERF_1}/${DA_ERF_2} $(cat /tmp/gbs-rumpf.txt)"
 
+echo
+echo "=== 56. Dozenten: Thema, Ausfall, Honorar und Fahrtkosten digital beantragen (24.12.2026) ==="
+DOZ="${BASIS}/api/dozent"
+HO_THEMA='Josua: Einzug in das verheissene Land'
+HO_TH_FREMD=$(json_put "${DOZ}/termine/${DA_T}/thema" "$KEKS_TILDA" "{\"thema\":\"x\"}")
+HO_TH=$(json_put "${DOZ}/termine/${DA_T}/thema" "$KEKS_DORA" "{\"thema\":\"${HO_THEMA}\"}")
+pruefe "der Dozent traegt sein Thema ein (200), der Teilnehmer darf es nicht (403) und liest es ganz, auch nach dem Doppelpunkt" \
+  "$([ "${HO_TH_FREMD}/${HO_TH}" = "403/200" ] && [ "$(enthaelt "$(curl -s "${BASIS}/meine-daten/abende" -H "Cookie: ${KEKS_TILDA}")" "$HO_THEMA")" = "1" ] && echo 1 || echo 0)" "${HO_TH_FREMD}/${HO_TH}"
+
+HO_AUS=$(json_put "${DOZ}/termine/${DA_T}/ausfall" "$KEKS_DORA" '{"faelltAus":true}')
+HO_AUS_SEITE=$(da_heute)
+HO_AUS_TN=$(curl -s "${BASIS}/meine-daten" -H "Cookie: ${KEKS_TILDA}")
+pruefe "„Ich falle aus“: Die Schule bekommt eine E-Mail und sieht es auf „Heute“, der Teilnehmer noch nichts" \
+  "$([ "$HO_AUS" = "200" ] && [ "$(mp_warte 'to:leiter@beispiel.de subject:"Ein Dozent"' 1)" -ge 1 ] && [ "$(enthaelt "$HO_AUS_SEITE" 'Dora Dozentin fällt')" = "1" ] && [ "$(fehlt_in "$HO_AUS_TN" 'fällt aus')" = "1" ] && echo 1 || echo 0)" "$HO_AUS $(cat /tmp/gbs-rumpf.txt)"
+HO_DOCH=$(json_put "${DOZ}/termine/${DA_T}/ausfall" "$KEKS_DORA" '{"faelltAus":false}')
+pruefe "kommt er doch, ist die Aufgabe weg" \
+  "$([ "$HO_DOCH" = "200" ] && [ "$(fehlt_in "$(da_heute)" 'Dora Dozentin fällt')" = "1" ] && echo 1 || echo 0)" "$HO_DOCH"
+
+# Verkehrsmittel und Saetze pflegt die Schule selbst.
+VM="${BASIS}/api/einstellungen/verkehrsmittel"
+HO_VM_FREMD=$(json_post "$VM" "$KEKS_DORA" "{\"bezeichnung\":\"Fahrrad\",\"art\":\"KILOMETER\",\"centJeKm\":5,\"gueltigAb\":\"$(tag -30)\"}")
+HO_VM=$(json_post "$VM" "$KEKS_SL" "{\"bezeichnung\":\"Fahrrad\",\"art\":\"KILOMETER\",\"centJeKm\":5,\"gueltigAb\":\"$(tag -30)\"}")
+HO_RAD=$($PSQL "select id from verkehrsmittel where bezeichnung='Fahrrad';"); HO_ZUG=$($PSQL "select id from verkehrsmittel where bezeichnung='Zug';")
+HO_SATZ=$(json_post "${VM}/${HO_RAD}/satz" "$KEKS_SL" "{\"centJeKm\":10,\"gueltigAb\":\"$(tag -5)\"}")
+HO_SATZ_2=$(json_post "${VM}/${HO_RAD}/satz" "$KEKS_SL" "{\"centJeKm\":50,\"gueltigAb\":\"$(tag 5)\"}")
+pruefe "die Schulleitung legt ein Verkehrsmittel an und aendert den Satz (201/200), der Dozent darf es nicht (403)" \
+  "$(gleich "${HO_VM_FREMD}/${HO_VM}/${HO_SATZ}/${HO_SATZ_2}" "403/201/201/201")" "${HO_VM_FREMD}/${HO_VM}/${HO_SATZ}/${HO_SATZ_2} $(cat /tmp/gbs-rumpf.txt)"
+
+# Beleg hochladen: Der Inhalt entscheidet, nicht die Endung.
+printf '%%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%%%EOF\n' > /tmp/gbs-fahrkarte.pdf
+echo '<script>alert(1)</script>' > /tmp/gbs-falsch.pdf
+HO_B_FALSCH=$(rumpf_und_status -X POST "${DOZ}/honorar/belege" -H "Cookie: ${KEKS_DORA}" -F 'datei=@/tmp/gbs-falsch.pdf;type=application/pdf')
+HO_B=$(rumpf_und_status -X POST "${DOZ}/honorar/belege" -H "Cookie: ${KEKS_DORA}" -F 'datei=@/tmp/gbs-fahrkarte.pdf;type=application/pdf')
+HO_BELEG=$(sed -n 's/.*"id":"\([^"]*\)".*/\1/p' /tmp/gbs-rumpf.txt)
+HO_B_FREMD=$(status_von "${BASIS}/api/honorar/belege/${HO_BELEG}" -H "Cookie: ${KEKS_TILDA}")
+pruefe "ein Beleg laesst sich hochladen (201), eine umbenannte Datei nicht (400); fremd ist er nicht zu sehen" \
+  "$([ "${HO_B_FALSCH}/${HO_B}" = "400/201" ] && [ "$HO_B_FREMD" != "200" ] && [ -n "$HO_BELEG" ] && echo 1 || echo 0)" "${HO_B_FALSCH}/${HO_B}/${HO_B_FREMD} $(cat /tmp/gbs-rumpf.txt)"
+
+# 20 km mit dem Rad zu 0,10 (Satz am Tag der Fahrt) + Zug 12,50 = 14,50 EUR; Honorar 120 EUR.
+ho_antrag() { # $1 = Antrag oder null, $2 = Stand oder null, $3 = erwartete Fahrtkosten in Cent
+  printf '{"semesterId":"%s","antragId":%s,"stand":%s,"tage":[{"tag":"%s","honorar":true,"fahrten":[{"verkehrsmittelId":"%s","strecke":"Hille - Minden","kmZehntel":200},{"verkehrsmittelId":"%s","betragCent":1250,"belegIds":["%s"]}]}],"bemerkung":"Rad und Zug","erwartet":{"summe":120,"fahrtkostenCent":%s}}' \
+    "$DA_SEM" "$1" "$2" "$(tag -2)" "$HO_RAD" "$HO_ZUG" "$HO_BELEG" "$3"
+}
+HO_OHNE=$(json_post "${DOZ}/honorar/antrag" "$KEKS_DORA" "$(ho_antrag null null 1450)"); HO_OHNE_TEXT=$(cat /tmp/gbs-rumpf.txt)
+$PSQL "update personen set \"ibanVerschluesselt\" = (select \"ibanVerschluesselt\" from personen where \"ibanVerschluesselt\" is not null limit 1), kontoinhaber='Dora Dozentin' where id='${DA_DORA}';" > /dev/null
+HO_ANDERS=$(json_post "${DOZ}/honorar/antrag" "$KEKS_DORA" "$(ho_antrag null null 9900)")
+HO_FREMD=$(json_post "${DOZ}/honorar/antrag" "$KEKS_TILDA" "$(ho_antrag null null 1450)")
+HO_NEU=$(json_post "${DOZ}/honorar/antrag" "$KEKS_DORA" "$(ho_antrag null null 1450)")
+HO_ID=$($PSQL "select id from honorar_abrechnungen where \"dozentId\"='${DA_DORA}';")
+pruefe "beantragen: ohne Bankverbindung nicht (409), mit anderer Summe als im Formular nicht (409), als Teilnehmer nicht (403), sonst ja (201)" \
+  "$([ "${HO_OHNE}/${HO_ANDERS}/${HO_FREMD}/${HO_NEU}" = "409/409/403/201" ] && [ "$(enthaelt "$HO_OHNE_TEXT" 'Bankverbindung')" = "1" ] && echo 1 || echo 0)" "${HO_OHNE}/${HO_ANDERS}/${HO_FREMD}/${HO_NEU} $(cat /tmp/gbs-rumpf.txt)"
+pruefe "Honorar und Fahrtkosten stehen eingefroren da: 120 EUR und 14,50 EUR, zwei Fahrten, ein Beleg" \
+  "$(gleich "$($PSQL "select summe || '/' || \"fahrtkostenCent\" || '/' || (select count(*) from honorar_fahrten where \"abrechnungId\"='${HO_ID}') || '/' || (select count(*) from fahrt_belege) from honorar_abrechnungen where id='${HO_ID}';")" "120/1450/2/1")"
+
+# Zurueckgeben, aendern, neu einreichen.
+HO_STAND=$(abr_stand "$HO_ID")
+HO_ZUR=$(json_post "${BASIS}/api/honorar/abrechnungen/${HO_ID}/zurueckgeben" "$KEKS_SL" "{\"stand\":\"${HO_STAND}\",\"grund\":\"Bitte die Rueckfahrt pruefen.\"}")
+HO_ZUR_SEITE=$(curl -s "${BASIS}/dozent/honorar" -H "Cookie: ${KEKS_DORA}")
+HO_ZWEI=$(json_post "${DOZ}/honorar/antrag" "$KEKS_DORA" "$(ho_antrag "\"${HO_ID}\"" "\"$(abr_stand "$HO_ID")\"" 1450)")
+HO_ALT=$(genehmige "$HO_ID" "$KEKS_SL" "$HO_STAND"); HO_SELBST=$(genehmige "$HO_ID" "$KEKS_DORA")
+pruefe "zurueckgegeben sieht der Dozent den Grund und reicht neu ein; die alte Fassung laesst sich nicht mehr genehmigen (409), die eigene nie (403)" \
+  "$([ "${HO_ZUR}/${HO_ZWEI}/${HO_ALT}/${HO_SELBST}" = "200/201/409/403" ] && [ "$(enthaelt "$HO_ZUR_SEITE" 'Bitte die Rueckfahrt pruefen.')" = "1" ] && echo 1 || echo 0)" "${HO_ZUR}/${HO_ZWEI}/${HO_ALT}/${HO_SELBST}"
+
+# Genehmigen, solange die Adresse fehlt; dann eintragen und nachsenden.
+HO_FIBU="fibu@durchstich.example.org"
+HO_FREI=$(genehmige "$HO_ID" "$KEKS_SL"); HO_FREI_TEXT=$(cat /tmp/gbs-rumpf.txt)
+HO_BELEGNR=$($PSQL "select \"belegNr\" from honorar_abrechnungen where id='${HO_ID}';")
+HO_KRUMM=$(rumpf_und_status -X PUT "$M" -H "Cookie: ${KEKS_MAIL}" -H 'Content-Type: application/json' -d "$(mail_form '' 'GBS Campus' 'fibu')")
+HO_MAILK=$(rumpf_und_status -X PUT "$M" -H "Cookie: ${KEKS_MAIL}" -H 'Content-Type: application/json' -d "$(mail_form '' 'GBS Campus' "$HO_FIBU")")
+HO_HEUTE=$(da_heute)
+HO_BETRIEB=$(curl -s "${BASIS}/verwaltung/betrieb" -H "Cookie: ${KEKS_MAIL}")
+pruefe "Betrieb nennt dem Administrator die Schulleitung und schickt ihn nicht auf eine Seite, die er nicht oeffnen darf" \
+  "$([ "$(enthaelt "$HO_BETRIEB" 'Die Schulleitung sendet ihn in der Abrechnung nach')" = "1" ] && [ "$(fehlt_in "$HO_BETRIEB" 'href="/verwaltung/honorar')" = "1" ] && echo 1 || echo 0)"
+HO_ANON=$(status_von -X POST "${BASIS}/api/personen/${DA_DORA}/anonymisieren" -H "Cookie: ${KEKS_SL}")
+pruefe "vor der Auszahlung laesst sich der Dozent nicht anonymisieren (409): Seine Bankverbindung wird noch gebraucht" \
+  "$([ "$HO_ANON" = "409" ] && [ "$($PSQL "select (\"ibanVerschluesselt\" is not null) || '/' || vorname from personen where id='${DA_DORA}';")" = "true/Dora" ] && echo 1 || echo 0)" "$HO_ANON"
+HO_NACH=$(sende_nach "$HO_ID" "$KEKS_SL" FIBU)
+pruefe "ohne Adresse wird genehmigt und ehrlich gemeldet; eingetragen in den Einstellungen geht der Beleg per „erneut senden“ hinaus" \
+  "$([ "${HO_FREI}/${HO_KRUMM}/${HO_MAILK}/${HO_NACH}" = "200/400/200/200" ] && [ "$(enthaelt "$HO_FREI_TEXT" '"fibu":"KEINE_ADRESSE"')" = "1" ] && [ "$(enthaelt "$HO_HEUTE" 'noch nicht bei der Finanzbuchhaltung')" = "1" ] && echo 1 || echo 0)" "${HO_FREI}/${HO_KRUMM}/${HO_MAILK}/${HO_NACH} $(cat /tmp/gbs-rumpf.txt)"
+
+HO_ANZ=$(mp_warte "to:${HO_FIBU}" 1)
+HO_MAIL_ID=$(curl -s -G "${MP_API}/search" --data-urlencode "query=to:${HO_FIBU}" | grep -o '"ID":"[^"]*"' | head -1 | cut -d'"' -f4)
+HO_MAIL=$(curl -s "${MP_API}/message/${HO_MAIL_ID}")
+pruefe "die Finanzbuchhaltung bekommt genau eine E-Mail mit Zahlungsbeleg und Fahrkarte als Anlage; Betreff ohne Namen, IBAN nicht im Text" \
+  "$([ "$HO_ANZ" = "1" ] && [ "$(echo "$HO_MAIL" | grep -o '"FileName":"[^"]*"' | sort | tr '\n' ' ')" = "\"FileName\":\"${HO_BELEGNR}-Anlage-1.pdf\" \"FileName\":\"${HO_BELEGNR}.pdf\" " ] && [ "$(echo "$HO_MAIL" | grep -o '"Subject":"[^"]*"' | grep -c Dora)" = "0" ] && [ "$(enthaelt "$HO_MAIL" 'Dozent: Dozentin, Dora')" = "1" ] && [ "$(enthaelt "$HO_MAIL" '134,50')" = "1" ] && [ "$(fehlt_in "$HO_MAIL" 'DE[0-9][0-9][ 0-9]')" = "1" ] && echo 1 || echo 0)" "$HO_ANZ $(echo "$HO_MAIL" | grep -o '"FileName":"[^"]*"\|"Subject":"[^"]*"' | tr '\n' ' ')"
+pruefe "der Dozent weiss Bescheid: Antrag zurueck und Honorar genehmigt, je eine E-Mail" \
+  "$(gleich "$(mp_warte "to:$($PSQL "select email from personen where id='${DA_DORA}';") subject:Honorar" 2)" "2")"
+
+HO_AUSZ=$(json_post "${BASIS}/api/honorar/abrechnungen/${HO_ID}/auszahlen" "$KEKS_V" "{\"ausgezahltAm\":\"${HEUTE}\"}")
+HO_PDF=$(curl -s -o /tmp/gbs-beleg.pdf -w '%{http_code}' "${BASIS}/api/honorar/abrechnungen/${HO_ID}/beleg" -H "Cookie: ${KEKS_DORA}")
+HO_PDF_FREMD=$(status_von "${BASIS}/api/honorar/abrechnungen/${HO_ID}/beleg" -H "Cookie: ${KEKS_DOZ}")
+pruefe "ausgezahlt: Der Dozent sieht es und laedt seinen Beleg (PDF), ein anderer Dozent nicht (404)" \
+  "$([ "${HO_AUSZ}/${HO_PDF}/${HO_PDF_FREMD}" = "200/200/404" ] && [ "$(head -c 5 /tmp/gbs-beleg.pdf)" = "%PDF-" ] && [ "$(enthaelt "$(curl -s "${BASIS}/dozent/honorar" -H "Cookie: ${KEKS_DORA}")" 'überwiesen am')" = "1" ] && echo 1 || echo 0)" "${HO_AUSZ}/${HO_PDF}/${HO_PDF_FREMD}"
+
 # --- Das SMTP-Passwort steht nirgends im Klartext (Abnahme 4).
 pruefe "kein Audit-Eintrag und keine Zeile im Versandprotokoll enthaelt das SMTP-Passwort" \
   "$(gleich "$($PSQL "select (select count(*) from audit_log where coalesce(vorher::text,'') || coalesce(nachher::text,'') like '%${MP_PASSWORT}%') + (select count(*) from email_versand where coalesce(fehler,'') || betreff like '%${MP_PASSWORT}%');")" "0")"
@@ -4170,10 +4271,10 @@ pruefe "weder das Server-Log noch das Worker-Log enthaelt das SMTP-Passwort" \
 docker rm -f gbs-durchstich-mailpit > /dev/null 2>&1
 rm -rf "${MAIL_ZERT}"
 
-# 921 Pruefungen plus diese eine, die sich selbst mitzaehlt. Der Aufruf in der
+# 935 Pruefungen plus diese eine, die sich selbst mitzaehlt. Der Aufruf in der
 # Protokoll-Schleife von Abschnitt 19 laeuft 17-mal. Kein Aufruf steht in einem
 # if-Zweig — die Zahl ist fest.
-SOLL=922
+SOLL=936
 pruefe "alle ${SOLL} Pruefungen sind gelaufen" "$(gleich "$((ok + fehler + 1))" "${SOLL}")" "$((ok + fehler + 1))"
 
 echo

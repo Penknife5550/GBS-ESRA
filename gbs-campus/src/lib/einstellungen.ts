@@ -177,7 +177,7 @@ export const EINSTELLUNGEN = {
     bezeichnung: "Aufbewahrung der Abmeldungen von einzelnen Abenden",
     beschreibung:
       "Wie lange nach einem Abend gespeichert bleibt, wer sich dafür abgemeldet hatte. Danach zählt nur noch " +
-      "die erfasste Anwesenheit; die Abmeldung selbst wird gelöscht.",
+      "die erfasste Anwesenheit; die Abmeldung selbst wird gelöscht. Dasselbe gilt für „Ich falle aus“ eines Dozenten.",
     bereich: "BETRIEB",
     typ: EinstellungTyp.ZAHL,
     standard: 90,
@@ -185,6 +185,20 @@ export const EINSTELLUNGEN = {
     maximum: 365,
     einheit: "Tage",
     sortierung: 25,
+  },
+  AUFRAEUMEN_BELEG_TAGE: {
+    bezeichnung: "Aufbewahrung der Fahrtbelege im Portal",
+    beschreibung:
+      "Wie lange nach der Auszahlung die hochgeladenen Fahrkarten eines Dozenten im Portal bleiben. Danach wird die " +
+      "Datei gelöscht; Datum, Strecke und Betrag bleiben. Die Aufbewahrung nach Steuerrecht liegt bei der " +
+      "Finanzbuchhaltung, die alle Belege mit dem Zahlungsbeleg bekommt.",
+    bereich: "BETRIEB",
+    typ: EinstellungTyp.ZAHL,
+    standard: 365,
+    minimum: 30,
+    maximum: 3650,
+    einheit: "Tage",
+    sortierung: 27,
   },
   AUTH_EMAIL_AENDERUNG_GUELTIG_STUNDEN: {
     bezeichnung: "Gültigkeit des Bestätigungslinks für eine neue E-Mail-Adresse",

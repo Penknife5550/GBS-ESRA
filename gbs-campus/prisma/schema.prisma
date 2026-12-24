@@ -220,6 +220,7 @@ model Person {
   dozentTermine      Unterrichtstermin[] @relation("TerminDozent")
   /// Honorar-Abrechnungen dieser Person als Dozent (Release 0.3).
   honorarAbrechnungen HonorarAbrechnung[] @relation("AbrechnungDozent")
+  fahrtBelege         FahrtBeleg[]
   /// Ausgestellte Zeugnisse/Bescheinigungen dieser Person (Release 0.4).
   zeugnisse           Zeugnis[]
 
@@ -478,6 +479,9 @@ model Unterrichtstermin {
   aenderungHinweis String?
   /// Der urspruengliche Beginn, solange der Abend an einem anderen Termin steht.
   verlegtVon       DateTime?
+  /// „Ich falle aus“ des Dozenten, bewusst ohne Grund. Nur ein Hinweis an die
+  /// Schule: Ob der Abend ausfaellt, verlegt oder vertreten wird, entscheidet sie.
+  ausfallGemeldetAm DateTime?
   /// Der Beginn vor der juengsten Verlegung. Weicht von `verlegtVon` ab, wenn der
   /// Abend mehr als einmal verlegt wurde: Dann rechnen alle mit diesem Termin.
   zuletztVon       DateTime?
@@ -767,11 +771,21 @@ model HonorarSatz {
 // sind unveraenderlich und verschwinden nur mit dem Storno ihrer Abrechnung;
 // neue Posten nur zu einer OFFENEN Abrechnung (beim Anlegen), und beim Commit
 // muss `summe` der Summe der Posten entsprechen (verzoegerter Constraint-Trigger).
+//
+// Digitaler Antrag (Migration 20261224150000_honorar_antrag_fahrtkosten): Der
+// Dozent reicht seine Abrechnung selbst ein (dann ist erstelltVonId = dozentId),
+// die Schulleitung genehmigt sie (FREIGEGEBEN) oder gibt sie mit Begruendung
+// zurueck. Neu einreichen heisst: die alte Fassung loeschen und mit DERSELBEN Id
+// neu anlegen — so bleiben Posten und Fahrten unveraenderlich, und Links auf den
+// Antrag gelten weiter. `eingereichtAm` ist der Stand, den die Genehmigung nennt.
+//
+// Honorar steht in ganzen Euro (`summe`), Fahrtkosten in Cent (`fahrtkostenCent`).
 // =============================================================================
 
 enum HonorarAbrechnungStatus {
-  OFFEN // erstellt, Betraege eingefroren
-  FREIGEGEBEN // zur Auszahlung freigegeben, DMS-Beleg versandt
+  OFFEN // eingereicht, wartet auf Genehmigung; Betraege eingefroren
+  ZURUECKGEGEBEN // von der Schulleitung mit Begruendung zurueckgegeben
+  FREIGEGEBEN // genehmigt; Zahlungsbeleg an FiBu und DMS
   AUSGEZAHLT // als bezahlt markiert
 }
 
@@ -788,13 +802,24 @@ model HonorarAbrechnung {
   semester   Semester @relation(fields: [semesterId], references: [id], onDelete: Restrict)
 
   status HonorarAbrechnungStatus @default(OFFEN)
-  summe  Int // eingefrorene Gesamtsumme (Summe der Posten), Euro ganzzahlig
+  summe  Int // eingefrorenes Honorar (Summe der Posten), Euro ganzzahlig
+  /// Eingefrorene Fahrtkosten (Summe der Fahrten) in Cent.
+  fahrtkostenCent Int @default(0)
 
-  belegNr       String? // DMS-Beleg-Nr, vergeben bei der Freigabe
-  dmsGesendetAm DateTime?
+  belegNr        String? // Beleg-Nr fuer FiBu und DMS, vergeben bei der Freigabe
+  dmsGesendetAm  DateTime?
+  /// Zahlungsbeleg samt Anlagen bei der Finanzbuchhaltung (fibuEmail) angenommen.
+  fibuGesendetAm DateTime?
 
   erstelltVonId    String? // Akteur-Ids (keine Relation, wie erfasstVonId)
   erstelltAm       DateTime  @default(now())
+  /// Wann diese Fassung eingereicht wurde. Die Genehmigung nennt diesen Stand:
+  /// Reicht der Dozent dazwischen neu ein, bekommt sie einen Konflikt.
+  eingereichtAm    DateTime  @default(now())
+  zurueckgegebenVonId String?
+  zurueckgegebenAm    DateTime?
+  /// Freitext der Schulleitung an den Antragsteller — nie ins Audit-Log.
+  rueckgabeGrund      String?
   freigegebenVonId String?
   freigegebenAm    DateTime?
   ausgezahltVonId  String?
@@ -802,7 +827,8 @@ model HonorarAbrechnung {
 
   notiz String?
 
-  posten HonorarAbrechnungPosten[]
+  posten  HonorarAbrechnungPosten[]
+  fahrten HonorarFahrt[]
 
   @@index([dozentId])
   @@index([semesterId, status])
@@ -827,6 +853,113 @@ model HonorarAbrechnungPosten {
 
   @@index([abrechnungId])
   @@map("honorar_abrechnung_posten")
+}
+
+// =============================================================================
+// Fahrtkosten der Dozenten
+//
+// Verkehrsmittel und Saetze pflegt die Schule selbst (Einstellungen →
+// Fahrtkosten). Zwei Arten: KILOMETER rechnet km mal Satz am Fahrttag, BELEG
+// erstattet, was auf der Fahrkarte steht — dort ist der Beleg Pflicht.
+//
+// Eine Fahrt haengt am TAG, nicht am Termin: Zwei Einheiten am selben Abend sind
+// eine Fahrt. Mehrere Fahrten je Tag gehen (mit dem Auto zum Bahnhof, dann Zug).
+// Name, Art und Satz des Verkehrsmittels sind in der Fahrt eingefroren.
+// =============================================================================
+
+enum FahrtArt {
+  KILOMETER // km mal Satz je Kilometer
+  BELEG // tatsaechliche Kosten laut Beleg
+}
+
+model Verkehrsmittel {
+  id          String   @id @default(uuid())
+  bezeichnung String   @unique
+  art         FahrtArt
+  /// Inaktive stehen nicht mehr zur Wahl; bestehende Fahrten behalten sie.
+  aktiv       Boolean  @default(true)
+  sortierung  Int      @default(0)
+
+  erstelltAm DateTime @default(now())
+
+  saetze  VerkehrsmittelSatz[]
+  fahrten HonorarFahrt[]
+
+  @@map("verkehrsmittel")
+}
+
+/// Satz je Kilometer ab einem Tag. Wie beim Honorarsatz ist eine Korrektur eine
+/// neue Zeile; bei gleichem Tag gilt die zuletzt eingetragene.
+model VerkehrsmittelSatz {
+  id String @id @default(uuid())
+
+  verkehrsmittelId String
+  verkehrsmittel   Verkehrsmittel @relation(fields: [verkehrsmittelId], references: [id], onDelete: Cascade)
+
+  centJeKm  Int
+  gueltigAb DateTime @db.Date
+
+  eingetragenVonId String? // Akteur-Id (keine Relation)
+  eingetragenAm    DateTime @default(now())
+
+  @@index([verkehrsmittelId, gueltigAb])
+  @@map("verkehrsmittel_saetze")
+}
+
+/// Eine abgerechnete Fahrt, eingefroren wie ein Honorar-Posten (Trigger).
+model HonorarFahrt {
+  id String @id @default(uuid())
+
+  abrechnungId String
+  abrechnung   HonorarAbrechnung @relation(fields: [abrechnungId], references: [id], onDelete: Cascade)
+
+  verkehrsmittelId String
+  verkehrsmittel   Verkehrsmittel @relation(fields: [verkehrsmittelId], references: [id], onDelete: Restrict)
+
+  tag         DateTime @db.Date // Kalendertag des Unterrichts
+  reihenfolge Int      @default(0) // Reihenfolge innerhalb des Antrags
+
+  bezeichnung String // eingefroren: Name des Verkehrsmittels
+  art         FahrtArt // eingefroren
+  strecke     String? // „Bielefeld – Minden und zurück“
+  /// Kilometer hin und zurueck, in Zehnteln (12,5 km = 125). Nur bei KILOMETER.
+  kmZehntel   Int?
+  satzCent    Int? // eingefroren: Cent je km am Fahrttag. Nur bei KILOMETER.
+  betragCent  Int
+
+  belege FahrtBeleg[]
+
+  @@index([abrechnungId])
+  @@index([verkehrsmittelId])
+  @@map("honorar_fahrten")
+}
+
+/// Fahrkarte oder Quittung. Wird sofort hochgeladen und haengt erst mit dem
+/// Absenden an einer Fahrt; was keiner Fahrt zugeordnet wird, loescht der
+/// Aufraeumlauf nach einem Tag.
+model FahrtBeleg {
+  id String @id @default(uuid())
+
+  dozentId String
+  dozent   Person @relation(fields: [dozentId], references: [id], onDelete: Cascade)
+
+  /// SetNull: Beim Neueinreichen verschwindet die alte Fahrt, der Beleg bleibt
+  /// und haengt danach an der neuen.
+  fahrtId String?
+  fahrt   HonorarFahrt? @relation(fields: [fahrtId], references: [id], onDelete: SetNull)
+
+  dateiname String
+  typ       String // application/pdf, image/jpeg oder image/png — am Inhalt geprueft
+  groesse   Int // Bytes
+  /// Leer, sobald der Aufraeumlauf die Datei nach der Auszahlung geloescht hat.
+  inhalt    Bytes?
+
+  hochgeladenAm     DateTime  @default(now())
+  inhaltGeloeschtAm DateTime?
+
+  @@index([fahrtId])
+  @@index([dozentId])
+  @@map("fahrt_belege")
 }
 
 // =============================================================================
@@ -1191,6 +1324,9 @@ model MailKonfiguration {
   antwortAn       String?
   /// Postfach des Dokumentenmanagements (E-29). Leer: Rueckfall auf DMS_EMAIL.
   dmsEmail        String?
+  /// Postfach der Finanzbuchhaltung fuer genehmigte Honorar-Abrechnungen (E-48).
+  /// Leer: Rueckfall auf FIBU_EMAIL.
+  fibuEmail       String?
 
   zuletztGeprueftAm     DateTime?
   letztePruefungOk      Boolean?

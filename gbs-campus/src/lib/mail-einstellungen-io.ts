@@ -102,6 +102,7 @@ export type MailversandUebersicht = {
     absenderAdresse: string;
     antwortAn: string | null;
     dmsEmail: string | null;
+    fibuEmail: string | null;
     zuletztGeprueftAm: Date | null;
     aktualisiertAm: Date;
     aktualisiertVon: string | null;
@@ -147,6 +148,7 @@ export async function mailversandUebersicht(jetzt = new Date()): Promise<Mailver
           absenderAdresse: zeile.absenderAdresse,
           antwortAn: zeile.antwortAn,
           dmsEmail: zeile.dmsEmail,
+          fibuEmail: zeile.fibuEmail,
           zuletztGeprueftAm: zeile.zuletztGeprueftAm,
           aktualisiertAm: zeile.aktualisiertAm,
           aktualisiertVon,

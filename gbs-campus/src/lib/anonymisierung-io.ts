@@ -39,12 +39,15 @@ export type AnonymErgebnis =
   | { status: "schon_anonym" }
   | { status: "gleichzeitig" }
   | { status: "letzter_admin" }
+  | { status: "honorar_offen" }
   | { status: "ok"; anmeldungen: number; zeugnisse: number };
 
 /** Abbruchsignal: Der Status wurde zwischen Lesen und Schreiben geändert (rollt zurück). */
 class StatusGeaendert extends Error {}
 /** Abbruchsignal: Die Person ist der letzte Administrator (rollt zurück). */
 class LetzterAdmin extends Error {}
+/** Abbruchsignal: Der Person steht noch Honorar zu, das niemand überwiesen hat (rollt zurück). */
+class HonorarOffen extends Error {}
 
 /**
  * Anonymisiert eine Person unwiderruflich. Erhalten bleiben (als Nachweis, ohne
@@ -53,7 +56,9 @@ class LetzterAdmin extends Error {}
  * Fächern, aber ohne Name, Geburtsdatum und Storno-Grund). Idempotent: eine bereits
  * anonymisierte Person wird nicht erneut angefasst. Den letzten Administrator
  * anonymisiert niemand (`letzter_admin`) — die Anonymisierung entzieht die
- * Rollen, danach käme niemand mehr an Konten und Rollen.
+ * Rollen, danach käme niemand mehr an Konten und Rollen. Ebenso niemanden, dessen
+ * Honorar noch wartet oder genehmigt, aber nicht ausgezahlt ist (`honorar_offen`):
+ * Mit der IBAN und den Fahrkarten ginge der Zahlungsbeleg verloren.
  */
 export async function anonymisierePerson(
   personId: string,
@@ -153,6 +158,14 @@ export async function anonymisierePerson(
         data: anonymePersonFelder(personId, jetzt) as Prisma.PersonUncheckedUpdateInput,
       });
 
+      // Erst hier, nicht vor der Transaktion: Die neue Adresse sperrt die Zeile auch
+      // gegen Fremdschlüssel. Ein Antrag, der gerade entsteht, ist also entweder
+      // fertig und wird gezählt, oder er wartet und findet keine IBAN mehr.
+      const offenesHonorar = await tx.honorarAbrechnung.count({
+        where: { dozentId: personId, status: { in: ["OFFEN", "FREIGEGEBEN"] } },
+      });
+      if (offenesHonorar > 0) throw new HonorarOffen();
+
       // Rollen entfernen: Ein anonymisiertes Konto ist niemandes Zugang mehr —
       // auch nicht als „Dozent" in Auswahllisten oder als Empfänger eines Verteilers.
       const rollen = await tx.personRolle.deleteMany({ where: { personId } });
@@ -160,6 +173,32 @@ export async function anonymisierePerson(
       await tx.gruppenMitglied.deleteMany({ where: { personId } });
       // Und Abmeldungen von einzelnen Abenden: Sie dienten nur der Planung.
       await tx.abendAbmeldung.deleteMany({ where: { teilnahme: { personId } } });
+
+      // Als Dozent: Ausfallmeldungen, Fahrkarten (darauf stehen oft Name und
+      // Kundennummer) und Freitexte seiner Anträge. Beträge, Kilometer und
+      // Beleg-Nr. bleiben als Nachweis, die Belege liegen bei der Finanzbuchhaltung.
+      await tx.unterrichtstermin.updateMany({
+        where: { dozentId: personId, ausfallGemeldetAm: { not: null } },
+        data: { ausfallGemeldetAm: null },
+      });
+      await tx.fahrtBeleg.deleteMany({ where: { dozentId: personId, fahrtId: null } });
+      await tx.fahrtBeleg.updateMany({
+        where: { dozentId: personId, inhaltGeloeschtAm: null },
+        data: { inhalt: null, inhaltGeloeschtAm: jetzt },
+      });
+      await tx.fahrtBeleg.updateMany({ where: { dozentId: personId }, data: { dateiname: ANONYM_PLATZHALTER } });
+      await tx.honorarFahrt.updateMany({
+        where: { abrechnung: { dozentId: personId }, strecke: { not: null } },
+        data: { strecke: ANONYM_PLATZHALTER },
+      });
+      await tx.honorarAbrechnung.updateMany({
+        where: { dozentId: personId, notiz: { not: null } },
+        data: { notiz: ANONYM_PLATZHALTER },
+      });
+      await tx.honorarAbrechnung.updateMany({
+        where: { dozentId: personId, rueckgabeGrund: { not: null } },
+        data: { rueckgabeGrund: ANONYM_PLATZHALTER },
+      });
 
       // Anmelde-Antworten überschreiben (Name, Adresse, IBAN, Art.-9-Angaben) und
       // den Freitext-Ablehnungsgrund leeren. Gelesen IN der Transaktion, nach dem
@@ -276,6 +315,7 @@ export async function anonymisierePerson(
   } catch (ausnahme) {
     if (ausnahme instanceof StatusGeaendert) return { status: "gleichzeitig" };
     if (ausnahme instanceof LetzterAdmin) return { status: "letzter_admin" };
+    if (ausnahme instanceof HonorarOffen) return { status: "honorar_offen" };
     // P2034: Schreibkonflikt oder Deadlock mit einem zeitgleichen Vorgang an
     // derselben Person — Postgres hat diese Seite abgebrochen, nichts ist
     // geschrieben. Ein Konflikt, kein Serverfehler.

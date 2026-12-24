@@ -13,11 +13,66 @@ Fachliche Fragen beantwortet [`../1_Bauplan.html`](../1_Bauplan.html), technisch
 
 ---
 
-## Neuester Stand (24.12.2026, spätabends): Der Dienstagabend, nachgebessert
+## Neuester Stand (24.12.2026, nachts): Dozenten beantragen Honorar und Fahrtkosten digital
+
+Auftrag des Projektverantwortlichen vom 24.12.: Der Dozent beantragt alles im Portal, die Schulleitung genehmigt, danach geht
+alles mit Anlagen an die Funktionsadresse der Finanzbuchhaltung. Verkehrsmittel und Sätze sind pflegbar (E-48 bis E-52 im
+Bauplan). Auf dem Branch `claude/dazzling-dirac-of6kbd`; Merge und Deploy stehen aus.
+
+| Was | Wo |
+|---|---|
+| Honorar sehen und beantragen | Dozent → „Honorar“: offene Abende, Beträge, Stand jedes Antrags, Zahlungsbeleg als PDF |
+| Fahrtkosten | Im selben Antrag, je Tag: Verkehrsmittel, Strecke, Kilometer oder Betrag. Fahrkarten als PDF oder Foto. Nachreichen geht |
+| Genehmigen oder zurückgeben | Schulleitung → „Heute“ oder Honorar → Abrechnungen. Zurück geht es nur mit Grund; der Dozent ändert und reicht neu ein |
+| E-Mail an die Finanzbuchhaltung | Sofort nach der Genehmigung, mit Zahlungsbeleg und allen Fahrkarten als Anlage |
+| Verkehrsmittel und Sätze | Einstellungen → Fahrtkosten. Ein neuer Satz gilt ab seinem Datum, ältere Fahrten behalten den alten |
+| Thema eintragen, „Ich falle aus“ | Dozent → Unterricht, am eigenen Abend. Die Schule bekommt eine E-Mail und eine Aufgabe auf „Heute“ |
+
+Aufbau und Regeln im [README](README.md), „Honorar und Fahrtkosten beantragen“. **Eine Migration**
+(`20261224150000_honorar_antrag_fahrtkosten`), nur ergänzend.
+
+**Vor dem ersten Antrag einzustellen:**
+
+1. Einstellungen → E-Mail-Versand → „Finanzbuchhaltung“ (Administrator), oder `FIBU_EMAIL` in der `.env`. Ohne Adresse lässt
+   sich genehmigen, der Beleg bleibt aber liegen, und „Heute“ erinnert daran.
+2. Einstellungen → Fahrtkosten: Sätze prüfen. Vorbelegt sind Auto 0,30 € und Motorrad 0,20 € je Kilometer; Zug und Bus
+   gehen nach Beleg.
+3. Jeder Dozent trägt seine Bankverbindung unter „Meine Daten“ ein. Ohne sie gibt es keinen Antrag.
+
+**Geändert gegenüber vorher:** Abrechnungen genehmigt jetzt nur noch die Schulleitung (neues Recht `HONORAR_GENEHMIGEN`). Die
+Verwaltung legt weiter welche an und hält die Auszahlung fest.
+
+**Nachgebessert nach einem zweiten Durchgehen des Codes** (acht Fehler, alle behoben, je mit eigener Prüfung):
+
+| Was | Jetzt |
+|---|---|
+| Schon genehmigte Abrechnungen beim Einspielen | Die Migration übernimmt den alten Versandzeitpunkt. Sonst hätte „Heute“ aufgefordert, die Zahlungsanweisung ein zweites Mal zu senden |
+| „Ich falle aus“ gemeldet, aber nicht entschieden | Kein Honorar für den Abend, bis die Schule geklärt hat, wer unterrichtet hat. Die Aufgabe bleibt nach dem Abend stehen („Hat doch unterrichtet“, „Vertretung eintragen“, „Ist ausgefallen“) |
+| Anonymisieren mit offenem Honorar | Geht erst nach Auszahlung, Rückgabe oder Storno (409): Sonst fehlte die IBAN zum Überweisen |
+| Antrag ohne hinterlegte Bankverbindung | Genehmigen bleibt gesperrt, zurückgeben geht |
+| Alle Verkehrsmittel abgeschaltet | Eine Fahrt aus einem zurückgegebenen Antrag bleibt sichtbar und lässt sich entfernen |
+| Antrag eines Dozenten stornieren | Die Rückfrage nennt Fahrten und Belege, die verloren gehen, und dass er keine Nachricht bekommt |
+| Künftiger Kilometersatz berichtigt | Die Einstellungen zeigen den berichtigten Wert |
+| Betriebsansicht | Nennt dem Administrator die Schulleitung, statt ihn auf eine Seite ohne Zugriff zu schicken |
+
+**Geprüft:** `npm run pruefen` **2199 in 28 Skripten** (neu: `pruefe-fahrtkosten.ts`), `pruefen:db` 19 + 18 + 87 + 30 + 36 + 70 + 85
+(neu: `pruefe-honorar-antrag-db.ts`), die Migration gegen eine Datenbank mit genehmigten Abrechnungen, Image-Build, Durchstich **936/936** (neu: Abschnitt 56, mit den Anlagen in einem echten
+Postfach). Dazu im Browser durchgespielt, 1280 und 390 px, als Dozent, Schulleitung, Verwaltung und Teilnehmer. Nicht geprüft:
+der echte Mailserver und das echte Postfach der Finanzbuchhaltung.
+
+**Offen und Grenzen:**
+
+- **Gastdozenten ohne Login** können nichts beantragen. Sie brauchen die Rolle Dozent; sonst rechnet die Verwaltung für sie ab,
+  dann ohne Fahrtkosten.
+- **Kilometer** trägt der Dozent selbst ein (hin und zurück). Das Portal rechnet keine Entfernung aus, denn das Ergebnis wäre
+  ohne Kartendienst geraten. Die Schulleitung sieht Strecke und Kilometer beim Genehmigen.
+- **Annahmen, bitte bestätigen:** E-51 (wer einen eigenen Antrag der Schulleitung genehmigt) und E-52 (Fahrkarten ein Jahr im Portal).
+
+## Stand 24.12.2026, spätabends: Der Dienstagabend, nachgebessert
 
 Beim zweiten Durchgehen des Codes fanden sich neun Fehler rund um geänderte Abende. Alle sind behoben. Dazu kommt auf Wunsch des
-Projektverantwortlichen die Erinnerung an eine nicht verschickte E-Mail (E-47 im Bauplan). Auf dem Branch
-`claude/dazzling-dirac-of6kbd`; Merge und Deploy stehen aus.
+Projektverantwortlichen die Erinnerung an eine nicht verschickte E-Mail (E-47 im Bauplan). Seit dem 24.12.2026 auf `main`
+([Pull Request #6](https://github.com/Penknife5550/GBS-ESRA/pull/6)).
 
 | Was | Jetzt |
 |---|---|
@@ -111,7 +166,7 @@ Dazu im Browser durchgespielt, 1280 und 390 px, als Schulleitung, Verwaltung, Ad
 - Reine Textmails, keine Anhänge.
 - „Verschickt“ heißt, der Mailserver hat angenommen. Rückläufer landen im Postfach der Schule, das Portal liest sie nicht.
 - Automatische Mails stehen ohne Text in der Akte (Anmeldelinks), nur mit Betreff und Zeitpunkt.
-- [`../12_Datenmodell.html`](../12_Datenmodell.html) zeigt den Stand mit 26 Migrationen; inzwischen sind es 31. Neu erzeugen.
+- [`../12_Datenmodell.html`](../12_Datenmodell.html) zeigt den Stand mit 26 Migrationen; inzwischen sind es 32. Neu erzeugen.
 
 ## Stand 24.12.2026, vormittags: Mailtexte in den Einstellungen und fünf Entscheidungen
 
@@ -763,7 +818,8 @@ erzwingt das Entfernen der Kennzeichnung, sobald eine Route eines davon prüft.
 
 Die Sperrreihenfolge ist dieselbe wie bei „Annehmen“ und Adressänderung (erst Anmeldungen und Tokens, dann die
 Person); ein gleichzeitiger Zugriff ergibt 409 statt Deadlock. Das letzte Administratorkonto lässt sich nicht
-anonymisieren (409). Die Rückfrage nennt Zeugnisse, geschlossene Anmeldungen und Rollen.
+anonymisieren (409), eine Person mit wartendem oder genehmigtem, aber nicht ausgezahltem Honorar auch nicht: Ohne IBAN
+könnte niemand mehr überweisen. Die Rückfrage nennt Zeugnisse, geschlossene Anmeldungen und Rollen.
 
 **Grenzen, bewusst:** Audit-Einträge **vor** dem 27.09.2026 enthalten noch Namen und Adressen (append-only,
 nicht bereinigbar); IP-Adressen in `audit_log` und `einwilligungen` bleiben; `ausgestelltVon` (Name des
@@ -1058,22 +1114,22 @@ ins Image wandert).
 | Skript | Soll | Skript | Soll |
 |---|---:|---|---:|
 | formularlogik | 67 | honorar | 68 |
-| semesterlogik | 189 | honorar-abrechnung | 70 |
+| semesterlogik | 189 | honorar-abrechnung | 96 |
 | eigene-daten | 85 | benutzerverwaltung | 97 |
-| passwort | 38 | anonymisierung | 52 |
-| auskunft | 59 | herkunft | 42 |
+| passwort | 38 | anonymisierung | 56 |
+| auskunft | 61 | herkunft | 42 |
 | beitrag | 16 | anmeldung-antworten | 58 |
-| faecher | 24 | betrieb | 137 |
+| faecher | 24 | betrieb | 138 |
 | stundenplan | 68 | anmelde-schutz | 52 |
-| quote-schueler | 53 | mailversand | 168 |
+| quote-schueler | 53 | mailversand | 169 |
 | leistung | 67 | navigation | 45 |
 | zeugnis | 195 | heute | 67 |
-| selbstbestaetigung | 15 | klarer-weg | 134 |
+| selbstbestaetigung | 15 | klarer-weg | 158 |
 | mail-vorlagen | 58 | infomails | 52 |
-| abend-aenderung | 105 | | |
-| | | **`npm run pruefen` gesamt** | **2081 in 27 Skripten** |
-| | | `npm run pruefen:db` (einstellungen + auskunft-db + mailversand-db + mail-vorlagen-db + infomails-db + abend-aenderung-db) | 19 + 18 + 83 + 30 + 36 + 70 |
-| | | `bash scripts/durchstich.sh` | **922** |
+| abend-aenderung | 109 | fahrtkosten | 56 |
+| | | **`npm run pruefen` gesamt** | **2199 in 28 Skripten** |
+| | | `npm run pruefen:db` (einstellungen + auskunft-db + mailversand-db + mail-vorlagen-db + infomails-db + abend-aenderung-db + honorar-antrag-db) | 19 + 18 + 87 + 30 + 36 + 70 + 85 |
+| | | `bash scripts/durchstich.sh` | **936** |
 
 `pruefe-stundenplan.ts` muss in Europe/Berlin laufen (Abschnitt 8 prüft feste UTC-Zeitpunkte über die
 Zeitumstellung) und wird in UTC absichtlich rot; `pruefe-alle.ts` setzt die Zeitzone je Skript selbst. Jedes

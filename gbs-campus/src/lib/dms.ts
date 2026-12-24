@@ -13,7 +13,7 @@
 
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { sendeMail } from "@/lib/mailer";
+import { sendeMail, type MailAnhang } from "@/lib/mailer";
 
 /**
  * Zeitlimit der Versand-Transaktion. Sie bleibt waehrend des SMTP-Versands offen;
@@ -61,17 +61,17 @@ export async function mitDmsSperre<T>(
  * meldet ihr Fehlen selbst). Liefert,
  * ob der Mailserver den Beleg angenommen hat; der Versand steht wie jede Mail im
  * Versandprotokoll. Keine Personennamen in den Betreff — er bliebe in
- * `email_versand` stehen.
+ * `email_versand` stehen. `anlagen`: hochgeladene Belege zu den Fahrtkosten.
  */
 export async function sendeBelegAnDms(
   an: string,
-  beleg: { betreff: string; text: string; dateiname: string; pdf: Buffer },
+  beleg: { betreff: string; text: string; dateiname: string; pdf: Buffer; anlagen?: MailAnhang[] },
 ): Promise<boolean> {
   const ergebnis = await sendeMail({
     an,
     betreff: beleg.betreff,
     text: beleg.text,
-    anhaenge: [{ dateiname: beleg.dateiname, inhalt: beleg.pdf, typ: "application/pdf" }],
+    anhaenge: [{ dateiname: beleg.dateiname, inhalt: beleg.pdf, typ: "application/pdf" }, ...(beleg.anlagen ?? [])],
   });
   return ergebnis.gesendet;
 }

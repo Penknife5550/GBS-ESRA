@@ -50,6 +50,7 @@ export type MailversandAnsicht = {
     absenderAdresse: string;
     antwortAn: string | null;
     dmsEmail: string | null;
+    fibuEmail: string | null;
     zuletztGeprueftAm: Zeitpunkt | null;
     aktualisiertAm: Zeitpunkt;
     aktualisiertVon: string | null;
@@ -181,6 +182,7 @@ export type MailFormular = {
   absenderAdresse: string;
   antwortAn: string;
   dmsEmail: string;
+  fibuEmail: string;
 };
 
 export type FormularStart = {
@@ -202,8 +204,9 @@ function istErlaubterPort(port: number): boolean {
  * Startwerte: die gespeicherte Zeile, sonst die Werte aus der `.env` als
  * Vorschlag (ohne Passwort, das nie an den Browser geht), sonst leer.
  *
- * Das DMS-Feld bleibt beim Vorschlag aus der `.env` leer: Leer heißt „DMS_EMAIL
- * aus der .env gilt weiter“, und so bleibt es auch nach dem Speichern.
+ * Die Felder für DMS und Finanzbuchhaltung bleiben beim Vorschlag aus der `.env`
+ * leer: Leer heißt „DMS_EMAIL bzw. FIBU_EMAIL aus der .env gilt weiter“, und so
+ * bleibt es auch nach dem Speichern.
  *
  * Bei einer Störung gilt das gespeicherte Passwort als nicht brauchbar: Es
  * lässt sich nicht entschlüsseln, oder die Zeile ist ungültig und muss ohnehin
@@ -223,6 +226,7 @@ export function formularStart(a: MailversandAnsicht): FormularStart {
         absenderAdresse: g.absenderAdresse,
         antwortAn: g.antwortAn ?? "",
         dmsEmail: g.dmsEmail ?? "",
+        fibuEmail: g.fibuEmail ?? "",
       },
       gespeichertesPasswortFuer:
         g.passwortGesetzt && g.benutzer && a.stoerung === null ? { host: g.host, benutzer: g.benutzer } : null,
@@ -244,6 +248,7 @@ export function formularStart(a: MailversandAnsicht): FormularStart {
         absenderAdresse: env.absenderAdresse,
         antwortAn: env.antwortAn ?? "",
         dmsEmail: "",
+        fibuEmail: "",
       },
       gespeichertesPasswortFuer: null,
       hinweis: portErlaubt
@@ -263,6 +268,7 @@ export function formularStart(a: MailversandAnsicht): FormularStart {
       absenderAdresse: "",
       antwortAn: "",
       dmsEmail: "",
+      fibuEmail: "",
     },
     gespeichertesPasswortFuer: null,
     hinweis: null,
@@ -318,6 +324,7 @@ export function rumpfAusFormular(f: MailFormular, zustand: PasswortZustand): Rec
     absenderAdresse: f.absenderAdresse,
     antwortAn: f.antwortAn,
     dmsEmail: f.dmsEmail,
+    fibuEmail: f.fibuEmail,
   };
 }
 
@@ -440,6 +447,7 @@ export const FELD_NAMEN: Record<keyof MailFormular, string> = {
   absenderAdresse: "Adresse",
   antwortAn: "Antworten gehen an",
   dmsEmail: "DMS-Postfach",
+  fibuEmail: "Finanzbuchhaltung",
 };
 
 /**

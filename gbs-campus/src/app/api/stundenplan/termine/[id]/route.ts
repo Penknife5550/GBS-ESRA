@@ -39,6 +39,7 @@ export async function PUT(request: NextRequest, kontext: { params: Promise<{ id:
     onlineLink?: string | null;
     aufzeichnungLink?: string | null;
     ende?: Date;
+    ausfallGemeldetAm?: null;
   } = {};
   for (const feld of ["onlineLink", "aufzeichnungLink"] as const) {
     if (geprueft.data[feld] === undefined) continue;
@@ -99,6 +100,8 @@ export async function PUT(request: NextRequest, kontext: { params: Promise<{ id:
       });
       const sperre = dozentWechselSperre(zeilen[0].dozentId, daten.dozentId, posten?.abrechnung.status ?? null);
       if (sperre) return { art: "gesperrt" as const, meldung: sperre };
+      // Jemand anders unterrichtet: Die Ausfallmeldung ist damit erledigt.
+      if (zeilen[0].dozentId !== daten.dozentId) daten.ausfallGemeldetAm = null;
     }
 
     if (geprueft.data.bis !== undefined) {

@@ -283,7 +283,7 @@ async function main() {
       await prisma.honorarAbrechnung.deleteMany({ where: { semesterId: semester.id } });
       await prisma.unterrichtstermin.update({ where: { id: a6.id }, data: { abgesagtAm: null } });
       await Promise.allSettled([
-        erstelleAbrechnung(dozent.id, semester.id, leitung.id, headers),
+        erstelleAbrechnung(dozent.id, semester.id, { id: leitung.id, darfGenehmigen: true }, headers),
         new Promise((r) => setTimeout(r, i * 2)).then(() => sageAbendAb({ terminIds: [a6.id], hinweis: null, ...akteur })),
       ]);
       const posten = await prisma.honorarAbrechnungPosten.count({ where: { terminId: a6.id } });
@@ -295,7 +295,7 @@ async function main() {
     pruefe("und nie geht beides verloren", !ausgaenge.includes("0-"), ausgaenge);
     await prisma.honorarAbrechnung.deleteMany({ where: { semesterId: semester.id } });
     await prisma.unterrichtstermin.update({ where: { id: a6.id }, data: { abgesagtAm: null } });
-    const rechnung = await erstelleAbrechnung(dozent.id, semester.id, leitung.id, headers);
+    const rechnung = await erstelleAbrechnung(dozent.id, semester.id, { id: leitung.id, darfGenehmigen: true }, headers);
     pruefe("abgerechnete Abende lassen sich weder absagen", rechnung.ok && ablehnung(await sageAbendAb({ terminIds: [a6.id], hinweis: null, ...akteur }))?.status === 409, rechnung);
     pruefe("noch verlegen", ablehnung(await verlegeAbend({ terminIds: [a6.id], tag: "2025-12-23", beginn: "19:00", hinweis: null, ...akteur }))?.status === 409);
 

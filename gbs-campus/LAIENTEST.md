@@ -266,12 +266,13 @@ Ein falsch ausgestelltes Zeugnis stornieren: Verlangt die Seite einen Grund, und
 Zeugnis als Nachweis bleibt, für die Person aber nicht mehr abrufbar ist? Bei einem Hörer ohne besuchten Abend:
 Versteht man, warum keine Teilnahmebescheinigung entsteht?
 
-**C5 · Ein Honorar abrechnen (optional, Verwaltung).**
-„Rechne die gehaltenen Abende einer Dozentin ab und gib die Abrechnung frei.“ — Nennt die Rückfrage Dozentin,
-Abende und Betrag? Ohne hinterlegte Bankverbindung ist „Freigeben“ gesperrt, mit Hinweis, dass die Dozentin sie
-selbst unter „Meine Daten“ einträgt. Ohne DMS-Adresse steht statt „Beleg erneut senden“ ein Hinweis. Eine
-offene Abrechnung lässt sich mit Rückfrage stornieren; im Stundenplan ist ein abgerechneter Abend gekennzeichnet
-und der Dozent dort nicht mehr änderbar.
+**C5 · Honorar und Fahrtkosten (Dozent, danach Schulleitung).**
+Dozent: „Du hast an zwei Abenden unterrichtet, einmal mit dem Auto, einmal mit dem Zug. Hol dir dein Geld.“ — Findet er „Honorar“
+ohne Hilfe? Versteht er, dass die Kilometer hin und zurück gemeint sind? Klappt das Foto der Fahrkarte am Handy? Ohne
+Bankverbindung ist der Antrag gesperrt: Findet er den Weg zu „Meine Daten“?
+Schulleitung: „Prüfe den Antrag. Beim ersten Mal stimmt etwas nicht, gib ihn zurück.“ — Ist klar, was geprüft werden soll?
+Versteht der Dozent danach, was er ändern muss? Nach der Genehmigung: Kommt die E-Mail mit allen Anlagen bei der
+Finanzbuchhaltung an, und kann sie ohne Rückfrage überweisen?
 
 ### Worauf bei jeder Aufgabe zu achten ist
 
@@ -310,7 +311,7 @@ Pro Aufgabe eine Zeile. Der Betreuer füllt ihn während des Tests aus.
 | C2 Semesterüberleitung | | | |
 | C3 Noten | | | |
 | C4 Zeugnisse | | | |
-| C5 Honorar | | | |
+| C5 Honorar und Fahrtkosten | | | |
 
 **Drei Abschlussfragen an die Person:**
 1. Was war der verwirrendste Moment?
@@ -328,7 +329,7 @@ Zusammengetragen aus [`UEBERGABE.md`](UEBERGABE.md). Der Laientest ist nur der e
 
 ### Inhalt und Daten
 - [ ] Laientest durchgeführt, Blocker-Findings behoben
-- [ ] Durchstich gegen das gebaute Image grün (Soll 922) und `npm run pruefen:db` grün — zuletzt am 24.12.2026,
+- [ ] Durchstich gegen das gebaute Image grün (Soll 936) und `npm run pruefen:db` grün — zuletzt am 24.12.2026,
   siehe [`UEBERGABE.md`](UEBERGABE.md)
 - [ ] Handprüfungen aus Teil 5 erledigt
 - [ ] Mindestens **ein Semester** in der Produktivdatenbank angelegt und als laufend gesetzt (bei leerer
@@ -358,7 +359,10 @@ Zusammengetragen aus [`UEBERGABE.md`](UEBERGABE.md). Der Laientest ist nur der e
   und Ziffern
 - [ ] `APP_URL` = genau die Adresse, unter der das Portal im Browser geöffnet wird (`https://`, derselbe Host
   wie `APP_DOMAIN`) — sonst startet der Container nicht bzw. jede Änderung scheitert mit 403
-- [ ] `DMS_EMAIL` gesetzt (sonst bleiben Honorar-Belege und Zeugnis-Archivkopien als „noch nicht im DMS“ stehen)
+- [ ] Adresse der Finanzbuchhaltung eingetragen (Einstellungen → E-Mail-Versand oder `FIBU_EMAIL`) und mit einem Testantrag
+  geprüft, dass Zahlungsbeleg und Fahrkarte ankommen
+- [ ] Einstellungen → Fahrtkosten: Verkehrsmittel und Sätze geprüft
+- [ ] `DMS_EMAIL` gesetzt (sonst bleiben Archivkopien und Zeugnisse als „noch nicht im DMS“ stehen)
 - [ ] (nur Traefik-Variante) `docker/traefik-dynamisch.yml` liegt auf dem Server neben `docker-compose.traefik.yml`; erster Deploy mit
   `docker compose -f docker-compose.traefik.yml up -d --force-recreate`, danach das alte Netz entfernen (`docker network rm gbs-campus_edge`)
 - [ ] **Staging-Probe des ganzen Stacks mit TLS:** `docker compose -f docker-compose.traefik.yml config` ohne Fehler (Traefik-Variante; hinter Caddy im Hauptordner `docker compose config`), Stack fünfmal neu
@@ -433,6 +437,10 @@ dort seinen `__Host-`-Namen.
   unter „abgemeldet“ und beim Erfassen schon auf „Fehlt“.
 - [ ] Der Teams-Link öffnet auf dem Handy die richtige Besprechung, der Link zur Aufzeichnung das richtige Video. Beides
   mit einem Teilnehmerkonto prüfen: Die Freigabe regelt Teams, nicht das Portal.
+- [ ] Als Dozent am Handy eine Fahrkarte fotografieren und an den Antrag hängen.
+- [ ] Als Dozent „Ich falle aus“ tippen: Die Schule bekommt eine E-Mail und sieht es auf „Heute“. „Ich komme doch“ nimmt es zurück.
+- [ ] Bleibt so eine Meldung über den Abend hinaus liegen, fragt „Heute“ „Wer hat am … unterrichtet?“, und der Dozent kann den Abend
+  erst beantragen, wenn das geklärt ist.
 - [ ] Nach einer IBAN-Änderung in „Meine Daten“ geht die Hinweis-Mail an die hinterlegte Adresse (im Test: Log).
 - [ ] Die Einladung und die Erinnerungen der Überleitung nennen die Antwortfrist.
 

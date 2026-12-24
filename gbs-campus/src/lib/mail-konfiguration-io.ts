@@ -43,6 +43,7 @@ import {
   zugangAusEinstellungen,
   PASSWORT_NEU_EINGEBEN,
   type AufgeloesteMailKonfiguration,
+  type GespeichertePostfaecher,
   type GespeicherteMailWerte,
   type MailEingabeFeld,
   type MailFehlerErklaerung,
@@ -150,6 +151,15 @@ export async function dmsAdresse(): Promise<string | null> {
   return (await ladeMailKonfiguration()).dms?.adresse ?? null;
 }
 
+/**
+ * Postfach der Finanzbuchhaltung (E-48: aus den Einstellungen, sonst
+ * FIBU_EMAIL). Dorthin gehen genehmigte Honorar-Abrechnungen mit IBAN und
+ * Belegen; fehlt sie, bleibt der Versand sichtbar offen.
+ */
+export async function fibuAdresse(): Promise<string | null> {
+  return (await ladeMailKonfiguration()).fibu?.adresse ?? null;
+}
+
 /** Code eines Fehlers fürs Log — keine Meldung, die Werte enthalten könnte. */
 function codeFuersLog(fehler: unknown): string {
   if (fehler && typeof fehler === "object" && typeof (fehler as { code?: unknown }).code === "string") {
@@ -160,12 +170,13 @@ function codeFuersLog(fehler: unknown): string {
 
 function loeseAuf(
   gespeichert: GespeicherteMailWerte | null,
-  gespeicherteDmsAdresse: string | null,
+  postfaecher: GespeichertePostfaecher | null,
   stoerung: string | null,
 ): AufgeloesteMailKonfiguration {
   return loeseMailKonfigurationAuf({
     gespeichert,
-    gespeicherteDmsAdresse,
+    gespeicherteDmsAdresse: postfaecher?.dmsEmail ?? null,
+    gespeicherteFibuAdresse: postfaecher?.fibuEmail ?? null,
     env: mailUmgebung(process.env),
     standardAbsenderName: EINRICHTUNG.name,
     stoerung,
@@ -196,14 +207,14 @@ async function leseStand(
     }
     try {
       const passwort = zeile.passwortVerschluesselt ? entschluesseln(zeile.passwortVerschluesselt) : null;
-      return { ok: true, stand: loeseAuf({ ...geprueft.werte, passwort }, geprueft.dmsEmail, null) };
+      return { ok: true, stand: loeseAuf({ ...geprueft.werte, passwort }, geprueft.postfaecher, null) };
     } catch {
-      // Das DMS-Postfach hängt nicht am Passwort.
+      // Die Postfächer hängen nicht am Passwort.
       return {
         ok: true,
         stand: loeseAuf(
           null,
-          geprueft.dmsEmail,
+          geprueft.postfaecher,
           "Das gespeicherte SMTP-Passwort lässt sich nicht entschlüsseln (ENCRYPTION_KEY geändert?). " +
             "Bitte unter Einstellungen → E-Mail-Versand neu eingeben.",
         ),
@@ -272,10 +283,10 @@ export type SpeicherErgebnis =
  */
 export async function zugangAusEingabe(
   roh: unknown,
-): Promise<{ ok: true; zugang: SmtpZugang; werte: GespeicherteMailWerte; dmsEmail: string | null } | EingabeFehler> {
+): Promise<{ ok: true; zugang: SmtpZugang; werte: GespeicherteMailWerte; postfaecher: GespeichertePostfaecher } | EingabeFehler> {
   const eingabe = pruefeMailEingabe(roh);
   if (!eingabe.ok) return { ok: false, art: "EINGABE", fehler: eingabe.fehler };
-  const { dmsEmail, ...werte } = eingabe.werte;
+  const { dmsEmail, fibuEmail, ...werte } = eingabe.werte;
 
   let passwort: string | null = null;
   if (werte.benutzer) {
@@ -303,7 +314,7 @@ export async function zugangAusEingabe(
   }
 
   const mitPasswort = { ...werte, passwort };
-  return { ok: true, zugang: zugangAusEinstellungen(mitPasswort), werte: mitPasswort, dmsEmail };
+  return { ok: true, zugang: zugangAusEinstellungen(mitPasswort), werte: mitPasswort, postfaecher: { dmsEmail, fibuEmail } };
 }
 
 /**
@@ -323,7 +334,7 @@ export async function speichereMailKonfiguration(
 ): Promise<SpeicherErgebnis> {
   const vorbereitet = await zugangAusEingabe(roh);
   if (!vorbereitet.ok) return vorbereitet;
-  const { zugang, werte, dmsEmail } = vorbereitet;
+  const { zugang, werte, postfaecher } = vorbereitet;
   const { passwort } = werte;
 
   const ergebnis = await (optionen.pruefe ?? pruefeVerbindung)(zugang);
@@ -358,7 +369,7 @@ export async function speichereMailKonfiguration(
     absenderName: werte.absenderName,
     absenderAdresse: werte.absenderAdresse,
     antwortAn: werte.antwortAn,
-    dmsEmail,
+    ...postfaecher,
     zuletztGeprueftAm: new Date(),
     letztePruefungOk: true,
     letztePruefungMeldung: null,
@@ -371,7 +382,7 @@ export async function speichereMailKonfiguration(
   vergissMailKonfiguration();
 
   // Dasselbe, was ein frisches Laden jetzt ergäbe — ohne zweiten Lesezugriff.
-  const nachher = loeseAuf(werte, dmsEmail, null);
+  const nachher = loeseAuf(werte, postfaecher, null);
   // Scheitert gleich danach ein Lesen, soll nicht der alte Zugang zurückkommen.
   letzterGelesenerStand = nachher;
   return { ok: true, vorher, nachher };

@@ -343,6 +343,29 @@ console.log("\n10. Storno-Grund der Zeugnisse (Freitext der Schulleitung) wird a
   );
 }
 
+console.log("\n10b. Honorar-Anträge: Belege und Freitext");
+{
+  const nachPersonensperre = (stelle: string) => io.indexOf(stelle) > io.indexOf("const wechsel = await wechsleStatus(");
+  pruefe(
+    "Fahrtbelege: freie weg, die übrigen ohne Inhalt und ohne Dateinamen",
+    /tx\.fahrtBeleg\.deleteMany\(\{ where: \{ dozentId: personId, fahrtId: null \} \}\)/.test(io) &&
+      /tx\.fahrtBeleg\.updateMany\(\{\s*where: \{ dozentId: personId, inhaltGeloeschtAm: null \},\s*data: \{ inhalt: null, inhaltGeloeschtAm: jetzt \},/.test(io) &&
+      /tx\.fahrtBeleg\.updateMany\(\{ where: \{ dozentId: personId \}, data: \{ dateiname: ANONYM_PLATZHALTER \} \}\)/.test(io),
+  );
+  pruefe(
+    "Strecke, Bemerkung und Rückgabegrund werden durch den Platzhalter ersetzt",
+    ["strecke", "notiz", "rueckgabeGrund"].every((f) => new RegExp(`${f}: \\{ not: null \\} \\},\\s*data: \\{ ${f}: ANONYM_PLATZHALTER \\}`).test(io)),
+  );
+  pruefe("Ausfallmeldungen gehen mit", nachPersonensperre("ausfallGemeldetAm: { not: null }"));
+  const trigger = lies("prisma/migrations/20261224150000_honorar_antrag_fahrtkosten/migration.sql");
+  pruefe(
+    "die Trigger lassen an Vermerk, Grund, Strecke und Dateiname genau diesen Platzhalter zu",
+    ["NEW.notiz IS NOT DISTINCT FROM", 'NEW."rueckgabeGrund" IS NOT DISTINCT FROM', "NEW.strecke IS NOT DISTINCT FROM", "NEW.dateiname ="].every((x) =>
+      trigger.includes(`${x} '${ANONYM_PLATZHALTER}'`),
+    ),
+  );
+}
+
 console.log("\n11. Infomails: Klarname im selbst geschriebenen Text");
 {
   const ersetzt = (person: { vorname: string; nachname: string; email: string }, text: string) => {
@@ -373,7 +396,7 @@ console.log("\n11. Infomails: Klarname im selbst geschriebenen Text");
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 52;
+const ERWARTET = 56;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

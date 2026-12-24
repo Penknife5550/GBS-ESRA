@@ -878,13 +878,17 @@ pruefe(
 );
 pruefe(
   "offene DMS-Belege werden gezählt (Zahlungsbelege, Honorarsätze, Zeugnisse)",
-  /prisma\.honorarAbrechnung\.count\(\{\s*where: \{ status: \{ not: "OFFEN" \}, belegNr: \{ not: null \}, dmsGesendetAm: null \}/.test(betrieb) &&
+  /prisma\.honorarAbrechnung\.count\(\{\s*where: \{ belegNr: \{ not: null \}, dmsGesendetAm: null \}/.test(betrieb) &&
     /prisma\.honorarSatz\.count\(\{ where: \{ dmsBelegNr: \{ not: null \}, dmsGesendetAm: null \} \}\)/.test(betrieb) &&
     betrieb.includes("zaehleOffeneDmsArchivierungen()"),
 );
 pruefe(
   "eine fehlende DMS_EMAIL wird gemeldet",
-  /const dmsEingerichtet = \(await dmsAdresse\(\)\) !== null;/.test(betrieb) && /\{!dmsEingerichtet && \(/.test(betrieb),
+  /await Promise\.all\(\[dmsAdresse\(\), fibuAdresse\(\)\]\);\s*const dmsEingerichtet = dms !== null;/.test(betrieb) && /\{!dmsEingerichtet && \(/.test(betrieb),
+);
+pruefe(
+  "genehmigtes Honorar ohne Beleg bei der Finanzbuchhaltung wird gezählt, ihre fehlende Adresse gemeldet",
+  /prisma\.honorarAbrechnung\.count\(\{ where: \{ status: "FREIGEGEBEN", fibuGesendetAm: null \} \}\)/.test(betrieb) && /fibuFehlt: fibu === null/.test(betrieb),
 );
 const dashboard = lies("src/app/verwaltung/page.tsx");
 pruefe(
@@ -1022,7 +1026,7 @@ console.log("\n19. Oberfläche: gemeinsame Bausteine statt Kopien (Code-Review 4
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
 // Im Image-Build zählen die übersprungenen Prüfungen aus 3b mit (siehe dort).
-const ERWARTET = 137;
+const ERWARTET = 138;
 const gelaufen = geprueft + 1 + uebersprungen;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

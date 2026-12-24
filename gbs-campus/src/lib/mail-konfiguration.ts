@@ -72,6 +72,7 @@ export type MailEingabe = {
   absenderAdresse: string;
   antwortAn: string | null;
   dmsEmail: string | null;
+  fibuEmail: string | null;
 };
 
 export type MailEingabeFeld = keyof MailEingabe;
@@ -90,6 +91,7 @@ const FELDER: readonly MailEingabeFeld[] = [
   "absenderAdresse",
   "antwortAn",
   "dmsEmail",
+  "fibuEmail",
 ];
 
 function istErlaubterPort(port: number): boolean {
@@ -211,6 +213,13 @@ export function pruefeMailEingabe(roh: unknown): MailEingabeErgebnis {
     if (problem) fehler.dmsEmail = `Das DMS-Postfach ${problem}`;
   }
 
+  const fibuEmail = alsOptionalerText(daten.fibuEmail);
+  if (fibuEmail === undefined) fehler.fibuEmail = "Ungültiger Wert.";
+  else if (fibuEmail) {
+    const problem = adressProblem(fibuEmail);
+    if (problem) fehler.fibuEmail = `Das Postfach der Finanzbuchhaltung ${problem}`;
+  }
+
   if (Object.keys(fehler).length > 0) return { ok: false, fehler };
   return {
     ok: true,
@@ -224,6 +233,7 @@ export function pruefeMailEingabe(roh: unknown): MailEingabeErgebnis {
       absenderAdresse,
       antwortAn: antwortAn ?? null,
       dmsEmail: dmsEmail ?? null,
+      fibuEmail: fibuEmail ?? null,
     },
   };
 }
@@ -271,7 +281,10 @@ export type SmtpZugang = {
 };
 
 /** Die gespeicherte Zeile, geprüft und mit entschlüsseltem Passwort. */
-export type GespeicherteMailWerte = Omit<MailEingabe, "dmsEmail">;
+export type GespeicherteMailWerte = Omit<MailEingabe, "dmsEmail" | "fibuEmail">;
+
+/** Die beiden Postfächer, an die Belege gehen — unabhängig vom SMTP-Zugang. */
+export type GespeichertePostfaecher = Pick<MailEingabe, "dmsEmail" | "fibuEmail">;
 
 /** Die Variablen der `.env`, die den Mailversand betreffen. */
 export type MailUmgebung = {
@@ -284,6 +297,7 @@ export type MailUmgebung = {
   MAIL_ABSENDER_ADRESSE?: string;
   MAIL_ANTWORT_AN?: string;
   DMS_EMAIL?: string;
+  FIBU_EMAIL?: string;
 };
 
 const UMGEBUNG_SCHLUESSEL = [
@@ -296,6 +310,7 @@ const UMGEBUNG_SCHLUESSEL = [
   "MAIL_ABSENDER_ADRESSE",
   "MAIL_ANTWORT_AN",
   "DMS_EMAIL",
+  "FIBU_EMAIL",
 ] as const satisfies readonly (keyof MailUmgebung)[];
 
 /** Liest genau die Mail-Variablen aus einer Umgebung wie `process.env`. */
@@ -309,6 +324,8 @@ export type AufgeloesteMailKonfiguration = {
   /** null: kein SMTP-Zugang — in der Entwicklung gehen Mails in die Konsole. */
   smtp: SmtpZugang | null;
   dms: { adresse: string; quelle: MailQuelle } | null;
+  /** Postfach der Finanzbuchhaltung für genehmigte Honorar-Abrechnungen (E-48). */
+  fibu: { adresse: string; quelle: MailQuelle } | null;
   /**
    * Gesetzt, wenn es eine gespeicherte Konfiguration gibt, sie aber nicht gilt
    * (nicht lesbar, ungültig, Passwort nicht zu entschlüsseln). Dann greift der
@@ -360,13 +377,15 @@ export function zugangAusUmgebung(env: MailUmgebung, standardAbsenderName: strin
  *
  * Der SMTP-Zugang kommt als Ganzes aus EINER Quelle — Server aus den
  * Einstellungen und Passwort aus der `.env` ergäben einen Zugang, den niemand
- * so eingetragen hat. Das DMS-Postfach (E-29) fällt dagegen einzeln zurück: Wer
- * den SMTP-Zugang in die Einstellungen holt und das DMS-Feld leer lässt,
- * verliert damit nicht still die Zustellung an das DMS.
+ * so eingetragen hat. Die Postfächer von DMS (E-29) und Finanzbuchhaltung
+ * (E-48) fallen dagegen einzeln zurück: Wer den SMTP-Zugang in die Einstellungen
+ * holt und das DMS-Feld leer lässt, verliert damit nicht still die Zustellung an
+ * das DMS.
  */
 export function loeseMailKonfigurationAuf(eingang: {
   gespeichert: GespeicherteMailWerte | null;
   gespeicherteDmsAdresse: string | null;
+  gespeicherteFibuAdresse: string | null;
   env: MailUmgebung;
   standardAbsenderName: string;
   stoerung: string | null;
@@ -375,14 +394,18 @@ export function loeseMailKonfigurationAuf(eingang: {
     ? zugangAusEinstellungen(eingang.gespeichert)
     : zugangAusUmgebung(eingang.env, eingang.standardAbsenderName);
 
-  const dmsAusUmgebung = eingang.env.DMS_EMAIL?.trim();
-  const dms = eingang.gespeicherteDmsAdresse
-    ? { adresse: eingang.gespeicherteDmsAdresse, quelle: "OBERFLAECHE" as const }
-    : dmsAusUmgebung
-      ? { adresse: dmsAusUmgebung, quelle: "ENV" as const }
-      : null;
+  return {
+    smtp,
+    dms: postfach(eingang.gespeicherteDmsAdresse, eingang.env.DMS_EMAIL),
+    fibu: postfach(eingang.gespeicherteFibuAdresse, eingang.env.FIBU_EMAIL),
+    stoerung: eingang.stoerung,
+  };
+}
 
-  return { smtp, dms, stoerung: eingang.stoerung };
+function postfach(gespeichert: string | null, ausUmgebung: string | undefined): { adresse: string; quelle: MailQuelle } | null {
+  if (gespeichert) return { adresse: gespeichert, quelle: "OBERFLAECHE" };
+  const umgebung = ausUmgebung?.trim();
+  return umgebung ? { adresse: umgebung, quelle: "ENV" } : null;
 }
 
 /**
@@ -400,7 +423,10 @@ export function pruefeGespeicherteZeile(zeile: {
   absenderAdresse: string;
   antwortAn: string | null;
   dmsEmail: string | null;
-}): { ok: true; werte: Omit<GespeicherteMailWerte, "passwort">; dmsEmail: string | null } | { ok: false; problem: string } {
+  fibuEmail: string | null;
+}):
+  | { ok: true; werte: Omit<GespeicherteMailWerte, "passwort">; postfaecher: GespeichertePostfaecher }
+  | { ok: false; problem: string } {
   const ergebnis = pruefeMailEingabe({
     host: zeile.host,
     port: zeile.port,
@@ -410,6 +436,7 @@ export function pruefeGespeicherteZeile(zeile: {
     absenderAdresse: zeile.absenderAdresse,
     antwortAn: zeile.antwortAn,
     dmsEmail: zeile.dmsEmail,
+    fibuEmail: zeile.fibuEmail,
   });
   if (!ergebnis.ok) return { ok: false, problem: Object.keys(ergebnis.fehler).join(", ") };
   const w = ergebnis.werte;
@@ -424,7 +451,7 @@ export function pruefeGespeicherteZeile(zeile: {
       absenderAdresse: w.absenderAdresse,
       antwortAn: w.antwortAn,
     },
-    dmsEmail: w.dmsEmail,
+    postfaecher: { dmsEmail: w.dmsEmail, fibuEmail: w.fibuEmail },
   };
 }
 
@@ -683,12 +710,15 @@ export function zugangOhneGeheimnis(z: SmtpZugang): MailZugangOhneGeheimnis {
 export type MailStand = {
   smtp: MailZugangOhneGeheimnis | null;
   dms: { adresse: string; quelle: MailQuelle } | null;
+  /** Postfach der Finanzbuchhaltung für genehmigte Honorar-Abrechnungen (E-48). */
+  fibu: { adresse: string; quelle: MailQuelle } | null;
 };
 
-export function mailStandOhneGeheimnis(k: Pick<AufgeloesteMailKonfiguration, "smtp" | "dms">): MailStand {
+export function mailStandOhneGeheimnis(k: Pick<AufgeloesteMailKonfiguration, "smtp" | "dms" | "fibu">): MailStand {
   return {
     smtp: k.smtp ? zugangOhneGeheimnis(k.smtp) : null,
     dms: k.dms ? { adresse: k.dms.adresse, quelle: k.dms.quelle } : null,
+    fibu: k.fibu ? { adresse: k.fibu.adresse, quelle: k.fibu.quelle } : null,
   };
 }
 
@@ -729,6 +759,7 @@ export function beschreibeMailAenderung(vorher: MailStand, nachher: MailStand, p
   vergleiche("Absender", absender(v), absender(n));
   vergleiche("Antworten gehen an", v?.antwortAn ?? "–", n?.antwortAn ?? "–");
   vergleiche("DMS-Postfach", vorher.dms?.adresse ?? "–", nachher.dms?.adresse ?? "–");
+  vergleiche("Postfach der Finanzbuchhaltung", vorher.fibu?.adresse ?? "–", nachher.fibu?.adresse ?? "–");
   return zeilen;
 }
 

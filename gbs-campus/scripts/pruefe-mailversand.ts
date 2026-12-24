@@ -179,9 +179,10 @@ async function main() {
     absenderAdresse: "versand@example.org",
     antwortAn: null,
     dmsEmail: "dms@example.org",
+    fibuEmail: "fibu@example.org",
   };
   const zeileOk = pruefeGespeicherteZeile(zeile);
-  pruefe("eine gültige gespeicherte Zeile wird übernommen, samt DMS-Postfach", zeileOk.ok && zeileOk.dmsEmail === "dms@example.org");
+  pruefe("eine gültige gespeicherte Zeile wird übernommen, samt den Postfächern von DMS und Finanzbuchhaltung", zeileOk.ok && zeileOk.postfaecher.dmsEmail === "dms@example.org" && zeileOk.postfaecher.fibuEmail === "fibu@example.org");
   pruefe(
     "eine per SQL verbogene Zeile gilt nicht (Host mit Schema)",
     !pruefeGespeicherteZeile({ ...zeile, host: "https://smtp.example.org" }).ok,
@@ -200,6 +201,7 @@ async function main() {
     MAIL_ABSENDER_ADRESSE: "env@example.org",
     MAIL_ANTWORT_AN: "antwort@example.org",
     DMS_EMAIL: " dms-env@example.org ",
+    FIBU_EMAIL: " fibu-env@example.org ",
   };
   const gespeichert: GespeicherteMailWerte = {
     host: "smtp.ui.example",
@@ -211,16 +213,18 @@ async function main() {
     absenderAdresse: "ui@example.org",
     antwortAn: null,
   };
-  const basis = { standardAbsenderName: "Gemeindebibelschule Minden", stoerung: null };
+  const basis = { standardAbsenderName: "Gemeindebibelschule Minden", stoerung: null, gespeicherteFibuAdresse: null as string | null };
 
-  const beide = loeseMailKonfigurationAuf({ ...basis, gespeichert, gespeicherteDmsAdresse: "dms-ui@example.org", env });
+  const beide = loeseMailKonfigurationAuf({ ...basis, gespeichert, gespeicherteDmsAdresse: "dms-ui@example.org", gespeicherteFibuAdresse: "fibu-ui@example.org", env });
   pruefe(
-    "Einstellungen vor .env: Zugang und DMS-Postfach aus der Oberfläche",
+    "Einstellungen vor .env: Zugang und beide Postfächer aus der Oberfläche",
     beide.smtp?.quelle === "OBERFLAECHE" &&
       beide.smtp.host === "smtp.ui.example" &&
       beide.smtp.absenderAdresse === "ui@example.org" &&
       beide.dms?.adresse === "dms-ui@example.org" &&
-      beide.dms.quelle === "OBERFLAECHE",
+      beide.dms.quelle === "OBERFLAECHE" &&
+      beide.fibu?.adresse === "fibu-ui@example.org" &&
+      beide.fibu.quelle === "OBERFLAECHE",
     beide,
   );
   pruefe(
@@ -240,14 +244,14 @@ async function main() {
 
   const nurEnv = loeseMailKonfigurationAuf({ ...basis, gespeichert: null, gespeicherteDmsAdresse: null, env });
   pruefe(
-    "ohne gespeicherte Konfiguration gilt die .env, DMS_EMAIL getrimmt",
-    nurEnv.smtp?.quelle === "ENV" && nurEnv.smtp.host === "smtp.env.example" && nurEnv.dms?.adresse === "dms-env@example.org" && nurEnv.dms.quelle === "ENV",
+    "ohne gespeicherte Konfiguration gilt die .env, DMS_EMAIL und FIBU_EMAIL getrimmt",
+    nurEnv.fibu?.adresse === "fibu-env@example.org" && nurEnv.fibu.quelle === "ENV" && nurEnv.smtp?.quelle === "ENV" && nurEnv.smtp.host === "smtp.env.example" && nurEnv.dms?.adresse === "dms-env@example.org" && nurEnv.dms.quelle === "ENV",
     nurEnv,
   );
   const dmsEinzeln = loeseMailKonfigurationAuf({ ...basis, gespeichert, gespeicherteDmsAdresse: null, env });
   pruefe(
-    "leeres DMS-Feld in der Oberfläche: DMS_EMAIL der .env gilt weiter (kein stiller Verlust)",
-    dmsEinzeln.smtp?.quelle === "OBERFLAECHE" && dmsEinzeln.dms?.quelle === "ENV",
+    "leere Postfach-Felder in der Oberfläche: DMS_EMAIL und FIBU_EMAIL der .env gelten weiter (kein stiller Verlust)",
+    dmsEinzeln.fibu?.quelle === "ENV" && dmsEinzeln.smtp?.quelle === "OBERFLAECHE" && dmsEinzeln.dms?.quelle === "ENV",
   );
   const passwortKaputt = loeseMailKonfigurationAuf({
     ...basis,
@@ -664,8 +668,8 @@ async function main() {
     "passwortGesetzt sagt nur ja oder nein",
     ohne.passwortGesetzt === true && zugangOhneGeheimnis(oberflaeche({ benutzer: null, passwort: null })).passwortGesetzt === false,
   );
-  const standAlt: MailStand = mailStandOhneGeheimnis({ smtp: ausEnvAlt, dms: { adresse: "dms@example.org", quelle: "ENV" } });
-  const standNeu: MailStand = mailStandOhneGeheimnis({ smtp: oberflaeche({}), dms: { adresse: "dms@example.org", quelle: "ENV" } });
+  const standAlt: MailStand = mailStandOhneGeheimnis({ smtp: ausEnvAlt, dms: { adresse: "dms@example.org", quelle: "ENV" }, fibu: null });
+  const standNeu: MailStand = mailStandOhneGeheimnis({ smtp: oberflaeche({}), dms: { adresse: "dms@example.org", quelle: "ENV" }, fibu: null });
   pruefe(
     "mailStandOhneGeheimnis: kein Passwort im JSON",
     !JSON.stringify(standAlt).includes(GEHEIM) && !JSON.stringify(standNeu).includes(GEHEIM),
@@ -685,7 +689,7 @@ async function main() {
       !umzug.some((z) => z.startsWith("DMS-Postfach")),
     umzug,
   );
-  const erstmals = beschreibeMailAenderung({ smtp: null, dms: null }, standNeu, true);
+  const erstmals = beschreibeMailAenderung({ smtp: null, dms: null, fibu: null }, standNeu, true);
   pruefe(
     "erste Einrichtung: von „nicht eingerichtet“ bzw. „keiner“",
     erstmals.includes("Herkunft: nicht eingerichtet → Einstellungen") &&
@@ -699,12 +703,18 @@ async function main() {
       beschreibeMailAenderung(standNeu, { ...standNeu, dms: { adresse: "dms-neu@example.org", quelle: "OBERFLAECHE" } }, false),
     ) === JSON.stringify(["DMS-Postfach: dms@example.org → dms-neu@example.org"]),
   );
+  const fibuNeu = beschreibeMailAenderung(standNeu, { ...standNeu, fibu: { adresse: "fibu@example.org", quelle: "OBERFLAECHE" } }, false);
+  pruefe(
+    "eine neue Adresse der Finanzbuchhaltung steht in der Warnmail — dorthin gehen IBANs",
+    fibuNeu.length === 1 && /Finanzbuchhaltung/.test(fibuNeu[0]) && fibuNeu[0].includes("– → fibu@example.org"),
+    fibuNeu,
+  );
   pruefe(
     "Antwortadresse und Benutzer „ohne Anmeldung“ werden sichtbar",
     JSON.stringify(
       beschreibeMailAenderung(
         standNeu,
-        mailStandOhneGeheimnis({ smtp: oberflaeche({ benutzer: null, passwort: null, antwortAn: "x@example.org" }), dms: standNeu.dms }),
+        mailStandOhneGeheimnis({ smtp: oberflaeche({ benutzer: null, passwort: null, antwortAn: "x@example.org" }), dms: standNeu.dms, fibu: null }),
         true,
       ),
     ) === JSON.stringify(["Benutzer: versand@example.org → (ohne Anmeldung)", "Passwort: geändert", "Antworten gehen an: – → x@example.org"]),
@@ -943,24 +953,25 @@ async function main() {
     absenderAdresse: "ui@example.org",
     antwortAn: "antwort@example.org",
     dmsEmail: "dms@example.org",
+    fibuEmail: "fibu@example.org",
     zuletztGeprueftAm: "2026-12-17T09:42:00.000Z",
     aktualisiertAm: "2026-12-17T09:42:00.000Z",
     aktualisiertVon: "Anna Admin",
   };
   const versand = { letzterErfolgAm: null, fehlerLetzte7Tage: 3 };
   const ansichtUi: MailversandAnsicht = {
-    aktiv: { smtp: { ...zugangEnv, quelle: "OBERFLAECHE", host: "smtp.ui.example", port: 465, verschluesselung: "TLS" }, dms: null },
+    aktiv: { smtp: { ...zugangEnv, quelle: "OBERFLAECHE", host: "smtp.ui.example", port: 465, verschluesselung: "TLS" }, dms: null, fibu: null },
     stoerung: null,
     gespeichert: gespeicherteZeile,
     versand,
   };
   const ansichtEnv: MailversandAnsicht = {
-    aktiv: { smtp: zugangEnv, dms: { adresse: "dms-env@example.org", quelle: "ENV" } },
+    aktiv: { smtp: zugangEnv, dms: { adresse: "dms-env@example.org", quelle: "ENV" }, fibu: null },
     stoerung: null,
     gespeichert: null,
     versand,
   };
-  const ansichtLeer: MailversandAnsicht = { aktiv: { smtp: null, dms: null }, stoerung: null, gespeichert: null, versand };
+  const ansichtLeer: MailversandAnsicht = { aktiv: { smtp: null, dms: null, fibu: null }, stoerung: null, gespeichert: null, versand };
   const ansichtStoerung: MailversandAnsicht = { ...ansichtUi, aktiv: ansichtEnv.aktiv, stoerung: "Das gespeicherte SMTP-Passwort lässt sich nicht entschlüsseln." };
 
   const stati = [ansichtUi, ansichtEnv, ansichtLeer, ansichtStoerung].map((a) => mailStatus(a));
@@ -982,7 +993,7 @@ async function main() {
   pruefe(
     "Störung sagt, was bis dahin gilt; Fehlversände allein färben den Status nicht",
     (stati[3].erklaerung ?? "").includes("Bis dahin gilt der SMTP-Zugang aus der .env.") &&
-      (mailStatus({ ...ansichtStoerung, aktiv: { smtp: null, dms: null } }).erklaerung ?? "").includes("keine Mails") &&
+      (mailStatus({ ...ansichtStoerung, aktiv: { smtp: null, dms: null, fibu: null } }).erklaerung ?? "").includes("keine Mails") &&
       stati[0].art === "AKTIV" &&
       versand.fehlerLetzte7Tage > 0,
   );
@@ -1145,7 +1156,7 @@ async function main() {
   );
   pruefe(
     "Hinweise zeigen auf die neue Seite: Startmeldung, Versandprotokoll, Betrieb (kein „Server neu starten“ mehr)",
-    (lies("src/instrumentation.ts").match(/Einstellungen → E-Mail-Versand/g) ?? []).length === 2 &&
+    (lies("src/instrumentation.ts").match(/Einstellungen → E-Mail-Versand/g) ?? []).length === 3 &&
       /Einstellungen → E-Mail-Versand, sonst SMTP_HOST/.test(lies("src/lib/mailer.ts")) &&
       /unter Einstellungen → E-Mail-Versand \(Administrator\), ohne Neustart/.test(lies("src/app/verwaltung/betrieb/page.tsx")),
   );
@@ -1305,7 +1316,7 @@ async function main() {
 
   // Soll-Zahl: Ein Abschnitt, der still nicht läuft (etwa weil ein früher Abbruch
   // ihn überspringt), fällt so auf. Beim Ergänzen anheben.
-  const ERWARTET = 168;
+  const ERWARTET = 169;
   // vorgegriffen, damit sich die Prüfung selbst mitzählt.
   const gelaufen = geprueft + 1;
   pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);

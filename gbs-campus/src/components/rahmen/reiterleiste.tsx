@@ -3,7 +3,7 @@
 /**
  * GBS Campus — Leiste unten am Handy (Dozenten und Teilnehmer)
  *
- * Drei Punkte, erreichbar mit dem Daumen, wie bei iPhone-Apps. Sonst
+ * Drei oder vier Punkte, erreichbar mit dem Daumen, wie bei iPhone-Apps. Sonst
  * übernimmt der Kopf (`sm:hidden`). Berücksichtigt den unteren Rand
  * des iPhones (`safe-area-inset-bottom`).
  */

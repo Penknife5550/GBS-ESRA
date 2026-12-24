@@ -68,6 +68,7 @@ const FELD_REIHENFOLGE: (keyof MailFormular)[] = [
   "absenderAdresse",
   "antwortAn",
   "dmsEmail",
+  "fibuEmail",
 ];
 
 const EINGABE =
@@ -181,6 +182,7 @@ export function MailversandFormular({
 
   const gesperrt = laeuft !== null;
   const dmsGiltGerade = ansicht.aktiv.dms;
+  const fibuGiltGerade = ansicht.aktiv.fibu;
 
   return (
     <>
@@ -413,6 +415,38 @@ export function MailversandFormular({
           </Feld>
         </div>
 
+        </div>
+
+        <Abschnitt titel="Finanzbuchhaltung" />
+        <div className={KARTE}>
+          <Feld
+            feld="fibuEmail"
+            zusatz="(optional)"
+            fehler={feldfehler.fibuEmail}
+            hinweis={`Hierhin geht jede genehmigte Honorar-Abrechnung mit Zahlungsbeleg (samt IBAN) und den Belegen der Dozenten. Gilt gerade: ${
+              fibuGiltGerade
+                ? `${fibuGiltGerade.adresse} (${fibuGiltGerade.quelle === "ENV" ? "aus der Server-Konfiguration" : "aus den Einstellungen"})`
+                : "keins"
+            }.`}
+          >
+            <input
+              id="mail-fibuEmail"
+              type="email"
+              value={werte.fibuEmail}
+              onChange={(e) => setze("fibuEmail", e.target.value)}
+              placeholder={
+                fibuGiltGerade?.quelle === "ENV"
+                  ? "leer: es gilt FIBU_EMAIL aus der Server-Konfiguration"
+                  : fibuGiltGerade
+                    ? undefined
+                    : "leer: kein Postfach der Finanzbuchhaltung"
+              }
+              autoComplete="off"
+              aria-invalid={feldfehler.fibuEmail ? true : undefined}
+              aria-describedby="mail-fibuEmail-hinweis"
+              className={EINGABE}
+            />
+          </Feld>
         </div>
 
         <Abschnitt titel="Dokumentenmanagement" />

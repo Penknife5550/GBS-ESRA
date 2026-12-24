@@ -70,13 +70,14 @@ export const VERWALTUNG_HAUPT: readonly NavPunkt[] = [
 
 /**
  * Wer „Einstellungen“ sieht: Jeder dieser Bereiche hat sein eigenes Recht, und
- * die Seite zeigt nur die eigenen. So pflegt die Schulleitung Mailtexte und
- * Kurse, ohne an Zugangsregeln oder Honorarsätze zu kommen.
+ * die Seite zeigt nur die eigenen. So pflegt die Schulleitung Mailtexte,
+ * Kurse und Fahrtkosten, ohne an die Zugangsregeln zu kommen.
  */
 export const EINSTELLUNGEN_RECHTE: readonly RechtCode[] = [
   RECHT.SYSTEM_EINSTELLUNGEN,
   RECHT.MAIL_VORLAGEN_BEARBEITEN,
   RECHT.KURSE_BEARBEITEN,
+  RECHT.HONORAR_SATZ_GENEHMIGEN,
 ];
 
 /** Seltener gebraucht: steht im Kopf hinter „Verwaltung“. */
@@ -121,10 +122,20 @@ export const MEIN_UNTERRICHT: NavPunkt = {
   recht: RECHT.EIGENE_TERMINE_LESEN,
 };
 
+/** Daneben: wer in der Schulleitung oder Verwaltung selbst unterrichtet, beantragt hier sein Honorar. */
+export const MEIN_HONORAR: NavPunkt = {
+  schluessel: "mein-honorar",
+  titel: "Mein Honorar",
+  pfad: "/dozent/honorar",
+  icon: "honorar",
+  recht: RECHT.HONORAR_BEANTRAGEN_EIGENE,
+};
+
 /** Dozenten ohne Verwaltungsrecht. */
 export const DOZENT_NAV: readonly NavPunkt[] = [
   { schluessel: "unterricht", titel: "Unterricht", pfad: "/dozent", icon: "kalender" },
   { schluessel: "noten", titel: "Noten", pfad: "/dozent/noten", icon: "abschluss" },
+  { schluessel: "honorar", titel: "Honorar", pfad: "/dozent/honorar", icon: "honorar", recht: RECHT.HONORAR_BEANTRAGEN_EIGENE },
   { schluessel: "ich", titel: "Meine Daten", pfad: "/meine-daten/ich", icon: "profil", auch: ["/meine-daten"] },
 ];
 

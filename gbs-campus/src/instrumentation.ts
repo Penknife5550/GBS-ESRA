@@ -32,7 +32,7 @@ export async function register() {
       process.exit(1);
     }
 
-    const { dmsAdresse, smtpKonfiguriert } = await import("@/lib/mail-konfiguration-io");
+    const { dmsAdresse, fibuAdresse, smtpKonfiguriert } = await import("@/lib/mail-konfiguration-io");
 
     if (!(await smtpKonfiguriert())) {
       const inProduktion = process.env.NODE_ENV === "production";
@@ -52,6 +52,13 @@ export async function register() {
         "\n[START] Kein DMS-Postfach eingerichtet (weder unter Einstellungen → E-Mail-Versand noch DMS_EMAIL in der " +
           ".env): Honorar-Belege und Zeugnis-Archivkopien werden erzeugt, aber nicht " +
           "an das DMS zugestellt — sie stehen als offen unter Verwaltung → Betrieb.\n",
+      );
+    }
+
+    if (!(await fibuAdresse())) {
+      console.warn(
+        "\n[START] Keine Adresse der Finanzbuchhaltung eingerichtet (weder unter Einstellungen → E-Mail-Versand noch " +
+          "FIBU_EMAIL in der .env): Genehmigtes Honorar wird nicht gemeldet und deshalb nicht überwiesen.\n",
       );
     }
 

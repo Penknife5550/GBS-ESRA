@@ -25,7 +25,7 @@ import { mitDmsSperre, sendeBelegAnDms } from "@/lib/dms";
 import { ladeAkteurNamen } from "@/lib/personen-namen";
 import { datum } from "@/lib/datum";
 import { euro, honorarBelegNr, satzFuer, HONORAR_SATZ_MIN, HONORAR_SATZ_MAX, type SatzZeile } from "@/lib/honorar";
-import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
+import { TERMIN_FINDET_STATT, TERMIN_FUERS_HONORAR } from "@/lib/termin-filter";
 import {
   baueHonorarBelegBloecke,
   baueSatzDmsMail,
@@ -74,8 +74,8 @@ export type HonorarZeile = { dozentId: string; name: string; abende: number; bet
 export type HonorarUebersicht = { aktuellerSatz: number; zeilen: HonorarZeile[]; summe: number };
 
 /** Laedt die Satz-Historie in der von `satzFuer` erwarteten schlanken Form. */
-export async function ladeSatzZeilen(): Promise<SatzZeile[]> {
-  const rows = await prisma.honorarSatz.findMany({
+export async function ladeSatzZeilen(client: Prisma.TransactionClient = prisma): Promise<SatzZeile[]> {
+  const rows = await client.honorarSatz.findMany({
     select: { betrag: true, gueltigAb: true, genehmigtAm: true },
   });
   return rows.map((r) => ({ betrag: r.betrag, gueltigAb: r.gueltigAb, genehmigtAm: r.genehmigtAm }));
@@ -101,7 +101,7 @@ export async function ladeHonorarUebersicht(semesterId: string): Promise<Honorar
   const [saetze, termine] = await Promise.all([
     ladeSatzZeilen(),
     prisma.unterrichtstermin.findMany({
-      where: { semesterId, dozentId: { not: null }, beginn: { lte: jetzt }, ...TERMIN_FINDET_STATT },
+      where: { semesterId, dozentId: { not: null }, beginn: { lte: jetzt }, ...TERMIN_FUERS_HONORAR },
       select: { dozentId: true, beginn: true, abrechnungPosten: { select: { betrag: true } } },
     }),
   ]);
@@ -388,5 +388,5 @@ export async function sendeSatzBelegNach(satzId: string, akteurId: string, heade
     });
   }
 
-  return nachversandErgebnis(satz.dmsBelegNr, ausgang);
+  return nachversandErgebnis(satz.dmsBelegNr, ausgang, "DMS");
 }

@@ -35,6 +35,8 @@ export const VORGAENGE = [
   { code: "SEMESTER", name: "Semesterwechsel" },
   { code: "ZUGANG", name: "Zugang zum Portal" },
   { code: "DATEN", name: "Persönliche Daten" },
+  { code: "UNTERRICHT", name: "Unterricht" },
+  { code: "HONORAR", name: "Honorar und Fahrtkosten" },
 ] as const;
 
 export type VorgangCode = (typeof VORGAENGE)[number]["code"];
@@ -64,6 +66,8 @@ export type MailDefinition = {
   empfaenger: { art: "PERSON"; wer: string } | { art: "ROLLEN"; standard: readonly RolleCode[] };
   /** Bei Personenmails: Lässt sich eine Kopie an die Schule einstellen? Nie bei persönlichen Links. */
   kopieMoeglich: boolean;
+  /** Warum keine Kopie geht, wenn es nicht daran liegt, dass die Mail persönlich ist. */
+  kopieGrund?: string;
   /** Bei Personenmails: Lässt sich einstellen, wohin Antworten gehen? */
   antwortMoeglich: boolean;
   /** Warum sich die Mail nicht ausschalten lässt — fehlt der Grund, geht es. */
@@ -518,6 +522,172 @@ export const MAIL_KATALOG: readonly MailDefinition[] = [
       VORNAME,
       { name: "link", beschreibung: "Persönlicher Link zum Herunterladen", beispiel: "/auskunft/token#token=beispiel", pflicht: true },
       { name: "gueltigkeit", beschreibung: "Wie lange der Link gilt", beispiel: "7 Tage" },
+    ],
+  },
+  // --- Unterricht ------------------------------------------------------------
+  {
+    code: MAIL_VORLAGE.DOZENT_FAELLT_AUS,
+    vorgang: "UNTERRICHT",
+    bezeichnung: "Ein Dozent fällt aus",
+    anlass: "Sofort, wenn ein Dozent unter „Meine Abende“ auf „Ich falle aus“ tippt.",
+    empfaenger: { art: "ROLLEN", standard: ROLLEN_SCHULE },
+    kopieMoeglich: true,
+    antwortMoeglich: false,
+    wennAus: "Die Meldung steht dann nur noch unter „Heute“. Fällt ein Dozent kurzfristig aus, kann sie dort zu spät auffallen.",
+    betreff: "Ein Dozent fällt aus: {{abend}}",
+    text:
+      "{{dozent}} fällt am {{abend}} aus.\n\n" +
+      "Betroffen:\n{{einheiten}}\n\n" +
+      "Bitte entscheiden Sie, ob der Abend ausfällt, verlegt wird oder jemand anders unterrichtet. " +
+      "Die Teilnehmer wissen noch nichts davon:\n\n" +
+      "{{link}}\n\n" +
+      "Einen Grund fragt das Portal nicht ab.",
+    platzhalter: [
+      { name: "abend", beschreibung: "Wochentag und Datum", beispiel: "Dienstag, 06.10.2026", imBetreff: true },
+      { name: "dozent", beschreibung: "Name des Dozenten", beispiel: "Daniel Lehrreich", pflicht: true },
+      {
+        name: "einheiten",
+        beschreibung: "Uhrzeit, Fach und Kurs der betroffenen Einheiten",
+        beispiel: "18:30 Uhr · Bibelkunde Altes Testament",
+      },
+      { name: "link", beschreibung: "Adresse des Abends im Portal", beispiel: "/verwaltung/stundenplan" },
+    ],
+  },
+  // --- Honorar und Fahrtkosten -------------------------------------------------
+  {
+    code: MAIL_VORLAGE.HONORAR_BEANTRAGT,
+    vorgang: "HONORAR",
+    bezeichnung: "Antrag wartet auf Genehmigung",
+    anlass: "Sofort, wenn ein Dozent Honorar oder Fahrtkosten beantragt oder einen zurückgegebenen Antrag neu einreicht.",
+    empfaenger: { art: "ROLLEN", standard: [ROLLE.SCHULLEITER] },
+    kopieMoeglich: true,
+    antwortMoeglich: false,
+    wennAus: "Der Antrag steht dann nur noch unter „Heute“ und bei den Abrechnungen.",
+    betreff: "Ein Honorar-Antrag wartet auf Ihre Genehmigung",
+    text:
+      "{{dozent}} hat einen Antrag eingereicht.\n\n" +
+      "Semester: {{semester}}\n" +
+      "Honorar: {{honorar}}\n" +
+      "Fahrtkosten: {{fahrtkosten}}\n" +
+      "Gesamt: {{gesamt}}\n\n" +
+      "Hier prüfen und genehmigen Sie ihn oder geben ihn mit einer Begründung zurück:\n\n" +
+      "{{link}}",
+    platzhalter: [
+      { name: "dozent", beschreibung: "Name des Dozenten", beispiel: "Daniel Lehrreich" },
+      { name: "semester", beschreibung: "Das Semester", beispiel: "Herbstsemester 2026", imBetreff: true },
+      { name: "honorar", beschreibung: "Honorar mit Anzahl der Abende", beispiel: "240 € (4 Abende)" },
+      { name: "fahrtkosten", beschreibung: "Fahrtkosten mit Anzahl der Fahrten", beispiel: "28,80 € (4 Fahrten)" },
+      { name: "gesamt", beschreibung: "Der beantragte Betrag", beispiel: "268,80 €" },
+      { name: "link", beschreibung: "Adresse des Antrags im Portal", beispiel: "/verwaltung/honorar/abrechnungen" },
+    ],
+  },
+  {
+    code: MAIL_VORLAGE.HONORAR_ZURUECKGEGEBEN,
+    vorgang: "HONORAR",
+    bezeichnung: "Antrag zurückgegeben",
+    anlass: "Wenn die Schulleitung einen Antrag mit einer Begründung zurückgibt.",
+    empfaenger: { art: "PERSON", wer: "die Person, die den Antrag gestellt hat" },
+    kopieMoeglich: false,
+    antwortMoeglich: true,
+    wennAus: "Der Dozent sieht dann nur unter „Mein Honorar“, dass er noch einmal dran ist.",
+    betreff: "Ihr Honorar-Antrag braucht noch eine Korrektur",
+    text:
+      "Hallo {{vorname}},\n\n" +
+      "die Schulleitung hat Ihnen den Antrag für {{semester}} über {{gesamt}} zurückgegeben:\n\n" +
+      "{{grund}}\n\n" +
+      "Bitte ändern Sie ihn und reichen Sie ihn neu ein. Ihre Angaben und Belege sind noch da:\n\n" +
+      "{{link}}\n\n" +
+      SCHULE,
+    platzhalter: [
+      VORNAME,
+      { name: "semester", beschreibung: "Das Semester", beispiel: "Herbstsemester 2026", imBetreff: true },
+      { name: "gesamt", beschreibung: "Der beantragte Betrag", beispiel: "268,80 €" },
+      {
+        name: "grund",
+        beschreibung: "Die Begründung der Schulleitung",
+        beispiel: "Am 13.10. fehlt die Rückfahrt auf dem Fahrschein.",
+        pflicht: true,
+      },
+      { name: "link", beschreibung: "Adresse des Antrags im Portal", beispiel: "/dozent/honorar" },
+    ],
+  },
+  {
+    code: MAIL_VORLAGE.HONORAR_GENEHMIGT,
+    vorgang: "HONORAR",
+    bezeichnung: "Antrag genehmigt",
+    anlass: "Sobald die Schulleitung einen Antrag genehmigt.",
+    empfaenger: { art: "PERSON", wer: "den Dozenten" },
+    kopieMoeglich: false,
+    antwortMoeglich: true,
+    wennAus: "Der Dozent sieht die Genehmigung dann nur unter „Mein Honorar“.",
+    betreff: "Ihr Honorar ist genehmigt",
+    text:
+      "Hallo {{vorname}},\n\n" +
+      "Ihre Abrechnung für {{semester}} über {{gesamt}} ist genehmigt und geht zur Auszahlung an die Finanzbuchhaltung.\n\n" +
+      "Beleg-Nummer: {{belegNr}}\n" +
+      "Den Beleg und den Stand der Auszahlung finden Sie hier:\n\n" +
+      "{{link}}\n\n" +
+      "Vielen Dank für Ihren Einsatz!\n\n" +
+      SCHULE,
+    platzhalter: [
+      VORNAME,
+      { name: "semester", beschreibung: "Das Semester", beispiel: "Herbstsemester 2026", imBetreff: true },
+      { name: "gesamt", beschreibung: "Der genehmigte Betrag", beispiel: "268,80 €" },
+      { name: "belegNr", beschreibung: "Nummer des Zahlungsbelegs", beispiel: "HONA-2026-12-24-1A2B3C4D", imBetreff: true },
+      { name: "link", beschreibung: "Adresse der Seite „Mein Honorar“", beispiel: "/dozent/honorar" },
+    ],
+  },
+  {
+    code: MAIL_VORLAGE.HONORAR_FIBU,
+    vorgang: "HONORAR",
+    bezeichnung: "Zahlungsanweisung an die Finanzbuchhaltung",
+    anlass: "Sofort nach der Genehmigung, mit dem Zahlungsbeleg (PDF) und allen Belegen als Anlagen.",
+    empfaenger: { art: "PERSON", wer: "das Postfach der Finanzbuchhaltung (Einstellungen → E-Mail-Versand)" },
+    kopieMoeglich: false,
+    kopieGrund: "weil im angehängten Beleg die IBAN steht",
+    antwortMoeglich: true,
+    immerAn: "Ohne diese Mail erfährt die Finanzbuchhaltung nicht, was sie auszahlen soll. Sie geht deshalb immer raus.",
+    betreff: "Honorar-Abrechnung {{belegNr}} zur Zahlung",
+    text:
+      "Guten Tag,\n\n" +
+      "die Schulleitung hat diese Abrechnung genehmigt. Bitte überweisen Sie {{gesamt}}.\n\n" +
+      "Dozent: {{dozent}}\n" +
+      "Semester: {{semester}}\n" +
+      "Honorar: {{honorar}}\n" +
+      "Fahrtkosten: {{fahrtkosten}}\n" +
+      "Gesamt: {{gesamt}}\n" +
+      "Beleg-Nummer: {{belegNr}}\n" +
+      "Genehmigt: {{genehmigung}}\n\n" +
+      "Unterricht:\n{{abende}}\n\n" +
+      "Fahrten:\n{{fahrten}}\n\n" +
+      "Bemerkung des Antragstellers:\n{{bemerkung}}\n\n" +
+      "Anlagen:\n{{anlagen}}\n\n" +
+      "Kontoinhaber und IBAN stehen nur im angehängten Zahlungsbeleg.\n\n" +
+      SCHULE,
+    platzhalter: [
+      { name: "belegNr", beschreibung: "Nummer des Zahlungsbelegs", beispiel: "HONA-2026-12-24-1A2B3C4D", pflicht: true, imBetreff: true },
+      { name: "dozent", beschreibung: "Name des Dozenten", beispiel: "Daniel Lehrreich", pflicht: true },
+      { name: "semester", beschreibung: "Das Semester", beispiel: "Herbstsemester 2026", imBetreff: true },
+      { name: "honorar", beschreibung: "Honorar mit Anzahl der Abende", beispiel: "120 € (2 Abende)" },
+      { name: "fahrtkosten", beschreibung: "Fahrtkosten mit Anzahl der Fahrten", beispiel: "31,80 € (2 Fahrten)" },
+      { name: "gesamt", beschreibung: "Der Betrag, der zu überweisen ist", beispiel: "151,80 €", pflicht: true },
+      { name: "genehmigung", beschreibung: "Wer wann genehmigt hat", beispiel: "Lena Leitung, 24.12.2026, 10:15 Uhr" },
+      {
+        name: "abende",
+        beschreibung: "Jeder Abend mit Fach und Betrag",
+        beispiel: "06.10.2026 · Bibelkunde Altes Testament · 60 €\n13.10.2026 · Bibelkunde Altes Testament · 60 €",
+      },
+      {
+        name: "fahrten",
+        beschreibung: "Jede Fahrt mit Verkehrsmittel, Rechnung und Betrag",
+        beispiel: "06.10.2026 · Auto · 24 km × 0,30 € · 7,20 €\n13.10.2026 · Zug · laut Beleg · 24,60 €",
+      },
+      { name: "bemerkung", beschreibung: "Was der Dozent dazugeschrieben hat", beispiel: "–" },
+      {
+        name: "anlagen",
+        beschreibung: "Die angehängten Dateien",
+        beispiel: "HONA-2026-12-24-1A2B3C4D.pdf\nHONA-2026-12-24-1A2B3C4D-Anlage-1.jpg",
+      },
     ],
   },
 ];

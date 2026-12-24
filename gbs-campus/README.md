@@ -174,10 +174,10 @@ frisch erzeugter `ENCRYPTION_KEY` macht bereits verschlüsselte Felder unlesbar.
 | `npm run db:deploy` | Migrationen einspielen (Produktion) |
 | `npm run db:seed` | Grunddaten setzen — idempotent, mehrfach ausführbar. Semester nur bei leerer Tabelle, Einwilligungstexte nur anlegen (bei Abweichung WARNUNG; bei einer neuen Fassung setzt er `aktivBis` der älteren), Statusschalter, Rechte und Kursraster werden nachgezogen (Kursnamen nicht: die gehören der Schulleitung) |
 | `npm run db:studio` | Prisma Studio |
-| `npm run pruefen` | **2081 Prüfungen in 27 DB-freien Skripten** (Stand 24.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
+| `npm run pruefen` | **2199 Prüfungen in 28 DB-freien Skripten** (Stand 24.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
 | `npm test` | dasselbe wie `npm run pruefen` |
-| `bash scripts/durchstich.sh` | **922 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
-| `npm run pruefen:db` | 19 + 18 + 83 + 30 + 36 + 70 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript, Mailtexte, Gruppen und Infomails, Abende absagen und verlegen), **braucht** eine örtliche Datenbank |
+| `bash scripts/durchstich.sh` | **936 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
+| `npm run pruefen:db` | 19 + 18 + 87 + 30 + 36 + 70 + 85 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript, Mailtexte, Gruppen und Infomails, Abende absagen und verlegen, Honorar-Antrag), **braucht** eine örtliche Datenbank |
 
 Die Soll-Zahlen je Skript stehen in [`UEBERGABE.md`](UEBERGABE.md) unter „Prüfzahlen“; jedes Skript prüft
 seine eigene (`ERWARTET`), der Durchstich `SOLL` am Skriptende. Neue Prüfskripte in `scripts/pruefe-alle.ts`
@@ -228,8 +228,8 @@ danach das verwaiste alte Netz entfernen (`docker network rm gbs-campus_edge`). 
 Die Anwendung läuft unter **`gbs.fes-credo.de`** (in `.env.example` eingetragen).
 
 **Vor dem ersten Start noch auszufüllen:** `ACME_EMAIL`, `DB_PASSWORD`, `SESSION_SECRET`,
-`ENCRYPTION_KEY` sowie die SMTP-Zugangsdaten samt Absenderadresse, dazu `DMS_EMAIL` (sonst warnt der Start,
-und Belege bleiben als „noch nicht im DMS“ stehen). Ohne korrekte `APP_URL` erzeugt die Anwendung Magic-Links
+`ENCRYPTION_KEY` sowie die SMTP-Zugangsdaten samt Absenderadresse, dazu `DMS_EMAIL` und `FIBU_EMAIL` (sonst warnt der
+Start, und Belege bleiben als „noch nicht gesendet“ stehen; beides geht auch unter Einstellungen → E-Mail-Versand). Ohne korrekte `APP_URL` erzeugt die Anwendung Magic-Links
 auf `localhost` — und da der Magic-Link der einzige Kontoschlüssel ist, kommt dann niemand mehr hinein.
 **`APP_URL` muss exakt die Adresse sein, unter der Browser das Portal öffnen** (Schema, Host, Port), sonst
 lehnt die Herkunftsprüfung jede Änderung mit 403 ab (Log `[HERKUNFT] … fremder-origin`). Der Startprüfer lehnt
@@ -734,6 +734,7 @@ Review drei weitere Stellen getroffen. Alle drei sind jetzt sichtbar:
 | Aufräumlauf tot (einzige Löschmechanik für Anmeldeentwürfe, Art. 5 Abs. 1 lit. e DSGVO) | Betriebsansicht, „zuletzt aufgeräumt", rot ab 48 Stunden; ein Lauf mit Löschungen steht immer als `AUFRAEUMEN_GELAUFEN` im Audit-Log, sonst spätestens alle 12 Stunden je Herkunft (`objektId` WORKER bzw. APP) — vorher blähte ein stündlicher Eintrag das unlöschbare Log auf |
 | Worker steht (seit Code-Review 4) | Docker-Healthcheck auf `/tmp/gbs-worker-lebenszeichen` (jünger als 130 Minuten, `start_period` 15 min); Betriebsansicht „Worker zuletzt gelaufen“, Warnung ab 26 Stunden; `WORKER_LAUF_FEHLGESCHLAGEN` im Audit-Log bei einem gescheiterten Teillauf |
 | Beleg nicht beim DMS angekommen (seit Code-Review 4) | Betriebsansicht, Kachel „Belege noch nicht im DMS“ (Zahlungsbelege, Honorarsatz-Belege, Zeugnis-Archivkopien) mit Hinweis bei fehlender `DMS_EMAIL`; nachsenden auf den Seiten Honorarsätze, Abrechnung bzw. Zeugnisse |
+| Zahlungsbeleg nicht bei der Finanzbuchhaltung angekommen | „Heute“ der Schulleitung (dringend), Honorar-Übersicht und Betriebsansicht; nachsenden in der Abrechnung |
 
 Dazu neu: **`/verwaltung/protokoll`** liest das Audit-Log, das bisher zwar geschrieben, aber von keiner
 Oberfläche gelesen wurde. Damit werden die stillen Vorgänge sichtbar — abgewiesene Adressänderungen,
@@ -976,17 +977,21 @@ verändert eine bestehende Abrechnung nicht mehr. Jeder Abend fließt in **höch
 Übersicht `/verwaltung/honorar/abrechnungen` zeigt je Dozent, was **offen** (gehalten, noch nicht
 abgerechnet) und was bereits abgerechnet/ausgezahlt ist.
 
-**Zwei Schritte** (Recht `HONORAR_ABRECHNEN`, Schulleitung + Verwaltung): erstellen (`OFFEN`) → **freigeben**
-(`FREIGEGEBEN`) → **als ausgezahlt markieren** (`AUSGEZAHLT`, mit Datum). Die eigentliche Überweisung
+> **Seit dem 24.12.2026 (E-48/E-49):** Eine Abrechnung entsteht meist als Antrag des Dozenten (nächster Abschnitt). Die Freigabe
+> heißt „Genehmigung“ und gehört der Schulleitung (`HONORAR_GENEHMIGEN`, `POST …/[id]/genehmigen`). Der Zahlungsbeleg geht an die
+> Finanzbuchhaltung, ans DMS geht eine Archivkopie. Wo unten „Freigabe“ und „DMS“ steht, gilt das entsprechend.
+
+**Schritte:** erstellen (`OFFEN`, Recht `HONORAR_ABRECHNEN` oder Antrag des Dozenten) → **genehmigen** (`FREIGEGEBEN`) →
+**als ausgezahlt markieren** (`AUSGEZAHLT`, mit Datum, `HONORAR_ABRECHNEN`). Die eigentliche Überweisung
 passiert **nicht** in der Software (Optigem, später) — der Zahllauf ist Erfassung, Beleg und Statusführung.
 
-Bei der **Freigabe** geht ein **Zahlungsbeleg** an das DMS (`DMS_EMAIL`) — professionell und vollständig:
+Bei der **Genehmigung** geht ein **Zahlungsbeleg** an die Finanzbuchhaltung (`FIBU_EMAIL`) — professionell und vollständig:
 Dozent, Zahlungsempfänger **inkl. IBAN** (aus der Person entschlüsselt), jede Position (Datum · Fach ·
 eingefrorener Betrag) und die Summe, damit die Finanzbuchhaltung ohne Rückfrage überweisen und ein Dritter
-alles nachvollziehen kann. Weil der Beleg die IBAN im Klartext enthält, verlangt die Freigabe **zusätzlich**
-das IBAN-Recht `BANKVERBINDUNG_LESEN` (in der Praxis die Verwaltung/FiBu), und jede Freigabe wird
-protokolliert. Fehlerverhalten wie beim Mailer: die Freigabe ist die fachliche Tatsache und wird bei einem
-Belegfehler nicht zurückgerollt (`dmsGesendetAm` bleibt leer, Versand sichtbar offen). Ein Muster erzeugt
+alles nachvollziehen kann. Die IBAN steht vollständig nur in diesem PDF; die Schulleitung sieht sie beim Genehmigen
+nicht, im Text der E-Mail steht sie auch nicht. Jede Genehmigung wird protokolliert. Fehlerverhalten wie beim Mailer: die
+Genehmigung ist die fachliche Tatsache und wird bei einem Belegfehler nicht zurückgerollt (`fibuGesendetAm` bzw.
+`dmsGesendetAm` bleibt leer, Versand sichtbar offen). Ein Muster erzeugt
 `tsx scripts/muster-honorar-abrechnung.ts` (mit Beispiel-IBAN).
 
 **Korrektur und Nachversand (seit Code-Review 4, M11/M12):**
@@ -1000,11 +1005,12 @@ Belegfehler nicht zurückgerollt (`dmsGesendetAm` bleibt leer, Versand sichtbar 
   oder Summe inzwischen ab, entsteht keine Abrechnung (409 „bitte neu laden“).
 - **„Freigeben“ ist ohne Bankverbindung gesperrt**; die IBAN trägt der Dozent selbst unter „Meine Daten“ ein,
   und die Fehlermeldung des Servers sagt das. Nach der Freigabe bleibt die Rückmeldung zum DMS-Versand auf der
-  Detailseite stehen. Freigabe und Genehmigung melden `dmsVersand` (`GESENDET | KEINE_ADRESSE | FEHLGESCHLAGEN
+  Detailseite stehen. Genehmigung und Satz-Genehmigung melden `dmsVersand` (`GESENDET | KEINE_ADRESSE | FEHLGESCHLAGEN
   | LAEUFT`); ein nicht angekommener Beleg erscheint als gelber Hinweis mit dem Weg zum Nachsenden, statt als
   „E-Mail noch nicht eingerichtet“.
 - **Nachversand des Zahlungsbelegs:** „Beleg erneut senden“ bzw. `POST /api/honorar/abrechnungen/[id]/beleg-senden`
-  (dieselben Rechte wie die Freigabe, nur bei FREIGEGEBEN/AUSGEZAHLT ohne `dmsGesendetAm`, sonst 409). Der Beleg
+  mit `{"ziel":"FIBU"|"DMS"}` (`HONORAR_GENEHMIGEN`, oder `HONORAR_ABRECHNEN` und `BANKVERBINDUNG_LESEN`; nur bei
+  FREIGEGEBEN/AUSGEZAHLT, solange das Ziel den Beleg noch nicht hat, sonst 409). Der Beleg
   wird aus den eingefrorenen Posten mit derselben Beleg-Nr neu gebaut und trägt im PDF „NACHVERSAND – Kopie des
   Belegs <Nr>, nicht erneut anweisen“. **Er trägt die dann hinterlegte IBAN** — die Abrechnung speichert keine;
   die Mail sagt das ausdrücklich (offene Entscheidung HON-iban-abgleich-nachversand).
@@ -1015,14 +1021,41 @@ Belegfehler nicht zurückgerollt (`dmsGesendetAm` bleibt leer, Versand sichtbar 
   außerhalb der Sperre nachgetragen. Folgt „dmsGesendetAm nicht nachgetragen“, steht der Beleg fälschlich auf
   „Versand steht aus“; ein Nachversand trägt dann den Kopie-Vermerk.
 - **Statuscodes:** `POST /api/honorar/abrechnungen` 400 bei keinen offenen Abenden, 409 wenn ein Abend
-  zwischenzeitlich abgerechnet oder umgehängt wurde; `…/[id]/freigeben` 404 (gibt es nicht bzw. storniert), 409
-  (nicht OFFEN oder keine IBAN), 500 (IBAN nicht entschlüsselbar); `…/[id]/auszahlen` 400 (ungültiges Datum),
+  zwischenzeitlich abgerechnet oder umgehängt wurde; `…/[id]/genehmigen` 404 (gibt es nicht bzw. storniert), 409
+  (nicht OFFEN, keine IBAN oder inzwischen geändert), 403 (eigener Antrag), 500 (IBAN nicht entschlüsselbar); `…/[id]/auszahlen` 400 (ungültiges Datum),
   404, 409 (nicht FREIGEGEBEN). Bis Code-Review 4 lieferten diese Routen pauschal 400.
 - **Beleg-Nummern** (`HON-`, `HONA-`) tragen den Berliner Kalendertag; früher zwischen 0 und 2 Uhr vergebene
   Belege tragen den Vortag (nur die Referenz, keine Migration — wichtig für die Suche im DMS).
 - Abrechnungen und Posten sind per Trigger eingefroren (siehe „Audit-Log wirklich append-only“).
-- Offen als Entscheidung: Selbstabrechnung, wenn Verwaltung und Dozent dieselbe Person sind
-  (SEC-honorar-selbstabrechnung), und eine Freigabesperre nach IBAN-Wechsel (E1-iban-freigabesperre).
+- Den eigenen Antrag genehmigt niemand (E-51, löst SEC-honorar-selbstabrechnung). Offen als Entscheidung: eine Sperre nach
+  IBAN-Wechsel (E1-iban-freigabesperre).
+
+### Honorar und Fahrtkosten beantragen (24.12.2026)
+
+Der Dozent beantragt unter `/dozent/honorar` selbst (`HONORAR_BEANTRAGEN_EIGENE`), die Schulleitung genehmigt, die
+Finanzbuchhaltung bekommt alles per E-Mail.
+
+- **Ein Antrag ist dieselbe `HonorarAbrechnung`**, nur vom Dozenten angelegt (`erstelltVonId = dozentId`). So gilt für beide
+  dieselbe Sperre: Jeder Abend wird höchstens einmal vergütet. Kernregeln DB-frei in `src/lib/fahrtkosten.ts`, das Speichern in
+  `honorar-antrag-io.ts`.
+- **Ablauf:** `OFFEN` → `FREIGEGEBEN` oder `ZURUECKGEGEBEN` (mit Grund) → geändert wieder `OFFEN`. Solange nicht genehmigt ist, darf
+  der Dozent ändern und zurückziehen.
+- **Genehmigt wird, was auf dem Bildschirm stand.** Genehmigen, Zurückgeben und Neueinreichen schicken `stand` mit
+  (`eingereichtAm`); hat sich der Antrag inzwischen geändert, kommt 409. Das Absenden prüft ebenso die Summe, die der Dozent
+  gesehen hat (`erwartet`).
+- **Verkehrsmittel** (`verkehrsmittel`, `verkehrsmittel_saetze`) pflegt die Schule unter Einstellungen → Fahrtkosten. Art
+  `KILOMETER` rechnet Strecke mal Satz und verlangt keinen Beleg, `BELEG` nimmt den Betrag von der Fahrkarte und verlangt eine Datei. Sätze
+  ändert man nicht, man trägt einen neuen mit „gilt ab“ ein; es zählt der Satz am Tag der Fahrt. Abschalten statt löschen.
+- **Fahrkarten** (`fahrt_belege`) liegen in der Datenbank: PDF, JPG oder PNG, erkannt am Inhalt, höchstens 5 MB je Datei und
+  12 MB je Antrag. Fotos verkleinert der Browser vorher. Nicht benutzte Dateien löscht der Aufräumlauf nach einem Tag, benutzte
+  `AUFRAEUMEN_BELEG_TAGE` nach der Auszahlung (Standard 365); Datum, Strecke und Betrag bleiben.
+- **Die E-Mail an die Finanzbuchhaltung** (`HONORAR_FIBU`) trägt Zahlungsbeleg und Fahrkarten als Anlage, benannt nach der
+  Beleg-Nummer. Kein Name im Betreff, keine IBAN im Text. Sind Finanzbuchhaltung und DMS dasselbe Postfach, geht eine E-Mail.
+- **Kommt sie nicht an**, bleibt die Genehmigung gültig. „Heute“ zeigt „Beleg nachsenden“, die Betriebsansicht zählt mit.
+- **Thema und Ausfall:** `PUT /api/dozent/termine/[id]/thema` und `…/ausfall` (`EIGENE_TERMINE_PFLEGEN`, nur eigene Abende).
+  „Ich falle aus“ kennt kein Feld für einen Grund und ändert am Abend nichts: Die Schule entscheidet zwischen Vertretung,
+  Verlegen und Absagen. Teilnehmer erfahren es erst dadurch. Entscheidet niemand, bleibt die Aufgabe auch nach dem Abend stehen,
+  und er zählt so lange nicht fürs Honorar (`TERMIN_FUERS_HONORAR` in `src/lib/termin-filter.ts`).
 
 ### Noten und Zeugnisse (Release 0.4)
 

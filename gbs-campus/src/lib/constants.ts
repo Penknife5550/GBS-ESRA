@@ -46,6 +46,8 @@ export const RECHT = {
   KURSE_BEARBEITEN: "KURSE_BEARBEITEN",
   EIGENE_TERMINE_LESEN: "EIGENE_TERMINE_LESEN",
   ANWESENHEIT_ERFASSEN_EIGENE: "ANWESENHEIT_ERFASSEN_EIGENE",
+  /** Thema eintragen und „Ich falle aus“ melden — nur an eigenen Abenden. */
+  EIGENE_TERMINE_PFLEGEN: "EIGENE_TERMINE_PFLEGEN",
   NOTEN_ERFASSEN_EIGENE: "NOTEN_ERFASSEN_EIGENE",
   NOTEN_VERWALTEN: "NOTEN_VERWALTEN",
   ANMELDUNG_LESEN: "ANMELDUNG_LESEN",
@@ -62,6 +64,10 @@ export const RECHT = {
   HONORAR_LESEN: "HONORAR_LESEN",
   HONORAR_SATZ_GENEHMIGEN: "HONORAR_SATZ_GENEHMIGEN",
   HONORAR_ABRECHNEN: "HONORAR_ABRECHNEN",
+  /** Honorar-Anträge genehmigen oder zurückgeben. Liegt bei der Schulleitung (Regel: `genehmigungsSperre`). */
+  HONORAR_GENEHMIGEN: "HONORAR_GENEHMIGEN",
+  /** Das eigene Honorar sehen und mit Fahrtkosten beantragen. */
+  HONORAR_BEANTRAGEN_EIGENE: "HONORAR_BEANTRAGEN_EIGENE",
   BENUTZER_VERWALTEN: "BENUTZER_VERWALTEN",
   SYSTEM_EINSTELLUNGEN: "SYSTEM_EINSTELLUNGEN",
   /**
@@ -123,6 +129,13 @@ export const MAIL_VORLAGE = {
   UEBERLEITUNG_ERINNERUNG: "UEBERLEITUNG_ERINNERUNG",
   /** Warnung an Schulleitung und Verwaltung, wenn die Gesamtgrenze des Anmeldeformulars greift. */
   ANMELDUNG_GEDROSSELT: "ANMELDUNG_GEDROSSELT",
+  /** „Ich falle aus“ eines Dozenten. */
+  DOZENT_FAELLT_AUS: "DOZENT_FAELLT_AUS",
+  HONORAR_BEANTRAGT: "HONORAR_BEANTRAGT",
+  HONORAR_GENEHMIGT: "HONORAR_GENEHMIGT",
+  HONORAR_ZURUECKGEGEBEN: "HONORAR_ZURUECKGEGEBEN",
+  /** Genehmigte Abrechnung mit Zahlungsbeleg und allen Anlagen an die Finanzbuchhaltung. */
+  HONORAR_FIBU: "HONORAR_FIBU",
 } as const;
 
 /** Millisekunden — damit die Umrechnung nicht viermal ausgeschrieben im Code steht. */

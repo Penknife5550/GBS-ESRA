@@ -256,7 +256,7 @@ export function MailEditor({
           {def.empfaenger.art === "PERSON" ? (
             <p className="text-sm">
               Geht an <span className="font-semibold">{def.empfaenger.wer}</span>.
-              {!def.kopieMoeglich && " Eine Kopie ist nicht möglich, weil die Mail persönlich ist."}
+              {!def.kopieMoeglich && ` Eine Kopie ist nicht möglich, ${def.kopieGrund ?? "weil die Mail persönlich ist"}.`}
             </p>
           ) : (
             <fieldset aria-describedby={fehler.rollen ? "mail-rollen-hinweis" : undefined}>

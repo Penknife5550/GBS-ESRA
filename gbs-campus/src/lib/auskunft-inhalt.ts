@@ -17,6 +17,7 @@ import { ergebnisName } from "@/lib/leistung";
 import { abendWort, anwesenheitName, terminText } from "@/lib/stundenplan";
 import { zeugnisStatusName, zeugnisTitel } from "@/lib/zeugnis";
 import { euro } from "@/lib/honorar";
+import { euroCent, gesamtText } from "@/lib/fahrtkosten";
 
 export type AntwortZeile = { label: string; wert: string; istArt9: boolean };
 export type FeldInfo = { code: string; label: string; typ: FeldTyp; istArt9: boolean };
@@ -160,7 +161,7 @@ export type AuskunftDaten = {
     stornoGrundVorhanden: boolean;
   }[];
   /** Unterrichtsabende, denen die Person als Dozent zugeordnet ist. */
-  unterrichtsabende: { beginn: Date; semester: string; fach: string | null; abgesagt: boolean }[];
+  unterrichtsabende: { beginn: Date; semester: string; fach: string | null; abgesagt: boolean; ausfallGemeldetAm: Date | null }[];
   honorarAbrechnungen: {
     semester: string;
     statusText: string;
@@ -171,7 +172,14 @@ export type AuskunftDaten = {
     ausgezahltAm: Date | null;
     /** Übermittlung des Zahlungsbelegs (mit IBAN) an das DMS. */
     dmsGesendetAm: Date | null;
+    /** Übermittlung des Zahlungsbelegs (mit IBAN) an die Finanzbuchhaltung. */
+    fibuGesendetAm: Date | null;
+    bemerkung: string | null;
     vermerk: boolean;
+    zurueckgegebenAm: Date | null;
+    rueckgabeGrund: string | null;
+    fahrtkostenCent: number;
+    fahrten: { tag: Date; text: string; betragCent: number; belege: string[] }[];
     posten: { datum: Date; fach: string | null; betrag: number }[];
   }[];
   /** Eigene Gruppen der Schule, in die jemand die Person eingetragen hat. */
@@ -371,7 +379,7 @@ export function baueAuskunftBloecke(daten: AuskunftDaten): PdfBlock[] {
     b.push({ art: "absatz", text: "Sie sind keinem Unterrichtsabend als Dozent zugeordnet." });
   }
   for (const u of daten.unterrichtsabende) {
-    b.push({ art: "kv", label: terminText(u.beginn), wert: [u.semester, u.fach, u.abgesagt ? "abgesagt" : null].filter(Boolean).join(" · ") });
+    b.push({ art: "kv", label: terminText(u.beginn), wert: [u.semester, u.fach, u.ausfallGemeldetAm ? `Ausfall gemeldet am ${datum(u.ausfallGemeldetAm)}` : null, u.abgesagt ? "abgesagt" : null].filter(Boolean).join(" · ") });
   }
   if (daten.honorarAbrechnungen.length === 0) {
     b.push({ art: "absatz", text: "Es ist keine Honorarabrechnung gespeichert." });
@@ -382,16 +390,31 @@ export function baueAuskunftBloecke(daten: AuskunftDaten): PdfBlock[] {
     b.push({ art: "kv", label: "Stand", wert: h.statusText });
     if (h.belegNr) b.push({ art: "kv", label: "Beleg-Nr.", wert: h.belegNr });
     b.push({ art: "kv", label: "Erstellt am", wert: datumZeit(h.erstelltAm) });
-    if (h.freigegebenAm) b.push({ art: "kv", label: "Freigegeben am", wert: datumZeit(h.freigegebenAm) });
+    if (h.zurueckgegebenAm) {
+      b.push({ art: "kv", label: "Zurückgegeben am", wert: `${datumZeit(h.zurueckgegebenAm)}${h.rueckgabeGrund ? `: ${h.rueckgabeGrund}` : ""}` });
+    }
+    if (h.freigegebenAm) b.push({ art: "kv", label: "Genehmigt am", wert: datumZeit(h.freigegebenAm) });
     if (h.ausgezahltAm) b.push({ art: "kv", label: "Ausgezahlt am", wert: datum(h.ausgezahltAm) });
+    if (h.fibuGesendetAm) {
+      b.push({ art: "kv", label: "An die Finanzbuchhaltung übermittelt am", wert: datum(h.fibuGesendetAm) });
+    }
     if (h.dmsGesendetAm) {
       b.push({ art: "kv", label: "An das Dokumentenarchiv (DMS) übermittelt am", wert: datum(h.dmsGesendetAm) });
     }
+    if (h.bemerkung) b.push({ art: "kv", label: "Ihre Bemerkung", wert: h.bemerkung });
     if (h.vermerk) b.push({ art: "kv", label: "Vermerk", wert: VERMERK_HINWEIS });
     for (const p of h.posten) {
       b.push({ art: "kv", label: `${datum(p.datum)}${p.fach ? " · " + p.fach : ""}`, wert: euro(p.betrag) });
     }
-    b.push({ art: "kv", label: `Summe (${h.posten.length} ${abendWort(h.posten.length)})`, wert: euro(h.summe) });
+    b.push({ art: "kv", label: `Honorar (${h.posten.length} ${abendWort(h.posten.length)})`, wert: euro(h.summe) });
+    for (const f of h.fahrten) {
+      b.push({ art: "kv", label: `Fahrt am ${datum(f.tag)}`, wert: `${f.text} · ${euroCent(f.betragCent)}` });
+      if (f.belege.length > 0) b.push({ art: "kv", label: "Hochgeladene Belege", wert: f.belege.join(", ") });
+    }
+    if (h.fahrten.length > 0) {
+      b.push({ art: "kv", label: "Fahrtkosten", wert: euroCent(h.fahrtkostenCent) });
+      b.push({ art: "kv", label: "Zusammen", wert: gesamtText(h) });
+    }
   }
 
   b.push({ art: "h2", text: "10. E-Mails und Gruppen" });
@@ -435,12 +458,12 @@ const BEGLEITANGABEN: PdfBlock[] = [
   {
     art: "kv",
     label: "Kategorien personenbezogener Daten",
-    wert: "Stammdaten, Kontaktdaten, Bankverbindung, Angaben zu Glaube und Gemeindezugehörigkeit (Art. 9), Anmeldeangaben, Einwilligungen, Verwaltungsverlauf, Teilnahmen, Anwesenheit, Leistungen und Zeugnisse, E-Mails der Schule an Sie sowie bei Dozenten Unterrichtsabende und Honorarabrechnungen — wie oben aufgeführt.",
+    wert: "Stammdaten, Kontaktdaten, Bankverbindung, Angaben zu Glaube und Gemeindezugehörigkeit (Art. 9), Anmeldeangaben, Einwilligungen, Verwaltungsverlauf, Teilnahmen, Anwesenheit, Leistungen und Zeugnisse, E-Mails der Schule an Sie sowie bei Dozenten Unterrichtsabende, Honorarabrechnungen und Fahrtkosten mit hochgeladenen Belegen — wie oben aufgeführt.",
   },
   {
     art: "kv",
     label: "Empfänger",
-    wert: "Schulleitung und Verwaltung der Gemeindebibelschule sowie der beauftragte technische Dienstleister für den Betrieb (Auftragsverarbeiter). Eine Weitergabe darüber hinaus findet nicht statt.",
+    wert: "Schulleitung und Verwaltung der Gemeindebibelschule sowie der beauftragte technische Dienstleister für den Betrieb (Auftragsverarbeiter); bei Dozenten außerdem die Finanzbuchhaltung des Trägers, die den Zahlungsbeleg mit Bankverbindung und Fahrtbelegen zur Auszahlung bekommt. Eine Weitergabe darüber hinaus findet nicht statt.",
   },
   {
     art: "kv",

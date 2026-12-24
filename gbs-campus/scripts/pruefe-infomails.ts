@@ -25,6 +25,7 @@ import {
   type AuswahlDaten,
   type AuswahlPerson,
 } from "../src/lib/gruppen";
+import { VORGAENGE } from "../src/lib/mail-vorlagen";
 import {
   ABBESTELL_PLATZHALTER,
   INFOMAIL_EMPFAENGER_MAX,
@@ -220,7 +221,7 @@ pruefe(
   JSON.stringify(leseVersandFilter({ stand: "x", art: "x", person: "' OR 1", seite: "-4" })) ===
     JSON.stringify({ suche: "", stand: "", art: "", person: null, seite: 1 }),
 );
-pruefe("jede Art hat einen Namen, jede Mail sagt, worum es ging", VERSAND_ARTEN.length === 5 && versandWas("INFOMAIL") === "Infomail" && versandWas(MAIL_VORLAGE.ANMELDUNG_ANGENOMMEN) === "Zusage" && versandWas(null) === "Beleg an das DMS");
+pruefe("jede Art hat einen Namen, jede Mail sagt, worum es ging", VERSAND_ARTEN.length === VORGAENGE.length + 1 && versandWas("INFOMAIL") === "Infomail" && versandWas(MAIL_VORLAGE.ANMELDUNG_ANGENOMMEN) === "Zusage" && versandWas(null) === "Beleg an das DMS");
 
 console.log("\n9. Rechte und Schutz (Quelltext)");
 const routen = (ordner: string): string[] =>

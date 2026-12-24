@@ -198,8 +198,8 @@ pruefe(
 const saetzeSeite = lies("src/app/verwaltung/honorar/saetze/page.tsx");
 pruefe("die Sätze-Seite bietet „Beleg erneut senden“ an", /<BelegNachsendenKnopf/.test(saetzeSeite));
 pruefe(
-  "ohne DMS-Adresse zeigt die Sätze-Seite statt des Knopfs den Grund (dmsAdresse() → DMS_NICHT_EINGERICHTET)",
-  /dmsAdresse\(\)/.test(saetzeSeite) && /dmsEingerichtet \?\s*\(\s*<BelegNachsendenKnopf/.test(saetzeSeite) && /\{DMS_NICHT_EINGERICHTET\}/.test(saetzeSeite),
+  "ohne DMS-Adresse zeigt die Sätze-Seite statt des Knopfs den Grund (dmsAdresse() → nichtEingerichtetText)",
+  /dmsAdresse\(\)/.test(saetzeSeite) && /dmsEingerichtet \?\s*\(\s*<BelegNachsendenKnopf/.test(saetzeSeite) && /\{nichtEingerichtetText\("DMS"\)\}/.test(saetzeSeite),
 );
 pruefe(
   "versendeSatzBeleg reicht den Nachversand in die Beleg-Daten (Vermerk im PDF)",
@@ -292,7 +292,7 @@ pruefe("ohne offene Abende: keine Posten, Summe 0", bauePosten([], saetzeWechsel
 const erstelleFn = abrIo.split("export async function erstelleAbrechnung(")[1]?.split("\n}\n")[0] ?? "";
 pruefe(
   "erstelleAbrechnung bildet Posten und Summe über bauePosten und speichert genau diese",
-  /bauePosten\(/.test(erstelleFn) && /summe,/.test(erstelleFn) && /posten: \{ create: posten \}/.test(erstelleFn),
+  /bauePosten\(/.test(erstelleFn) && /\bsumme\b[^;]*?\bposten\b/s.test(erstelleFn.split("legeAbrechnungAn(")[1] ?? "") && /posten: \{ create: posten \}/.test(abrIo),
 );
 const nachDemAnlegen = abrIo.split("export async function ladeAbrechnung(")[1] ?? "";
 pruefe(
@@ -327,7 +327,7 @@ pruefe(
 const uebersichtSeite = lies("src/app/verwaltung/honorar/page.tsx");
 pruefe(
   "die Honorar-Übersicht verspricht keine „spätere“ Auszahlung mehr, sondern verweist auf „Abrechnungen“",
-  uebersichtSeite.length > 0 && !/späteren\s+Schritt/.test(uebersichtSeite) && /unter „Abrechnungen“/.test(uebersichtSeite),
+  uebersichtSeite.length > 0 && !/späteren\s+Schritt/.test(uebersichtSeite) && /unter\s+„Abrechnungen“/.test(uebersichtSeite),
 );
 pruefe(
   "die Honorar-Übersicht rechnet abgerechnete Abende mit dem eingefrorenen Posten-Betrag (wie der Zahlungsbeleg), nur offene live",

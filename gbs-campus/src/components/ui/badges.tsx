@@ -72,6 +72,7 @@ export function AnmeldungStatusBadge({ status }: { status: string }) {
 /** Ton je Abrechnungsstatus — exportiert für den verlinkten Chip der Übersicht. */
 export const ABRECHNUNG_TON: Record<HonorarAbrechnungStatus, StatusTon> = {
   OFFEN: "gelb",
+  ZURUECKGEGEBEN: "rot",
   FREIGEGEBEN: "blau",
   AUSGEZAHLT: "gruen",
 };

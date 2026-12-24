@@ -14,10 +14,12 @@ const daten: AbrechnungBelegDaten = {
   erzeugtAm: new Date("2026-07-30T10:15:00"),
   dozent: "Dozento, Dora",
   semester: "Herbstsemester 2026",
-  statusText: "Freigegeben zur Auszahlung",
+  statusText: "Genehmigt",
   kontoinhaber: "Dora Dozento",
   iban: "DE02120300000000202051", // Beispiel-IBAN (Bundesbank-Testkonto)
-  freigegebenVon: "Verwalta, Vera",
+  eingereichtVon: "Dozento, Dora",
+  eingereichtAm: new Date("2026-07-29T18:40:00"),
+  freigegebenVon: "Schulleita, Sven",
   freigegebenAm: new Date("2026-07-30T10:15:00"),
   ausgezahltAm: null,
   posten: [
@@ -28,7 +30,12 @@ const daten: AbrechnungBelegDaten = {
     { datum: new Date("2026-09-22T19:00:00"), fach: "Dogmatik", betrag: 70 },
   ],
   summe: 340,
-  notiz: "Herbstsemester, Beschluss vom 30.06.2026",
+  fahrten: [
+    { tag: new Date("2026-08-25T12:00:00"), bezeichnung: "Auto", art: "KILOMETER", strecke: "Musterstadt – Minden und zurück", kmZehntel: 964, satzCent: 30, betragCent: 2892, anlagen: [] },
+    { tag: new Date("2026-09-01T12:00:00"), bezeichnung: "Zug", art: "BELEG", strecke: null, kmZehntel: null, satzCent: null, betragCent: 1480, anlagen: ["HONA-2026-07-30-3F7A9C21-Anlage-1.pdf"] },
+  ],
+  fahrtkostenCent: 4372,
+  notiz: "Am 1. September war die Straße gesperrt, deshalb mit dem Zug.",
 };
 
 const pfad = process.argv[2] ?? "Muster-Honorar-Abrechnung.pdf";

@@ -19,11 +19,21 @@ import { knopf } from "@/components/ui/knopf";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
 import { feldKlasse, type AbendAnzeige, type Dozent, type Einheit, type Kurseinheit, type SemesterRahmen, type Teilnehmer } from "./typen";
 
-export type Vorhaben = { art: "absagen" | "verlegen" | "nachholen"; abend: AbendAnzeige };
+export type Vorhaben = {
+  art: "absagen" | "verlegen" | "nachholen";
+  abend: AbendAnzeige;
+  /** Nur diese Einheiten sind angekreuzt, etwa die des Dozenten, der ausfällt; sonst alle. */
+  nur?: readonly string[];
+};
 
 /** Die Einheiten, um die es bei einem Vorhaben gehen kann. */
 function betroffene(v: Vorhaben): Einheit[] {
   return v.abend.einheiten.filter((e) => e.abgesagt === (v.art === "nachholen"));
+}
+
+/** Bis zur Genehmigung lässt sich eine Abrechnung noch zurückziehen oder stornieren. */
+export function nochNichtGenehmigt(status: string | undefined): boolean {
+  return status === "OFFEN" || status === "ZURUECKGEGEBEN";
 }
 
 const WORTE = {
@@ -61,7 +71,7 @@ export function AenderungsBlatt({
   useEffect(() => {
     if (!vorhaben) return;
     const einheiten = betroffene(vorhaben);
-    setGewaehlt(einheiten.map((e) => e.id));
+    setGewaehlt(einheiten.map((e) => e.id).filter((x) => !vorhaben.nur || vorhaben.nur.includes(x)));
     setHinweis("");
     setTag(rahmen.vorschlagTag);
     setEigenerBeginn(null);
@@ -83,9 +93,9 @@ export function AenderungsBlatt({
   const mussLoeschen = art === "nachholen" && eintraege > 0;
   const entfallen = art !== "absagen" && tag !== abend.tag ? new Set(auswahl.flatMap((e) => e.abgemeldet)).size : 0;
   const gesperrt = abgerechnet
-    ? abgerechnet.abrechnung?.status === "OFFEN"
-      ? "Dieser Abend ist schon abgerechnet. Stornieren Sie erst die Abrechnung."
-      : "Dieser Abend steht in einer freigegebenen Abrechnung und lässt sich nicht mehr ändern."
+    ? nochNichtGenehmigt(abgerechnet.abrechnung?.status)
+      ? "Für diesen Abend ist schon Honorar beantragt. Erst muss der Antrag zurückgezogen oder storniert werden."
+      : "Dieser Abend steht in einer genehmigten Abrechnung und lässt sich nicht mehr ändern."
     : erfasst
       ? "Für diesen Abend ist schon Anwesenheit erfasst, er hat also stattgefunden."
       : null;
