@@ -172,12 +172,12 @@ frisch erzeugter `ENCRYPTION_KEY` macht bereits verschlüsselte Felder unlesbar.
 | `npm run typecheck` | TypeScript ohne Emit prüfen |
 | `npm run db:migrate` | Migration erzeugen und einspielen |
 | `npm run db:deploy` | Migrationen einspielen (Produktion) |
-| `npm run db:seed` | Grunddaten setzen — idempotent, mehrfach ausführbar. Semester nur bei leerer Tabelle, Einwilligungstexte nur anlegen (bei Abweichung WARNUNG; bei einer neuen Fassung setzt er `aktivBis` der älteren), Statusschalter, Rechte, Vorlagen und Kursraster werden nachgezogen |
+| `npm run db:seed` | Grunddaten setzen — idempotent, mehrfach ausführbar. Semester nur bei leerer Tabelle, Einwilligungstexte nur anlegen (bei Abweichung WARNUNG; bei einer neuen Fassung setzt er `aktivBis` der älteren), Statusschalter, Rechte und Kursraster werden nachgezogen (Kursnamen nicht: die gehören der Schulleitung) |
 | `npm run db:studio` | Prisma Studio |
-| `npm run pruefen` | **1811 Prüfungen in 24 DB-freien Skripten** (Stand 24.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
+| `npm run pruefen` | **1902 Prüfungen in 25 DB-freien Skripten** (Stand 24.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
 | `npm test` | dasselbe wie `npm run pruefen` |
-| `bash scripts/durchstich.sh` | **885 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
-| `npm run pruefen:db` | 19 + 18 + 83 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript), **braucht** eine örtliche Datenbank |
+| `bash scripts/durchstich.sh` | **899 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
+| `npm run pruefen:db` | 19 + 18 + 83 + 30 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript, Mailtexte), **braucht** eine örtliche Datenbank |
 
 Die Soll-Zahlen je Skript stehen in [`UEBERGABE.md`](UEBERGABE.md) unter „Prüfzahlen“; jedes Skript prüft
 seine eigene (`ERWARTET`), der Durchstich `SOLL` am Skriptende. Neue Prüfskripte in `scripts/pruefe-alle.ts`
@@ -288,23 +288,24 @@ weder per Status noch per Anonymisierung noch per Rollenentzug aussperren (409).
 
 ### Rechtematrix als Daten
 
-`rollen`, `rechte` und `rolle_recht` liegen in der Datenbank. Sechs Rollen und — Stand 27.09.2026 — 27
+`rollen`, `rechte` und `rolle_recht` liegen in der Datenbank. Sechs Rollen und — Stand 24.12.2026 — 29
 Rechte. Die Codes stehen zusätzlich in `src/lib/constants.ts` (`RECHT`), und der Seed legt die Rechte genau
 daraus an — ein Tippfehler in einem Recht-String erzeugt sonst keinen Compile-Fehler, sondern lautlosen
 Rechteentzug. Seit Code-Review 4 nehmen `pruefeZugriff`, `ladeMitRecht` und `hatRecht` nur noch den Typ
 `RechtCode`. Bewusst getrennt: `FINANZ_DATEN_LESEN` (Beitragsstatus) und
 `BANKVERBINDUNG_LESEN` (IBAN) — der Schulleiter sieht den Status, die IBAN sieht nur die Verwaltung.
 
-Vier Rechte tragen in der Bezeichnung „(noch ohne Funktion)“, weil keine Route sie prüft:
-`MAIL_VERTEILER_SENDEN`, `MAIL_VORLAGEN_BEARBEITEN`, `FINANZ_DATEN_LESEN`, `IMPERSONATION`. Eine Prüfung
+Drei Rechte tragen in der Bezeichnung „(noch ohne Funktion)“, weil keine Route sie prüft:
+`MAIL_VERTEILER_SENDEN`, `FINANZ_DATEN_LESEN`, `IMPERSONATION`. Eine Prüfung
 erzwingt, die Kennzeichnung zu entfernen, sobald eine Prüfstelle entsteht.
 
 Die Rollen `DOZENT` und `GASTDOZENT` waren über `aktivAbRelease = "0.2"` markiert; `DOZENT` ist seit 0.2/0.3
 in Gebrauch, `GASTDOZENT` hat bewusst keine Rechte.
 
-Die Rechtematrix, Statusschalter, Mailvorlagen und das Kursraster zieht der Seed bei jedem Start nach — sie
+Die Rechtematrix, die Statusschalter und das Kursraster zieht der Seed bei jedem Start nach — sie
 sind heute Code-Konfiguration, auch wo Kommentare Änderbarkeit versprechen (offene Entscheidung
-ARCH-seed-ueberschreibt-konfiguration). Semester und Einwilligungstexte legt der Seed dagegen nur an.
+ARCH-seed-ueberschreibt-konfiguration). Ausgenommen sind seit dem 24.12.2026 die Kursnamen; die Mailtexte
+fasst der Seed gar nicht mehr an. Semester und Einwilligungstexte legt der Seed dagegen nur an.
 
 ### Audit-Log wirklich append-only
 
@@ -431,9 +432,9 @@ Auswahlgruppen. Die Art.-9-Einwilligung steht zusätzlich im Platzhalter der ver
 Freischalten gibt es eine Live-Ansage, und der Fokus springt dorthin. Die IBAN-Bestätigung steht in Textfarbe
 auf grüner Tönung (ausreichender Kontrast).
 
-Die Absage bei einer Ablehnung verschickt das System **nicht** automatisch — sie hält nur den internen
-Grund fest. Eine Absage an jemanden, der sich für eine Bibelschule beworben hat, formuliert der
-Schulleiter selbst; das war die ausdrückliche Linie im Interview.
+Bei einer Ablehnung geht seit dem 24.12.2026 eine **Absage per Mail** raus (E-37, vorher ausdrücklich nicht).
+Der interne Grund steht nicht darin. Vor dem Ablehnen lässt sich der Text ansehen und die Mail im Einzelfall
+abwählen; ihr Wortlaut steht unter Einstellungen → E-Mails.
 
 **Vor der Entscheidung die Bewerbung lesen** (seit Code-Review 4, M13): `/verwaltung/anmeldungen/[id]`
 („Antworten ansehen“) zeigt die Antworten nach den Abschnitten der verwendeten Formularfassung, mit den
@@ -469,6 +470,34 @@ blockiert.
 
 Der Seed zieht Beschriftung, Grenzen und Einheit bei jedem Start nach, **überschreibt aber nie den
 eingestellten Wert** — was der Betrieb gesetzt hat, darf ein Deployment nicht zurückdrehen.
+
+### Automatische Mails: Standardtext im Code, Anpassung in der Datenbank
+
+Unter Einstellungen → E-Mails stehen alle 19 Mails, die das Portal von selbst verschickt, nach Vorgang geordnet und
+gefiltert (Anmeldung und Aufnahme, Semesterwechsel, Zugang, Persönliche Daten). Recht: `MAIL_VORLAGEN_BEARBEITEN`
+(Schulleitung, Administrator). Je Mail: Betreff und Text mit Platzhaltern, Vorschau mit Beispieldaten, Testmail an die
+eigene Adresse, Kopie und Antwortadresse, bei Mails an die Schule die empfangenden Rollen, An/Aus, zurück zum Standard.
+
+- **`src/lib/mail-vorlagen.ts`** ist der Katalog (ohne Datenbank): Standardtext, Anlass, Empfänger, Platzhalter und die
+  Prüfung einer Eingabe (`pruefeAnpassung`). Eine neue Mail entsteht hier und nirgends sonst.
+- **`mail_anpassungen`** hält nur Abweichungen. Keine Zeile = Standard; wer alles zurückstellt, löscht die Zeile. Ein
+  Deploy ändert deshalb nie einen Text der Schule, verbesserte Standardtexte kommen trotzdem an.
+- **`versendeVorlage`** (`mail-vorlagen-io.ts`) und `sendeAnRollen` (`verteiler.ts`) sind die einzigen Wege hinaus. Eine
+  Anpassung, die nicht mehr passt (etwa ein weggefallener Platzhalter), sperrt niemanden aus: Dann geht der Standardtext
+  raus, und die Liste zeigt „Text prüfen“.
+- **Abschaltbar sind sechs Mails** (Eingangsbestätigung, Zusage, Absage und drei Hinweise an die Schule). Die übrigen
+  tragen einen Link, warnen den Kontoinhaber oder stehen nirgends sonst; warum, sagt `immerAn` je Mail. Mails mit
+  persönlichem Link gehen nie in Kopie, und ihr Link muss im Text bleiben.
+- Kopien sind eigene Mails; die Person sieht deren Adressen nicht. Testmails tragen `[TEST]` und zählen weder als
+  Versand der Vorlage noch als „nicht zugestellt“ (`src/lib/versandprotokoll.ts`).
+
+### Später dazugekommen: ab wann die Abende zählen
+
+`Teilnahme.dabeiAb` (Kalendertag, `null` = von Anfang an). Die eine Regel ist `terminZaehlt` in `src/lib/stundenplan.ts`:
+Ein Abend vor diesem Tag zählt nur, wenn die Person dort schon als anwesend erfasst ist. Aufnahme, Einzelübernahme und
+Wiederaufnahme setzen den Tag selbst (`dabeiAbBeiEintritt`), sobald im Semester schon ein Abend war. Die
+**Sammelübernahme setzt ihn nicht**: Sie trägt Leute nach, die von Anfang an da waren. Ändern: Akte → Semester →
+„Beginn ändern“ bzw. „Später dazugekommen?“ (`SEMESTER_VERWALTEN`).
 
 ### Ermäßigungen: kein Prozentsatz im Code
 
@@ -776,7 +805,7 @@ nach (409 statt Überschreiben).
 
 In `/meine-daten` → „Meine Anwesenheit" sieht jeder Teilnehmer je Semester **seine eigene Quote** — die
 Prüfungsberechtigung hängt an der 80-%-Schwelle, bisher sah nur die Verwaltung die Zahl. Gemessen wird
-über **alle Abende des Semesters** (Modell A), nicht nur die schon erfassten, mit drei Zuständen:
+über **alle Abende des Semesters** (Modell A; bei später Dazugekommenen ab ihrem ersten Tag), nicht nur die schon erfassten, mit drei Zuständen:
 **Erfüllt** (schon genug Teilnahmen — nicht mehr verlierbar), **Noch offen** (mit Klartext „Es dürfen noch
 N Abende fehlen.“) und **Nicht mehr erreichbar**. Ein noch **nicht erfasster** vergangener Abend zählt
 bewusst als *offen*, nicht als Fehltag: Die Erfassung passiert im Betrieb oft verspätet, ein Abend ohne

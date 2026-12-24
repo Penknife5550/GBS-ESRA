@@ -184,6 +184,14 @@ Einwilligung liegt vor), als Verwaltung ausgeblendet; „Akte öffnen“ führt 
 erscheint unten eine Kurzmeldung, der Stand springt von selbst auf „Angenommen“, und der Kasten „Jetzt dran“ bietet
 die nächste Anmeldung an, falls es noch eine gibt.
 
+**B1a · Eine Anmeldung ablehnen.**
+„Diese Person könnt ihr leider nicht aufnehmen. Sag ihr ab.“ — Ist vor dem Klick klar, dass eine Mail rausgeht und
+was darin steht? Ist klar, dass der Grund intern bleibt?
+
+**B1b · Den Text einer Mail ändern.**
+„In der Zusage soll ein Satz zum ersten Abend stehen. Ändere das und schau dir das Ergebnis an, bevor es jemand
+bekommt.“ — Findet sie Verwaltung → Einstellungen → E-Mails, den Filter und die Testmail?
+
 **B2 · Die Teilnehmerliste ansehen und als Excel herunterladen.**
 Erwartung: Die eben aufgenommene Person steht in der Liste; die heruntergeladene Datei enthält die
 Teilnehmer, aber **keine IBAN**.
@@ -300,7 +308,7 @@ Zusammengetragen aus [`UEBERGABE.md`](UEBERGABE.md). Der Laientest ist nur der e
 
 ### Inhalt und Daten
 - [ ] Laientest durchgeführt, Blocker-Findings behoben
-- [ ] Durchstich gegen das gebaute Image grün (Soll 885) und `npm run pruefen:db` grün — zuletzt am 24.12.2026,
+- [ ] Durchstich gegen das gebaute Image grün (Soll 899) und `npm run pruefen:db` grün — zuletzt am 24.12.2026,
   siehe [`UEBERGABE.md`](UEBERGABE.md)
 - [ ] Handprüfungen aus Teil 5 erledigt
 - [ ] Mindestens **ein Semester** in der Produktivdatenbank angelegt und als laufend gesetzt (bei leerer

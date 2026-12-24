@@ -13,7 +13,42 @@ Fachliche Fragen beantwortet [`../1_Bauplan.html`](../1_Bauplan.html), technisch
 
 ---
 
-## Neuester Stand (24.12.2026, nachts): Oberfläche wie im HR-Portal, „Klarer Weg“
+## Neuester Stand (24.12.2026, vormittags): Mailtexte in den Einstellungen und fünf Entscheidungen
+
+Antworten des Projektverantwortlichen auf die offenen Fragen (E-33 bis E-38 im Bauplan), umgesetzt auf dem Branch
+`claude/dazzling-dirac-of6kbd`. **Merge nach `main` und Deploy stehen aus.**
+
+| Entscheidung | Umsetzung |
+|---|---|
+| Mails je Vorgang anpassbar, wie im HR-Portal | Einstellungen → E-Mails: 19 Mails, Filter je Vorgang, Suche, Vorschau, Testmail, Empfänger, An/Aus, Standardtext. Aufbau im [README](README.md), „Automatische Mails“. |
+| Absage bei Ablehnung | Mail `ANMELDUNG_ABGELEHNT`, ohne den internen Grund, im Einzelfall abwählbar. |
+| „Angenommen“ → „Aktiv“ | `aktiviereAngenommene` (`src/lib/ueberleitung.ts`), im Worker und im Cron nach der Abmeldung ohne Rückmeldung. Je Person und Semester einmal; eine Umstellung von Hand gewinnt. |
+| Frühere Abende zählen nicht | `Teilnahme.dabeiAb`, Regel `terminZaehlt`. Aufbau im README, „Später dazugekommen“. |
+| Kurse benennt die Schulleitung | Einstellungen → Kurse, neues Recht `KURSE_BEARBEITEN`. Der Seed fasst Kursnamen nicht mehr an. |
+| Semester erinnert nur | keine Änderung |
+
+**Zwei Migrationen** (`20261224100000_mail_anpassungen`, `20261224110000_teilnahme_dabei_ab`), beide nur ergänzend; geprüft
+auf leerer Datenbank und auf dem Stand davor.
+
+**Beim Umbau gefunden:** Der Seed überschrieb die Mailtexte bei jedem Containerstart; eine Änderung in der Datenbank hätte
+keinen Deploy überlebt. Die Schulleitung kam bisher gar nicht in die Einstellungen (jetzt: E-Mails und Kurse; die
+technischen Werte bleiben beim Administrator). Der Hinweis auf eine neue Anmeldung nannte „SCHUELER“ statt „Schüler“.
+
+**Geprüft:** `npm run pruefen` **1902 in 25 Skripten**, `pruefen:db` 19 + 18 + 83 + 30, Image-Build, Durchstich **899/899**
+(neu: Abschnitt 53). Dazu im Browser durchgespielt, 1280 und 390 px: filtern, suchen, Text ändern, Platzhalter, Testmail,
+speichern, ausschalten, zurücksetzen, ablehnen mit und ohne Mail, Kurs umbenennen, Aufnahme mitten im Semester samt
+Stundenplan, Dozenten- und Teilnehmersicht. Das Image baute wieder auf `node:24-bookworm` statt Alpine auf.
+
+**Offen:**
+
+- **Nach dem Deploy:** Die Schulleitung liest einmal die Absage und die Zusage unter Einstellungen → E-Mails und gibt den
+  gleichnamigen Kursen („Dogmatik“, „NT-Bibelkunde & -Zeitgeschichte“) eigene Namen, vor den ersten Abschlusszeugnissen.
+- **Schon laufende Fälle:** `dabeiAb` ist im Bestand leer. Wer in diesem Semester später dazukam, bekommt den Tag in der
+  Akte von Hand („Später dazugekommen?“).
+- `email_vorlagen` ist ohne Nutzer und bleibt nur für einen Rückweg stehen; mit der nächsten Migration entfernen.
+- Die Mails bleiben reine Textmails (kein Logo, keine Formatierung), anders als im HR-Portal.
+
+## Stand 24.12.2026, nachts: Oberfläche wie im HR-Portal, „Klarer Weg“
 
 Auftrag des Projektverantwortlichen vom 23.12.: UI und UX des CREDO HR-Portals mit dem „klaren Weg“ übernehmen;
 Ziel ist, immer zu wissen, was der nächste Schritt ist (E-32 im Bauplan). Alle Seiten sind umgestellt: Verwaltung,
@@ -65,13 +100,8 @@ Schulleitung, Verwaltung, Administrator, Dozent und Teilnehmer, und durchgespiel
 Ablehnen, Überleitung starten, Semester umstellen, Anwesenheit erfassen, Abrechnen, Zeugnisse ausstellen. Das Image baute wie
 am 23.12. auf `node:24-bookworm` statt Alpine auf.
 
-**Offen (Schule bzw. Projektverantwortlicher):**
+**Offen** (die drei Fragen zu Semesterwechsel, „Aktiv“ und früheren Abenden sind entschieden, siehe oben):
 
-- Soll das Semester sich zum Beginn von selbst umstellen? Heute erinnert das Portal, umstellen muss ein Mensch.
-- Soll „Angenommen“ zu Semesterbeginn von selbst „Aktiv“ werden? Heute stellt das jemand von Hand um; gezählt werden
-  beide gleich.
-- Wer mitten im Semester aufgenommen wird, macht die Anwesenheit aller zurückliegenden Abende wieder „offen“
-  (`offeneErfassung`: erfasst < gesamt). Altes Verhalten, fällt aber jetzt auf, weil „Heute“ es als Nächstes nennt.
 - Die Testanleitung der Schulleitung liegt nicht im Repo; ihre Klickwege passen nach dem Deploy nicht mehr überall.
 
 ## Stand 23.12.2026: Testrückmeldung der Schulleitung eingearbeitet
@@ -103,9 +133,7 @@ sudo docker exec gbs-db psql -U gbs -d gbs_campus -c "select id, email from pers
 **Offen aus der Rückmeldung (Schule fragen):**
 
 - Zeugnis-Layout abnehmen. Logo oder Siegel fehlen: Es gibt keine Datei, und `pdf.ts` kann noch keine Bilder.
-- Im Kursraster heißen drei Kurse gleich „Dogmatik“ und zwei gleich „NT-Bibelkunde & -Zeitgeschichte“
-  (`prisma/kursraster-definition.ts`). Auf dem Abschlusszeugnis stehen sie ununterscheidbar untereinander.
-- Absage-Mail bei abgelehnter Anmeldung (siehe unten): Die Rückmeldung sagt dazu nichts.
+- Gleichnamige Kurse und Absage-Mail: entschieden am 24.12.2026, siehe oben.
 
 ## Stand 19.12.2026: in Betrieb, Mailversand über die Einstellungen
 
@@ -127,8 +155,7 @@ sudo docker exec gbs-db psql -U gbs -d gbs_campus -c "select id, email from pers
   - [`../12_Datenmodell.html`](../12_Datenmodell.html): Übersicht aller Tabellen nach Modulen, kommt mit P6
     nach `main`.
   - Branch `feat/oberflaeche`: am 23.12.2026 in den Arbeitsbranch übernommen, siehe „Neuester Stand“.
-  - Absage-Mail bei abgelehnter Anmeldung: Heute geht bei einer Ablehnung keine Mail hinaus. Entscheidung nach
-    der Rückmeldung der Schulleitung.
+  - Absage-Mail bei abgelehnter Anmeldung: entschieden am 24.12.2026, siehe oben.
 
 ## Stand 15.12.2026 (überholt): Inbetriebnahme — damals fehlte SMTP
 
@@ -421,7 +448,7 @@ rotes Prüfskript bricht ihn also ab.
 bash scripts/durchstich.sh > /tmp/durchstich.log 2>&1; echo "Exit: $?"
 ```
 
-Soll: **885 Prüfungen, 0 fehlgeschlagen** (seit 23.12.2026; davor 884, 880, 850, 787 und 766). Abschnitt 52 braucht
+Soll: **899 Prüfungen, 0 fehlgeschlagen** (seit 24.12.2026; davor 885, 884, 880, 850, 787 und 766). Abschnitt 52 braucht
 zusätzlich das Image `axllent/mailpit:v1.35.1` und freie Ports 2525, 18025 und 3103. Voraussetzungen: die Dev-Datenbank auf Port 5434 **ohne eigene
 Zeitzone** (sie rechnet in UTC wie die Produktion; Abschnitt 0 prüft das zusammen mit der Container-Zeitzone
 und legt alle Daten relativ zum heutigen Berliner Kalendertag an) und das Image `gbs-campus-test:local`.
@@ -551,7 +578,7 @@ Datum, Bezeichnung, Lehrjahr/Halbjahr dem Betrieb und überleben jeden Neustart,
 `/verwaltung/semester` (das Kürzel ist nach dem Anlegen fest). Einwilligungstexte legt der Seed nur an; weicht
 eine Fassung in der Datenbank vom Seed ab, schreibt er eine **WARNUNG** ins Log und ändert nichts. Weiterhin
 bei jedem Start nachgezogen werden Statusschalter, Rechtematrix (aus `RECHT` in `src/lib/constants.ts`),
-Mailvorlagen, Kursraster und die Beschreibung der Einstellungen (offene Entscheidung
+Kursraster (ohne die Kursnamen) und die Beschreibung der Einstellungen (offene Entscheidung
 ARCH-seed-ueberschreibt-konfiguration). Deshalb wirken die neuen Vorlagen-Betreffs ohne Namen, der neue Text
 von `BANKVERBINDUNG_GEAENDERT` und die Beitragsbeschreibung „Wird derzeit nicht eingezogen.“ nach dem nächsten
 Container-Start von selbst; der Altbestand im Versandprotokoll ist durch die Migration
@@ -616,8 +643,8 @@ gibt `<LadeHinweis />` (`useLinkStatus`) in Listen und Seitenkopf; weitere Links
 `<Link>` setzen. **Die Fehlerseite zeigt jetzt einen Fehlercode** (`digest`), wenn es einen gibt. Wer einen
 Fehler meldet, nennt ihn; der Betrieb findet ihn im Server-Log (`docker compose logs app`).
 
-**Rechte ohne Funktion.** Der Seed legt die Rechte aus `RECHT` an; vier tragen „(noch ohne Funktion)“:
-`MAIL_VERTEILER_SENDEN`, `MAIL_VORLAGEN_BEARBEITEN`, `FINANZ_DATEN_LESEN`, `IMPERSONATION`. Die Prüfung
+**Rechte ohne Funktion.** Der Seed legt die Rechte aus `RECHT` an; drei tragen „(noch ohne Funktion)“:
+`MAIL_VERTEILER_SENDEN`, `FINANZ_DATEN_LESEN`, `IMPERSONATION`. Die Prüfung
 erzwingt das Entfernen der Kennzeichnung, sobald eine Route eines davon prüft.
 
 ### Löschkonzept: Umfang und Grenzen der Anonymisierung
@@ -931,20 +958,21 @@ ins Image wandert).
 | Skript | Soll | Skript | Soll |
 |---|---:|---|---:|
 | formularlogik | 66 | honorar | 68 |
-| semesterlogik | 187 | honorar-abrechnung | 70 |
+| semesterlogik | 189 | honorar-abrechnung | 70 |
 | eigene-daten | 85 | benutzerverwaltung | 97 |
 | passwort | 38 | anonymisierung | 47 |
 | auskunft | 55 | herkunft | 42 |
 | beitrag | 16 | anmeldung-antworten | 58 |
-| faecher | 17 | betrieb | 136 |
-| stundenplan | 45 | anmelde-schutz | 52 |
+| faecher | 24 | betrieb | 137 |
+| stundenplan | 60 | anmelde-schutz | 52 |
 | quote-schueler | 53 | mailversand | 168 |
-| leistung | 67 | navigation | 39 |
+| leistung | 67 | navigation | 44 |
 | zeugnis | 195 | heute | 65 |
-| selbstbestaetigung | 15 | klarer-weg | 130 |
-| | | **`npm run pruefen` gesamt** | **1811 in 24 Skripten** |
-| | | `npm run pruefen:db` (einstellungen + auskunft-db + mailversand-db) | 19 + 18 + 83 |
-| | | `bash scripts/durchstich.sh` | **885** |
+| selbstbestaetigung | 15 | klarer-weg | 133 |
+| mail-vorlagen | 58 | | |
+| | | **`npm run pruefen` gesamt** | **1902 in 25 Skripten** |
+| | | `npm run pruefen:db` (einstellungen + auskunft-db + mailversand-db + mail-vorlagen-db) | 19 + 18 + 83 + 30 |
+| | | `bash scripts/durchstich.sh` | **899** |
 
 `pruefe-stundenplan.ts` muss in Europe/Berlin laufen (Abschnitt 8 prüft feste UTC-Zeitpunkte über die
 Zeitumstellung) und wird in UTC absichtlich rot; `pruefe-alle.ts` setzt die Zeitzone je Skript selbst. Jedes
@@ -963,7 +991,7 @@ Fix-Runden; die Empfehlung ist ein Vorschlag, keine Festlegung.
 | E1-iban-freigabesperre | Reicht nach einem IBAN-Wechsel die Hinweis-Mail? | Freigabe zeigt „Bankverbindung seit letzter Abrechnung geändert“ und verlangt eine Bestätigung (Rückruf) |
 | AUTH-serverseitiger-widerruf | Ein kopiertes Sitzungscookie bleibt bis Max-Age gültig. | Knopf „Überall abmelden“ in „Meine Daten“ |
 | E-betrieb-migrationsdienst | Eigentümer-Passwort ganz aus dem App-Container nehmen? | eigener Init-Dienst `migrate`, `app` nur mit `gbs_app` (macht `gbs_app` zur Pflicht); danach Abschnitt 49 umdrehen |
-| E3-rechte-ohne-funktion | Vier Rechte ohne Prüfstelle | behalten und kennzeichnen (umgesetzt); über das Entfernen von `IMPERSONATION` vor dem GoLive entscheiden |
+| E3-rechte-ohne-funktion | Drei Rechte ohne Prüfstelle | behalten und kennzeichnen (umgesetzt); über das Entfernen von `IMPERSONATION` vor dem GoLive entscheiden |
 | E5-ipv6-praefix | IPv6-Anschluss als /64 | /64 belassen |
 | ERR-anmeldelink-ip-drossel, PER-ip-drossel-anmeldelink | Der Anmeldelink der Verwaltung zählt gegen das IP-Kontingent des Büros (am Semesterstart drohen 429). | eigenes Kontingent je Akteur bzw. IP-Drossel für den Verwaltungsweg aussetzen |
 | **Datenschutz** | | |
@@ -979,7 +1007,7 @@ Fix-Runden; die Empfehlung ist ein Vorschlag, keine Festlegung.
 | BETR-einwilligung-tippfehler | Einwilligungstexte v1 mit „fuer“/„ausdruecklich“ | **erledigt 27.09.:** Fassung 2 korrigiert, Fassung 1 abgelöst |
 | E2-personenname-im-seitentitel | Name der Person im Tab-Titel? | nein, feste Titel beibehalten (umgesetzt) |
 | **Betrieb und Architektur** | | |
-| ARCH-seed-ueberschreibt-konfiguration | Seed überschreibt Statusschalter, Rechtematrix, Vorlagen, Raster; Kommentare versprechen Änderbarkeit. | jetzt Kommentare korrigieren (Code-Konfiguration offiziell), mit einem Editor „Seed nur anlegen“ |
+| ARCH-seed-ueberschreibt-konfiguration | Seed überschreibt Statusschalter, Rechtematrix, Raster (Mailtexte und Kursnamen seit 24.12.2026 nicht mehr); Kommentare versprechen Änderbarkeit. | jetzt Kommentare korrigieren (Code-Konfiguration offiziell), mit einem Editor „Seed nur anlegen“ |
 | ARCH-status-schalter-tot | `anwesenheitZaehlt`/`beitragLaeuft` werden nicht gelesen; ANGENOMMEN zählt entgegen dem Schalter. | Schalter nutzen (Verhalten gleich), `beitragLaeuft` kommentieren |
 | PERF-belegdaten-ungebunden | Was soll der Satz-Beleg dokumentieren? | nur die Abende, deren Betrag dieser Satz bestimmt |
 | E-betrieb-pdf-nichtlateinische-schrift | Kyrillisch/Griechisch im PDF als „?“ | belassen, lateinische Ausweisschreibweise erfassen |
@@ -1077,10 +1105,10 @@ eine eigene Soll-Zahl. Seit Code-Review 4 führt schon `docker build --target bu
 docker build -t gbs-campus-test:local . > /tmp/build.log 2>&1 && bash scripts/durchstich.sh
 ```
 
-Soll (Stand 24.12.2026): **885 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
+Soll (Stand 24.12.2026): **899 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
 (`docker start gbs-campus-db-dev`, ohne eigene Zeitzone, also UTC) und legt sich darin eine eigene Datenbank
 `gbs_durchstich` an. Für den Mailversand (Abschnitt 52) startet er Mailpit (`axllent/mailpit:v1.35.1`). Auch
-er zählt gegen eine Soll-Zahl (`SOLL=885` am Skriptende) — beim Ergänzen einer
+er zählt gegen eine Soll-Zahl (`SOLL=899` am Skriptende) — beim Ergänzen einer
 Prüfung mit anheben. Seit M19 ist er kalenderunabhängig und läuft an jedem Tag gleich.
 
 Drei Prüfungen sind maschinenabhängig und können auf einer belasteten Maschine ausschlagen: die
@@ -1323,7 +1351,7 @@ Nicht neu aufrollen — sie sind begründet und im Bauplan dokumentiert.
 | **Material bleibt in Teams** | Zweimal im Interview bestätigt. Keine Materialplattform in 0.1 oder 0.2. |
 | **Formular-Builder wird gebaut** | Steht wörtlich im Interview. War kurzzeitig gestrichen — die Streichung beruhte auf einer zu engen Lesart und ist zurückgenommen. |
 | **Ehepartner-Rabatt 50 %** | Existiert. Als konfigurierbare Tabelle umgesetzt, nicht als fest verdrahteter Satz. |
-| **Keine automatische Absage-Mail** | Eine Absage an jemanden, der sich für eine Bibelschule beworben hat, formuliert der Schulleiter selbst. |
+| **Absage-Mail bei Ablehnung** (seit 24.12.2026, vorher bewusst keine) | Der Projektverantwortliche hat neu entschieden (E-37). Den Text pflegt die Schulleitung, der interne Grund bleibt intern, im Einzelfall abwählbar. |
 | **Anonymisierung erfasst auch Zeugnis-Snapshots** (27.09.2026) | Name und Geburtsdatum werden überschrieben, das Zeugnis bleibt als namenloser Nachweis. Name + Bibelschule ist eine Angabe mit Art.-9-Bezug. |
 | **„Bin raus“ / keine Rückmeldung meldet die Teilnahme ab, nicht die Person** (27.09.2026) | Ein Semester auszusetzen ist kein Abbruch. Gespeichert an der Teilnahme, alle Semesterlisten filtern mit `TEILNAHME_ZAEHLT`. |
 | **ABSOLVENT ist kein Endzustand** (27.09.2026) | Absolventen brauchen den Zugang für Abschlusszeugnis und eigene Daten; sie zählen nicht als aktiv und bekommen keine Automatik-Mails. |
