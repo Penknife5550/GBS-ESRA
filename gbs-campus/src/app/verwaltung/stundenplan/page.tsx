@@ -4,8 +4,9 @@ import { prisma } from "@/lib/db";
 import { hatRecht, ladeMitRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { tagKurz } from "@/lib/datum";
+import { deutscherTag } from "@/lib/semester";
 import { zahl } from "@/lib/einstellungen";
-import { quoteJeTeilnahme, terminText } from "@/lib/stundenplan";
+import { nochNichtDabei, quoteJeTeilnahme, terminText } from "@/lib/stundenplan";
 import { terminVergangen } from "@/lib/selbstbestaetigung";
 import { ladeDozenten } from "@/lib/honorar-io";
 import { PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
@@ -89,7 +90,7 @@ export default async function StundenplanSeite({
     prisma.teilnahme.findMany({
       where: { semesterId: semester.id, ...TEILNAHME_ZAEHLT, person: PERSON_ZAEHLT_AKTIV },
       orderBy: [{ person: { nachname: "asc" } }, { person: { vorname: "asc" } }],
-      select: { id: true, person: { select: { vorname: true, nachname: true } } },
+      select: { id: true, dabeiAb: true, person: { select: { vorname: true, nachname: true } } },
     }),
     prisma.kurseinheit.findMany({
       where: {
@@ -112,6 +113,7 @@ export default async function StundenplanSeite({
   const teilnehmer = teilnehmerRoh.map((t) => ({
     teilnahmeId: t.id,
     name: `${t.person.nachname}, ${t.person.vorname}`,
+    dabeiAb: t.dabeiAb,
   }));
   const kurseinheiten = kurseinheitenRoh.map((k) => ({ id: k.id, label: `${k.fach.bezeichnung} — ${k.titel}` }));
   const anwesenheit: Record<string, Record<string, string>> = {};
@@ -126,7 +128,9 @@ export default async function StundenplanSeite({
     nummer: abend.nummer,
     markierung: abend.markierung,
     pause: abend.pauseDavor > 0 ? pauseText(abend.pauseDavor) : null,
-    einheiten: abend.einheiten.map((t) => ({
+    einheiten: abend.einheiten.map((t) => {
+      const nichtDabei = nochNichtDabei(t, teilnehmer, anwesenheit);
+      return {
       id: t.id,
       text: terminText(t.beginn),
       kurz: tagKurz(t.beginn),
@@ -142,19 +146,22 @@ export default async function StundenplanSeite({
         : null,
       stand: einheitStand({
         vergangen: terminVergangen(t.beginn, jetzt),
-        erfasst: teilnehmer.filter((p) => anwesenheit[t.id]?.[p.teilnahmeId]).length,
-        gesamt: teilnehmer.length,
+        erfasst: teilnehmer.filter((p) => !nichtDabei.includes(p.teilnahmeId) && anwesenheit[t.id]?.[p.teilnahmeId]).length,
+        gesamt: teilnehmer.length - nichtDabei.length,
       }),
       kommend: !terminVergangen(t.beginn, jetzt),
-    })),
+      nichtDabei,
+      };
+    }),
   }));
 
   // Modell A wie in Personen- und Schüler-Akte: Teilnahmen der vergangenen
-  // Abende gegen ALLE Abende des Semesters (eine Quote, nicht drei).
-  const quotenAbende = termineRoh.map((t) => ({ id: t.id, istVergangen: terminVergangen(t.beginn, jetzt) }));
+  // Abende gegen ALLE Abende des Semesters, die für die Person zählen (eine Quote,
+  // nicht drei).
+  const quotenAbende = termineRoh.map((t) => ({ id: t.id, beginn: t.beginn, istVergangen: terminVergangen(t.beginn, jetzt) }));
   const quoten = teilnehmer.map((t) => ({
     ...t,
-    quote: quoteJeTeilnahme(quotenAbende, anwesenheit, t.teilnahmeId, schwelle),
+    quote: quoteJeTeilnahme(quotenAbende, anwesenheit, t, schwelle),
   }));
 
   return (
@@ -169,7 +176,7 @@ export default async function StundenplanSeite({
           />
         }
         abende={abende}
-        teilnehmer={teilnehmer}
+        teilnehmer={teilnehmer.map(({ teilnahmeId, name }) => ({ teilnahmeId, name }))}
         kurseinheiten={kurseinheiten}
         dozenten={dozenten}
         anwesenheit={anwesenheit}
@@ -194,7 +201,7 @@ export default async function StundenplanSeite({
                   >
                     <span className="truncate text-sm text-ink">{z.name}</span>
                     <span className="col-start-1 row-start-2 text-sm text-ink-2 sm:col-start-2 sm:row-start-1">
-                      {`${z.quote.teilgenommen} teilgenommen · ${z.quote.versaeumt} versäumt`}
+                      {`${z.quote.teilgenommen} teilgenommen · ${z.quote.versaeumt} versäumt${z.dabeiAb ? ` · dabei ab ${deutscherTag(z.dabeiAb)}` : ""}`}
                     </span>
                     <span className="col-start-2 row-span-2 row-start-1 flex items-center gap-2 sm:col-start-3 sm:row-span-1">
                       {/* QuoteChip: Zeichen + „X/Y" mit Tint, Text in Vordergrundfarbe

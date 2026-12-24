@@ -5,6 +5,7 @@ import { pruefeZugriff } from "@/lib/berechtigung";
 import { protokolliere } from "@/lib/audit";
 import { erfolg, fehler } from "@/lib/api";
 import { RECHT } from "@/lib/constants";
+import { dabeiAbBeiEintritt } from "@/lib/stundenplan-io";
 
 const schema = z.object({ teilnahmeId: z.string().uuid() });
 
@@ -35,7 +36,9 @@ export async function POST(request: NextRequest) {
     select: {
       abgemeldetAm: true,
       abmeldeGrund: true,
+      semesterId: true,
       semester: { select: { code: true } },
+      _count: { select: { anwesenheiten: true } },
       person: { select: { status: { select: { istAktiv: true, bezeichnung: true } } } },
     },
   });
@@ -53,7 +56,13 @@ export async function POST(request: NextRequest) {
   const jetzt = new Date();
   const gesetzt = await prisma.teilnahme.updateMany({
     where: { id: teilnahmeId, abgemeldetAm: { not: null } },
-    data: { abgemeldetAm: null, abmeldeGrund: null, bestaetigtAm: jetzt },
+    data: {
+      abgemeldetAm: null,
+      abmeldeGrund: null,
+      bestaetigtAm: jetzt,
+      // Wer bis dahin an keinem Abend erfasst war, kommt jetzt erst dazu.
+      ...(teilnahme._count.anwesenheiten === 0 ? { dabeiAb: await dabeiAbBeiEintritt(prisma, teilnahme.semesterId, jetzt) } : {}),
+    },
   });
   if (gesetzt.count !== 1) return fehler("Diese Teilnahme wurde gerade schon wieder aufgenommen.", 409);
 

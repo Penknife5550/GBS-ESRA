@@ -11,7 +11,7 @@
 
 import { prisma } from "@/lib/db";
 import { ladeEigeneDozentTermine } from "@/lib/stundenplan-io";
-import { offeneErfassung } from "@/lib/stundenplan";
+import { nochNichtDabei, offeneErfassung } from "@/lib/stundenplan";
 import { berlinerTag, tagKurz, uhrzeit } from "@/lib/datum";
 import { kurzThema, tagMitName } from "@/app/meine-daten/abend-text";
 import type { ErfassAbend, ErfassGruppe } from "./stundenplan-dozent";
@@ -73,7 +73,10 @@ export async function ladeDozentUebersicht(dozentId: string, jetzt: Date): Promi
       if (!d) return [];
       // Zähler und Nenner aus derselben Menge (aktive, zählende Teilnahmen) —
       // wie bisher in der Liste des Dozenten.
-      const erfasst = g.teilnehmer.filter((tn) => g.anwesenheit[t.id]?.[tn.teilnahmeId]).length;
+      // Wer erst später dazukam, gehört nicht dazu.
+      const nichtDabei = nochNichtDabei(t, g.teilnehmer, g.anwesenheit);
+      const dabei = g.teilnehmer.filter((tn) => !nichtDabei.includes(tn.teilnahmeId));
+      const erfasst = dabei.filter((tn) => g.anwesenheit[t.id]?.[tn.teilnahmeId]).length;
       const abend: KartenAbend = {
         id: t.id,
         tag: tagKurz(d.beginn),
@@ -83,11 +86,12 @@ export async function ladeDozentUebersicht(dozentId: string, jetzt: Date): Promi
         kurzThema: kurzThema(d.thema),
         istVergangen: t.istVergangen,
         erfasst,
-        gesamt: g.teilnehmer.length,
+        gesamt: dabei.length,
+        nichtDabei,
         beginn: d.beginn,
         tagMitName: tagMitName(d.beginn),
         thema: d.thema?.trim() || null,
-        teilnehmer: g.teilnehmer.length,
+        teilnehmer: dabei.length,
         selbst: (selbstVon.get(t.id) ?? []).length,
       };
       kartenAbende.push(abend);
@@ -95,7 +99,7 @@ export async function ladeDozentUebersicht(dozentId: string, jetzt: Date): Promi
     });
     return {
       titel: g.semesterBezeichnung,
-      teilnehmer: g.teilnehmer,
+      teilnehmer: g.teilnehmer.map(({ teilnahmeId, name }) => ({ teilnahmeId, name })),
       anwesenheit: g.anwesenheit,
       selbst: Object.fromEntries(g.termine.map((t) => [t.id, selbstVon.get(t.id) ?? []])),
       abende: abende.map(alsListenAbend),
@@ -147,5 +151,6 @@ function alsListenAbend(a: KartenAbend): ErfassAbend {
     istVergangen: a.istVergangen,
     erfasst: a.erfasst,
     gesamt: a.gesamt,
+    nichtDabei: a.nichtDabei,
   };
 }

@@ -343,6 +343,13 @@ model Teilnahme {
   /// `20260927110000_teilnahme_rueckmeldung`).
   abmeldeGrund String?
 
+  /// Erster Unterrichtstag, der fuer diese Person zaehlt; NULL = von Anfang an.
+  /// Gesetzt, wer erst waehrend des Semesters dazukommt: Fruehere Abende gelten
+  /// dann weder als versaeumt noch als nicht erfasst (Entscheidung vom
+  /// 24.12.2026). Nicht aus `erstelltAm` ableiten — Teilnahmen werden auch
+  /// nachtraeglich angelegt. Regel: `terminZaehlt` in src/lib/stundenplan.ts.
+  dabeiAb DateTime? @db.Date
+
   erstelltAm DateTime @default(now())
 
   anwesenheiten Anwesenheit[]
@@ -1221,8 +1228,13 @@ model RateLimit {
 // Kommunikation — M5
 // =============================================================================
 
+/// ABGELOEST seit Migration 27 (12/2026): Die Texte stehen im Mailkatalog
+/// (src/lib/mail-vorlagen.ts), Anpassungen in `mail_anpassungen`. Kein Code liest
+/// oder schreibt diese Tabelle mehr. Sie bleibt genau ein Release lang stehen,
+/// damit ein Ruecksprung auf das vorige Image moeglich ist (dessen Seed schreibt
+/// sie, und ohne sie kaeme dort kein Anmeldelink heraus); danach entfernen.
 model EmailVorlage {
-  code         String  @id // ANMELDUNG_EINGEGANGEN, ANMELDUNG_ANGENOMMEN, MAGIC_LINK, ...
+  code         String  @id
   bezeichnung  String
   betreff      String
   textMd       String  @db.Text
@@ -1234,6 +1246,36 @@ model EmailVorlage {
   aktualisiertAm DateTime @updatedAt
 
   @@map("email_vorlagen")
+}
+
+/// Was die Schule an einer automatischen Mail geaendert hat (Einstellungen →
+/// E-Mails). Standardtext, Platzhalter und Regeln stehen im Mailkatalog
+/// (src/lib/mail-vorlagen.ts); eine Zeile gibt es nur, wenn etwas davon
+/// abweicht. NULL bzw. leer heisst „wie im Standard“ — so wirkt eine spaetere
+/// Verbesserung des Standards ueberall, wo niemand etwas geaendert hat.
+model MailAnpassung {
+  /// Code aus dem Mailkatalog, bewusst ohne Fremdschluessel: Der Katalog steht im Code.
+  code String @id
+
+  betreff String?
+  text    String? @db.Text
+
+  /// Aus = die Mail geht nicht raus. Fuer Zugangs- und Sicherheitsmails
+  /// wirkungslos (`immerAn` im Katalog).
+  aktiv Boolean @default(true)
+
+  /// Mails an die Schule: welche Rollen sie bekommen. Leer = wie im Katalog.
+  rollen    String[] @default([])
+  /// Mails an die Schule: weitere Empfaenger. Mails an Personen: Kopie dorthin.
+  kopienAn  String[] @default([])
+  /// Mails an Personen: wohin Antworten gehen. NULL = Antwortadresse des Mailversands.
+  antwortAn String?
+
+  aktualisiertAm    DateTime @updatedAt
+  /// Akteur-Id ohne Fremdschluessel, wie in `mail_konfiguration`.
+  aktualisiertVonId String?
+
+  @@map("mail_anpassungen")
 }
 
 enum EmailStatus {

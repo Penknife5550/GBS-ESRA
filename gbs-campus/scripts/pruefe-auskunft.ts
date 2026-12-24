@@ -126,6 +126,7 @@ const daten: AuskunftDaten = {
       bestaetigtAm: null,
       abgemeldetAm: null,
       abmeldeGrund: null,
+      dabeiAb: new Date("2026-11-10T00:00:00Z"),
     },
     {
       semester: "Frühlingssemester 2027",
@@ -134,6 +135,7 @@ const daten: AuskunftDaten = {
       bestaetigtAm: null,
       abgemeldetAm: new Date("2027-01-20T10:00:00Z"),
       abmeldeGrund: "BIN_RAUS",
+      dabeiAb: null,
     },
   ],
   anwesenheiten: [

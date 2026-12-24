@@ -31,12 +31,15 @@ import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { hashToken } from "@/lib/magic-link";
-import { fuelleVorlage, sendeMail } from "@/lib/mailer";
+import { ladeVorlage, versendeVorlage } from "@/lib/mail-vorlagen-io";
 import { zahl } from "@/lib/einstellungen";
 import { protokolliere } from "@/lib/audit";
-import { ABMELDEGRUND, MAIL_VORLAGE } from "@/lib/constants";
+import { ABMELDEGRUND, MAIL_VORLAGE, STATUS } from "@/lib/constants";
+import { SYSTEM_GRUND } from "@/lib/status";
+import { wechsleStatus } from "@/lib/status-io";
 import { PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
 import {
+  alsHeutigerTag,
   deutscherTag,
   erinnerungsFeld,
   erledigteStufenBeiEinladung,
@@ -308,9 +311,7 @@ export async function versendeEinladungen(
   try {
     let gesendet = 0;
     try {
-      const vorlage = await prisma.emailVorlage.findUnique({
-        where: { code: MAIL_VORLAGE.UEBERLEITUNG_EINLADUNG },
-      });
+      const vorlage = await ladeVorlage(MAIL_VORLAGE.UEBERLEITUNG_EINLADUNG);
       const zeitraum = semesterZeitraum(ziel.start, ziel.ende);
       const frist = fristText(ziel.start);
 
@@ -322,22 +323,14 @@ export async function versendeEinladungen(
           frist,
           link: bestaetigungsLink(einladung.token),
         };
-        try {
-          const { gesendet: ok } = await sendeMail({
-            an: einladung.person.email,
-            personId: einladung.person.id,
-            vorlageCode: MAIL_VORLAGE.UEBERLEITUNG_EINLADUNG,
-            betreff: fuelleVorlage(vorlage?.betreff ?? "Sind Sie im {{semester}} dabei?", werte),
-            text: fuelleVorlage(
-              vorlage?.textMd ??
-                "Hallo {{vorname}},\n\nsind Sie im {{semester}} ({{zeitraum}}) dabei? Bitte antworten Sie bis einschließlich {{frist}} über diesen Link:\n\n{{link}}",
-              werte,
-            ),
-          });
-          if (ok) gesendet++;
-        } catch (fehler) {
-          console.error("[UEBERLEITUNG] Einladung fehlgeschlagen für Person", einladung.person.id, fehler);
-        }
+        const { gesendet: ok } = await versendeVorlage({
+          code: MAIL_VORLAGE.UEBERLEITUNG_EINLADUNG,
+          an: einladung.person.email,
+          personId: einladung.person.id,
+          werte,
+          vorlage,
+        });
+        if (ok) gesendet++;
       });
     } catch (fehler) {
       console.error("[UEBERLEITUNG] Einladungsversand abgebrochen:", fehler);
@@ -817,6 +810,73 @@ export async function schliesseRueckmeldungen(jetzt: Date): Promise<AbmeldeBeric
 }
 
 // -----------------------------------------------------------------------------
+// Ab Semesterstart: „Angenommen" wird „Aktiv" (Worker)
+// -----------------------------------------------------------------------------
+
+export type AktivierungsBericht = { semesterCode: string; aktiviert: number };
+
+/**
+ * Wer angenommen ist und im begonnenen Semester steht, ist ab dem ersten Tag
+ * „Aktiv" (Entscheidung vom 24.12.2026) — vorher musste die Schulleitung jede
+ * Akte einzeln umstellen. Das gilt auch für Quereinsteiger, die erst im Lauf des
+ * Semesters angenommen werden.
+ *
+ * Läuft nach `schliesseRueckmeldungen`: Wer dort gerade herausfiel, wird nicht
+ * mehr aktiv. Von Hand gesetzt gewinnt: Stellt jemand die Person danach zurück
+ * auf „Angenommen", wechselt der Lauf sie in diesem Semester nicht noch einmal.
+ *
+ * Ein Audit-Eintrag je Semester statt einem je Person (wie bei der Abmeldung);
+ * in jeder Akte steht der Wechsel im Verlauf.
+ */
+export async function aktiviereAngenommene(jetzt: Date): Promise<AktivierungsBericht[]> {
+  const heute = alsHeutigerTag(jetzt);
+  const semester = await prisma.semester.findMany({
+    where: { start: { lte: heute }, ende: { gte: heute } },
+    select: { id: true, code: true, start: true },
+  });
+
+  const berichte: AktivierungsBericht[] = [];
+  for (const s of semester) {
+    const teilnahmen = await prisma.teilnahme.findMany({
+      where: {
+        semesterId: s.id,
+        ...TEILNAHME_ZAEHLT,
+        person: {
+          statusCode: STATUS.ANGENOMMEN,
+          statusWechsel: { none: { grund: SYSTEM_GRUND.SEMESTER_BEGONNEN, erstelltAm: { gte: s.start } } },
+        },
+      },
+      select: { id: true, personId: true },
+    });
+
+    const aktiviert: string[] = [];
+    for (const t of teilnahmen) {
+      const wechsel = await prisma.$transaction((tx) =>
+        wechsleStatus({
+          personId: t.personId,
+          vonCode: STATUS.ANGENOMMEN,
+          nachCode: STATUS.AKTIV,
+          grund: SYSTEM_GRUND.SEMESTER_BEGONNEN,
+          automatisch: true,
+          tx,
+        }),
+      );
+      if (wechsel.ok) aktiviert.push(t.id);
+    }
+    if (aktiviert.length === 0) continue;
+    berichte.push({ semesterCode: s.code, aktiviert: aktiviert.length });
+    await protokolliere({
+      aktion: "ANGENOMMENE_AKTIVIERT",
+      objektTyp: "Semester",
+      objektId: s.id,
+      quelle: "SYSTEM",
+      nachher: { code: s.code, anzahl: aktiviert.length, teilnahmeIds: aktiviert },
+    });
+  }
+  return berichte;
+}
+
+// -----------------------------------------------------------------------------
 // Erinnerungslauf T-14/-7/-3 (Cron)
 // -----------------------------------------------------------------------------
 
@@ -897,9 +957,7 @@ export async function fuehreErinnerungslauf(jetzt: Date): Promise<ErinnerungBeri
     where: { teilnahmen: { some: OFFENE_EINLADUNG } },
   });
 
-  const vorlage = await prisma.emailVorlage.findUnique({
-    where: { code: MAIL_VORLAGE.UEBERLEITUNG_ERINNERUNG },
-  });
+  const vorlage = await ladeVorlage(MAIL_VORLAGE.UEBERLEITUNG_ERINNERUNG);
 
   const berichte: ErinnerungBericht[] = [];
 
@@ -948,22 +1006,13 @@ export async function fuehreErinnerungslauf(jetzt: Date): Promise<ErinnerungBeri
         frist,
         link: bestaetigungsLink(token),
       };
-      let ok = false;
-      try {
-        ({ gesendet: ok } = await sendeMail({
-          an: t.person.email,
-          personId: t.person.id,
-          vorlageCode: MAIL_VORLAGE.UEBERLEITUNG_ERINNERUNG,
-          betreff: fuelleVorlage(vorlage?.betreff ?? "Erinnerung: Sind Sie im {{semester}} dabei?", werte),
-          text: fuelleVorlage(
-            vorlage?.textMd ??
-              "Hallo {{vorname}},\n\nfür {{semester}} ({{zeitraum}}) fehlt uns noch Ihre Rückmeldung. Bitte antworten Sie bis einschließlich {{frist}} über diesen Link (ältere Links gelten nicht mehr):\n\n{{link}}",
-            werte,
-          ),
-        }));
-      } catch (fehler) {
-        console.error("[UEBERLEITUNG] Erinnerung fehlgeschlagen für Teilnahme", t.id, fehler);
-      }
+      const { gesendet: ok } = await versendeVorlage({
+        code: MAIL_VORLAGE.UEBERLEITUNG_ERINNERUNG,
+        an: t.person.email,
+        personId: t.person.id,
+        werte,
+        vorlage,
+      });
 
       // 2. Erst nach dem Versand: bei Zustellung den Link tauschen. Nicht
       //    zugestellt: nichts tun — die Marke bleibt (Stufe versucht), der alte

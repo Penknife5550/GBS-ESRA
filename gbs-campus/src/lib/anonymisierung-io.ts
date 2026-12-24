@@ -231,6 +231,17 @@ export async function anonymisierePerson(
         await tx.emailVersand.updateMany({ where: { OR: betreffTreffer }, data: { betreff: ANONYM_PLATZHALTER } });
       }
 
+      // Steht die Adresse als Kopie oder Antwortadresse an einer automatischen
+      // Mail (etwa ein früherer Mitarbeiter), bekäme sie weiter Namen und Daten
+      // anderer zugeschickt.
+      const adresse = person.email.toLowerCase();
+      await tx.$executeRaw`
+        UPDATE "mail_anpassungen"
+           SET "kopienAn" = array_remove("kopienAn", ${adresse}),
+               "antwortAn" = NULLIF("antwortAn", ${adresse}),
+               "aktualisiertAm" = ${jetzt}
+         WHERE ${adresse} = ANY("kopienAn") OR "antwortAn" = ${adresse}`;
+
       return {
         anmeldungen: anmeldungen.length,
         zeugnisse: zeugnisse.length,

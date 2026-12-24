@@ -1,11 +1,15 @@
 import { Fragment } from "react";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { hatRecht, ladeMitRecht } from "@/lib/berechtigung";
+import { hatRecht, ladeAngemeldeten } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
+import { gleichnamigeKurse } from "@/lib/faecher";
 import { mailversandUebersicht } from "@/lib/mail-einstellungen-io";
+import { ladeAlleVorlagen } from "@/lib/mail-vorlagen-pflege";
+import { EINSTELLUNGEN_RECHTE } from "@/lib/navigation";
+import { Badge } from "@/components/ui/badges";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
-import { Abschnitt, Gruppe } from "@/components/ui/liste";
+import { Abschnitt, Gruppe, Symbol, Zeile } from "@/components/ui/liste";
 import { EinstellungsFeld } from "./einstellungs-feld";
 import { MailStatusKarte } from "./mailversand/status-karte";
 
@@ -23,30 +27,70 @@ const BEREICH_NAME: Record<string, string> = {
 
 /**
  * Einstellungen wie in den Systemeinstellungen (Oberflächenplan 09/2026): je
- * Bereich eine Gruppe, jede Zeile zeigt den geltenden Wert, geändert wird im
- * Blatt. Die Werte gelten sofort, jede Änderung steht im Protokoll, und die
- * Grenzen prüft der Server.
+ * Bereich eine Gruppe. Jeder sieht nur, was er ändern darf: Mailtexte und Kurse
+ * die Schulleitung, Werte und Mailversand die Administration.
+ *
+ * Die Werte zeigen in jeder Zeile, was gilt; geändert wird im Blatt. Sie gelten
+ * sofort, jede Änderung steht im Protokoll, und die Grenzen prüft der Server.
  */
 export default async function EinstellungenSeite() {
-  const benutzer = await ladeMitRecht(RECHT.SYSTEM_EINSTELLUNGEN);
-  if (!benutzer) redirect("/anmelden");
+  const benutzer = await ladeAngemeldeten();
+  if (!benutzer || !EINSTELLUNGEN_RECHTE.some((r) => hatRecht(benutzer, r))) redirect("/anmelden");
 
-  // Den Mailversand sieht nur, wer ihn einrichten darf (E-28).
-  const [einstellungen, mailversand] = await Promise.all([
-    prisma.einstellung.findMany({ orderBy: [{ bereich: "asc" }, { sortierung: "asc" }] }),
+  const darfWerte = hatRecht(benutzer, RECHT.SYSTEM_EINSTELLUNGEN);
+  const [einstellungen, mailversand, vorlagen, kurse] = await Promise.all([
+    darfWerte ? prisma.einstellung.findMany({ orderBy: [{ bereich: "asc" }, { sortierung: "asc" }] }) : [],
+    // Den Mailversand sieht nur, wer ihn einrichten darf (E-28).
     hatRecht(benutzer, RECHT.SYSTEM_MAILVERSAND) ? mailversandUebersicht() : null,
+    hatRecht(benutzer, RECHT.MAIL_VORLAGEN_BEARBEITEN) ? ladeAlleVorlagen() : null,
+    hatRecht(benutzer, RECHT.KURSE_BEARBEITEN)
+      ? prisma.kurseinheit.findMany({ where: { aktiv: true }, select: { id: true, titel: true } })
+      : null,
   ]);
 
   const bereiche = [...new Set(einstellungen.map((e) => e.bereich))];
+  const angepasst = vorlagen?.filter((v) => v.vorlage.textAngepasst || v.vorlage.empfaengerAngepasst).length ?? 0;
+  const aus = vorlagen?.filter((v) => !v.vorlage.aktiv).length ?? 0;
+  const gleichnamig = kurse ? gleichnamigeKurse(kurse).size : 0;
 
   return (
     <main>
-      <Seitenkopf
-        titel="Einstellungen"
-        untertitel="Ein Klick auf die Zeile öffnet die Änderung. Sie gilt sofort und steht im Protokoll."
-      />
+      <Seitenkopf titel="Einstellungen" untertitel="Änderungen gelten sofort und stehen im Protokoll." />
       <Inhalt breite="lesen">
-        {mailversand && <MailStatusKarte ansicht={mailversand} variante="einstieg" />}
+        {(vorlagen || mailversand) && <Abschnitt titel="E-Mails" />}
+        {vorlagen && (
+          <Gruppe>
+            <Zeile
+              href="/verwaltung/einstellungen/mails"
+              symbol={<Symbol icon="senden" ton="blau" />}
+              titel="Texte und Empfänger"
+              untertitel={
+                `${vorlagen.length} automatische Mails` +
+                (angepasst > 0 ? ` · ${angepasst} angepasst` : "") +
+                (aus > 0 ? ` · ${aus} ausgeschaltet` : "")
+              }
+            />
+          </Gruppe>
+        )}
+        {mailversand && (
+          <div className={vorlagen ? "mt-3" : ""}>
+            <MailStatusKarte ansicht={mailversand} variante="einstieg" />
+          </div>
+        )}
+        {kurse && (
+          <>
+            <Abschnitt titel="Unterricht" />
+            <Gruppe>
+              <Zeile
+                href="/verwaltung/einstellungen/kurse"
+                symbol={<Symbol icon="faecher" ton="blau" />}
+                titel="Kurse"
+                untertitel="Wie sie im Stundenplan und im Zeugnis heißen"
+                rechts={gleichnamig > 0 ? <Badge ton="gelb">{gleichnamig === 1 ? "1 Name doppelt" : `${gleichnamig} Namen doppelt`}</Badge> : undefined}
+              />
+            </Gruppe>
+          </>
+        )}
         {bereiche.map((bereich) => (
           <Fragment key={bereich}>
             <Abschnitt titel={BEREICH_NAME[bereich] ?? bereich} />

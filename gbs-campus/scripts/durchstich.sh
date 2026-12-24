@@ -3916,18 +3916,98 @@ docker exec -e WORKER_EINMAL=1 gbs-durchstich node worker.js > /tmp/gbs-worker-m
 pruefe "der Worker verschickt die Erinnerung ueber den gespeicherten Zugang (Mailpit, Protokoll GESENDET)" \
   "$([ "$(mp_warte "to:wilma.worker@beispiel.de" 1)" -ge 1 ] && [ "$($PSQL "select count(*) from email_versand where \"personId\"='${W_PERSON}' and \"vorlageCode\"='UEBERLEITUNG_ERINNERUNG' and status='GESENDET';")" = "1" ] && echo 1 || echo 0)" "$(tail -3 /tmp/gbs-worker-mail.log)"
 
+echo
+echo "=== 53. Mailtexte in den Einstellungen, Absage, Kursnamen, spaeter dazugekommen (24.12.2026) ==="
+KEKS_SL=$(anmelden_als "$SCHULLEITER_ID")
+KEKS_FREMD=$(anmelden_als "$W_PERSON") # angemeldet, ohne jede Rolle
+E="${BASIS}/api/einstellungen/mails"
+json_put() { rumpf_und_status -X PUT "$1" -H "Cookie: $2" -H 'Content-Type: application/json' -d "$3"; }
+json_post() { rumpf_und_status -X POST "$1" -H "Cookie: $2" -H 'Content-Type: application/json' -d "$3"; }
+
+ML_SEITE=$(curl -s "${BASIS}/verwaltung/einstellungen/mails?vorgang=SEMESTER" -H "Cookie: ${KEKS_SL}")
+pruefe "die Schulleitung sieht die Mails eines Vorgangs — und nur diese" \
+  "$([ "$(enthaelt "$ML_SEITE" 'Einladung ins nächste Semester')" = "1" ] && [ "$(fehlt_in "$ML_SEITE" 'Eingangsbestätigung')" = "1" ] && echo 1 || echo 0)"
+ML_TEST=$(json_post "${E}/ANMELDUNG_ABGELEHNT/testmail" "$KEKS_SL" '{"betreff":"Probe Absage","text":"Hallo {{vorname}}, noch nicht gespeichert."}')
+pruefe "die Testmail traegt den ungespeicherten Text und geht an die eigene Adresse (Mailpit)" \
+  "$([ "$ML_TEST" = "200" ] && [ "$(mp_warte 'to:leiter@beispiel.de subject:"Probe Absage"' 1)" = "1" ] && [ "$(enthaelt "$(mp_text 'to:leiter@beispiel.de subject:"Probe Absage"')" 'noch nicht gespeichert')" = "1" ] && echo 1 || echo 0)" "$ML_TEST $(cat /tmp/gbs-rumpf.txt)"
+ML_FORM='{"betreff":"Zu Ihrer Anmeldung","text":"Guten Tag {{vorname}},\n\nleider koennen wir Sie nicht aufnehmen (Fassung der Schule).","aktiv":true,"rollen":[],"kopienAn":["sekretariat@beispiel.de"],"antwortAn":"leiter@beispiel.de","stand":null}'
+ML_FREMD=$(json_put "${E}/ANMELDUNG_ABGELEHNT" "$KEKS_FREMD" "$ML_FORM")
+ML_KAPUTT=$(json_put "${E}/ANMELDUNG_ABGELEHNT" "$KEKS_SL" "$(printf %s "$ML_FORM" | sed 's/{{vorname}}/{{nachnahme}}/')")
+ML_LINK=$(json_put "${E}/MAGIC_LINK" "$KEKS_SL" '{"betreff":"Zugang","text":"ohne Link","aktiv":true,"rollen":[],"kopienAn":[],"antwortAn":"","stand":null}')
+pruefe "ohne Recht 403, unbekannter Platzhalter 400, Anmeldelink ohne Link 400 — nichts gespeichert" \
+  "$([ "$ML_FREMD" = "403" ] && [ "$ML_KAPUTT" = "400" ] && [ "$ML_LINK" = "400" ] && [ "$($PSQL "select count(*) from mail_anpassungen;")" = "0" ] && echo 1 || echo 0)" "${ML_FREMD}/${ML_KAPUTT}/${ML_LINK}"
+ML_OK=$(json_put "${E}/ANMELDUNG_ABGELEHNT" "$KEKS_SL" "$ML_FORM")
+pruefe "die Schulleitung speichert eine eigene Fassung (200, im Audit)" \
+  "$([ "$ML_OK" = "200" ] && [ "$($PSQL "select count(*) from audit_log where aktion='MAIL_VORLAGE_GEAENDERT' and \"objektId\"='ANMELDUNG_ABGELEHNT';")" = "1" ] && echo 1 || echo 0)" "$ML_OK $(cat /tmp/gbs-rumpf.txt)"
+
+# Zwei Ablehnungen: eine mit Absage, eine ohne.
+anmeldung_offen() { # $1 = personId -> Id der eingereichten Anmeldung
+  $PSQL "insert into anmeldungen (id, \"personId\", status, antworten, \"formularVersionId\", teilnahmeform, \"eingereichtAm\", \"erstelltAm\", \"aktualisiertAm\") values (gen_random_uuid(), '$1', 'EINGEREICHT', '{}', '${VERSION_ID}', 'SCHUELER', now(), now(), now()) returning id;"
+}
+AB_MIT=$(person_anlegen Agnes Absage INTERESSENT); AB_OHNE=$(person_anlegen Oda Ohnemail INTERESSENT)
+AB_1=$(json_post "${BASIS}/api/anmeldungen/$(anmeldung_offen "$AB_MIT")/entscheiden" "$KEKS_SL" '{"entscheidung":"ABLEHNEN","grund":"Streng-Intern"}')
+pruefe "mit der Ablehnung geht die Absage raus — im Text der Schule" \
+  "$([ "$AB_1" = "200" ] && [ "$(mp_warte 'to:agnes.absage@beispiel.de' 1)" = "1" ] && [ "$(enthaelt "$(mp_text 'to:agnes.absage@beispiel.de')" 'Guten Tag Agnes.*Fassung der Schule')" = "1" ] && echo 1 || echo 0)" "$AB_1 $(cat /tmp/gbs-rumpf.txt)"
+pruefe "der interne Grund steht nicht darin; die Schule bekommt ihre Kopie" \
+  "$([ "$(fehlt_in "$(mp_text 'to:agnes.absage@beispiel.de')" 'Streng-Intern')" = "1" ] && [ "$(mp_warte 'to:sekretariat@beispiel.de' 1)" = "1" ] && echo 1 || echo 0)"
+AB_2=$(json_post "${BASIS}/api/anmeldungen/$(anmeldung_offen "$AB_OHNE")/entscheiden" "$KEKS_SL" '{"entscheidung":"ABLEHNEN","grund":"Telefonat","absageSenden":false}')
+pruefe "abgewaehlt geht keine Absage raus, abgelehnt ist trotzdem" \
+  "$([ "$AB_2" = "200" ] && [ "$($PSQL "select (select count(*) from email_versand where \"personId\"='${AB_OHNE}') || '/' || (select status from anmeldungen where \"personId\"='${AB_OHNE}');")" = "0/ABGELEHNT" ] && echo 1 || echo 0)" "$AB_2 $(cat /tmp/gbs-rumpf.txt)"
+ML_STAND=$($PSQL "select to_char(\"aktualisiertAm\", 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') from mail_anpassungen where code='ANMELDUNG_ABGELEHNT';")
+ML_ALT=$(json_post "${E}/ANMELDUNG_ABGELEHNT/zuruecksetzen" "$KEKS_SL" '{"stand":null}')
+ML_RESET=$(json_post "${E}/ANMELDUNG_ABGELEHNT/zuruecksetzen" "$KEKS_SL" "{\"stand\":\"${ML_STAND}\"}")
+pruefe "Zuruecksetzen: mit veraltetem Stand 409, sonst 200 — der Text ist weg, die Empfaenger bleiben" \
+  "$([ "$ML_ALT" = "409" ] && [ "$ML_RESET" = "200" ] && [ "$($PSQL "select (text is null) || '/' || array_to_string(\"kopienAn\", ',') from mail_anpassungen where code='ANMELDUNG_ABGELEHNT';")" = "true/sekretariat@beispiel.de" ] && echo 1 || echo 0)" "${ML_ALT}/${ML_RESET} $(cat /tmp/gbs-rumpf.txt)"
+
+# Kursnamen
+KU_ID=$($PSQL "select id from kurseinheiten where titel='Dogmatik' order by jahrgangsjahr, halbjahr limit 1;")
+KU_FREMD=$(json_put "${BASIS}/api/kurse/${KU_ID}" "$KEKS_FREMD" '{"titel":"Dogmatik: Lehre von Gott"}')
+KU_LEER=$(json_put "${BASIS}/api/kurse/${KU_ID}" "$KEKS_SL" '{"titel":"   "}')
+KU_OK=$(json_put "${BASIS}/api/kurse/${KU_ID}" "$KEKS_SL" '{"titel":"Dogmatik: Lehre von Gott"}')
+pruefe "die Schulleitung benennt einen Kurs um (200); ohne Recht 403, leer 400" \
+  "$([ "${KU_FREMD}/${KU_LEER}/${KU_OK}" = "403/400/200" ] && [ "$($PSQL "select titel from kurseinheiten where id='${KU_ID}';")" = "Dogmatik: Lehre von Gott" ] && echo 1 || echo 0)" "${KU_FREMD}/${KU_LEER}/${KU_OK}"
+docker exec gbs-durchstich node prisma/seed.js > /dev/null 2>&1
+SEED_NACH=$?
+pruefe "der Seed (bei jedem Start) setzt weder den Kursnamen noch die Mailanpassung zurueck" \
+  "$([ "$SEED_NACH" = "0" ] && [ "$($PSQL "select (select titel from kurseinheiten where id='${KU_ID}') || '/' || (select count(*) from mail_anpassungen);")" = "Dogmatik: Lehre von Gott/1" ] && echo 1 || echo 0)" "Exit ${SEED_NACH}"
+
+# Spaeter dazugekommen: Das Semester laeuft, ein Abend war vor einer Woche.
+SP_SEM=$($PSQL "insert into semester (id, code, bezeichnung, start, ende, \"erstelltAm\") values (gen_random_uuid(), 'SPAETER', 'Laufendes Testsemester', '$(tag -30)', '$(tag 60)', now()) returning id;")
+$PSQL "insert into unterrichtstermine (id, \"semesterId\", beginn, reihenfolge, \"erstelltAm\") values (gen_random_uuid(), '${SP_SEM}', now() - interval '7 days', 1, now());" > /dev/null
+SP_ID=$(person_anlegen Selma Spaeter ANGENOMMEN SCHUELER)
+$PSQL "insert into person_rolle (\"personId\", \"rolleCode\") values ('${SP_ID}', 'TEILNEHMER');" > /dev/null
+SP_UEB=$(json_post "${BASIS}/api/semester/${SP_SEM}/teilnehmer" "$KEKS_SL" "{\"personId\":\"${SP_ID}\"}")
+SP_T=$($PSQL "select id from teilnahmen where \"personId\"='${SP_ID}';")
+sp_ab() { $PSQL "select coalesce(\"dabeiAb\"::text, 'von Anfang an') from teilnahmen where id='${SP_T}';"; }
+pruefe "wer in ein laufendes Semester kommt, ist ab heute dabei" \
+  "$([ "$SP_UEB" = "200" ] && [ "$(sp_ab)" = "$(tag 0)" ] && echo 1 || echo 0)" "$SP_UEB $(sp_ab)"
+SP_FREMD=$(json_put "${BASIS}/api/teilnahmen/${SP_T}/dabei-ab" "$KEKS_FREMD" '{"dabeiAb":""}')
+SP_VOR=$(json_put "${BASIS}/api/teilnahmen/${SP_T}/dabei-ab" "$KEKS_SL" "{\"dabeiAb\":\"$(tag -40)\"}")
+SP_OK=$(json_put "${BASIS}/api/teilnahmen/${SP_T}/dabei-ab" "$KEKS_SL" '{"dabeiAb":""}')
+pruefe "die Schulleitung stellt auf „von Anfang an“ (200); ohne Recht 403, ausserhalb des Semesters 400" \
+  "$([ "${SP_FREMD}/${SP_VOR}/${SP_OK}" = "403/400/200" ] && [ "$(sp_ab)" = "von Anfang an" ] && echo 1 || echo 0)" "${SP_FREMD}/${SP_VOR}/${SP_OK} $(sp_ab)"
+
+# „Angenommen“ wird im laufenden Semester von selbst „Aktiv“ — einmal.
+docker exec -e WORKER_EINMAL=1 gbs-durchstich node worker.js > /tmp/gbs-worker-mail2.log 2>&1
+pruefe "der Worker stellt Angenommene im laufenden Semester auf „Aktiv“ (Grund „Semester begonnen“, ein Audit)" \
+  "$(gleich "$($PSQL "select (select \"statusCode\" from personen where id='${SP_ID}') || '/' || (select grund from status_wechsel where \"personId\"='${SP_ID}' and \"nachCode\"='AKTIV') || '/' || (select count(*) from audit_log where aktion='ANGENOMMENE_AKTIVIERT' and nachher::text like '%SPAETER%');")" "AKTIV/Semester begonnen/1")" "$(tail -3 /tmp/gbs-worker-mail2.log)"
+$PSQL "update personen set \"statusCode\"='ANGENOMMEN' where id='${SP_ID}';" > /dev/null
+docker exec -e WORKER_EINMAL=1 gbs-durchstich node worker.js >> /tmp/gbs-worker-mail2.log 2>&1
+pruefe "von Hand zurueckgestellt laesst er sie in Ruhe" \
+  "$(gleich "$($PSQL "select \"statusCode\" from personen where id='${SP_ID}';")" "ANGENOMMEN")"
+
 # --- Das SMTP-Passwort steht nirgends im Klartext (Abnahme 4).
 pruefe "kein Audit-Eintrag und keine Zeile im Versandprotokoll enthaelt das SMTP-Passwort" \
   "$(gleich "$($PSQL "select (select count(*) from audit_log where coalesce(vorher::text,'') || coalesce(nachher::text,'') like '%${MP_PASSWORT}%') + (select count(*) from email_versand where coalesce(fehler,'') || betreff like '%${MP_PASSWORT}%');")" "0")"
 pruefe "weder das Server-Log noch das Worker-Log enthaelt das SMTP-Passwort" \
-  "$([ -z "$( { docker logs gbs-durchstich 2>&1; cat /tmp/gbs-worker-mail.log; } | grep -F "$MP_PASSWORT")" ] && echo 1 || echo 0)"
+  "$([ -z "$( { docker logs gbs-durchstich 2>&1; cat /tmp/gbs-worker-mail.log /tmp/gbs-worker-mail2.log; } | grep -F "$MP_PASSWORT")" ] && echo 1 || echo 0)"
 docker rm -f gbs-durchstich-mailpit > /dev/null 2>&1
 rm -rf "${MAIL_ZERT}"
 
-# 884 Pruefungen plus diese eine, die sich selbst mitzaehlt. Der Aufruf in der
+# 898 Pruefungen plus diese eine, die sich selbst mitzaehlt. Der Aufruf in der
 # Protokoll-Schleife von Abschnitt 19 laeuft 17-mal. Kein Aufruf steht in einem
 # if-Zweig — die Zahl ist fest.
-SOLL=885
+SOLL=899
 pruefe "alle ${SOLL} Pruefungen sind gelaufen" "$(gleich "$((ok + fehler + 1))" "${SOLL}")" "$((ok + fehler + 1))"
 
 echo

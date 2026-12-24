@@ -12,7 +12,7 @@
  *  - Jede Änderung steht sofort im Audit (`MAIL_KONFIGURATION_GEAENDERT`), noch
  *    bevor die Warnung hinausgeht, die bis zu einer Minute dauern kann.
  *  - Die Warnung geht über den BISHERIGEN Zugang an alle Administratoren und die
- *    Schulleitung (E-27). Ihr Text steht im Code, nicht in `email_vorlagen`.
+ *    Schulleitung (E-27). Ihr Text steht fest im Code, nicht im Mailkatalog.
  *  - Jede Verbindungsprüfung steht im Audit (`MAIL_KONFIGURATION_GEPRUEFT`),
  *    auch die gescheiterte beim Speichern.
  *  - Die Testmail geht nur an die eigene Adresse.
@@ -29,13 +29,14 @@ import { datumZeit } from "@/lib/datum";
 import { drosselUeberschritten } from "@/lib/magic-link";
 import { sendeMailUeber } from "@/lib/mailer";
 import { pruefeVerbindung, type VerbindungsErgebnis } from "@/lib/mail-verbindung";
-import { sendeAnRollen } from "@/lib/verteiler";
+import { sendeFestenTextAnRollen } from "@/lib/verteiler";
 import {
   beschreibeMailAenderung,
   mailStandOhneGeheimnis,
   warnungNachAenderung,
   zugangOhneGeheimnis,
   type AufgeloesteMailKonfiguration,
+  TESTMAIL_UNKLAR,
   type MailFehlerErklaerung,
   type MailStand,
   type MailVerschluesselungWert,
@@ -49,6 +50,7 @@ import {
   type EingabeFehler,
   type ZeilenLeser,
 } from "@/lib/mail-konfiguration-io";
+import { NICHT_ZUGESTELLT, PROTOKOLL_TESTMAIL } from "@/lib/versandprotokoll";
 
 /** Wer handelt — die Felder, die die Abläufe brauchen (aus `AngemeldeteBenutzer`). */
 export type MailAkteur = { id: string; vorname: string; nachname: string; email: string };
@@ -58,11 +60,10 @@ export const PRUEFUNGEN_JE_STUNDE = 30;
 export const TESTMAILS_JE_STUNDE = 10;
 
 /**
- * Code im Versandprotokoll (`email_versand.vorlageCode`). Bewusst keine Vorlage
- * in `email_vorlagen` — siehe `warnungNachAenderung`.
+ * Code im Versandprotokoll (`email_versand.vorlageCode`). Bewusst keine Mail
+ * aus dem Katalog — siehe `warnungNachAenderung`.
  */
 export const PROTOKOLL_WARNUNG = "MAIL_KONFIGURATION_GEAENDERT";
-export const PROTOKOLL_TESTMAIL = "MAIL_TESTMAIL";
 
 const OBJEKT = { objektTyp: "MailKonfiguration", objektId: "1" } as const;
 const SIEBEN_TAGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -118,7 +119,7 @@ export async function mailversandUebersicht(jetzt = new Date()): Promise<Mailver
       select: { gesendetAm: true },
     }),
     prisma.emailVersand.count({
-      where: { status: "FEHLER", erstelltAm: { gte: new Date(jetzt.getTime() - SIEBEN_TAGE_MS) } },
+      where: { ...NICHT_ZUGESTELLT, erstelltAm: { gte: new Date(jetzt.getTime() - SIEBEN_TAGE_MS) } },
     }),
   ]);
 
@@ -244,13 +245,11 @@ async function warneNachAenderung(
   const link = `${process.env.APP_URL ?? ""}/verwaltung/einstellungen`;
   const sende = async (weg: WarnWeg, ueber: SmtpZugang) => {
     const { betreff, text } = warnungNachAenderung({ aenderungen, akteur: name(akteur), zeitpunkt, link, weg });
-    const r = await sendeAnRollen({
+    const r = await sendeFestenTextAnRollen({
       rollen: [ROLLE.ADMIN, ROLLE.SCHULLEITER],
-      vorlageCode: PROTOKOLL_WARNUNG,
-      werte: {},
-      ersatzBetreff: betreff,
-      ersatzText: text,
-      textFest: true,
+      protokollCode: PROTOKOLL_WARNUNG,
+      betreff,
+      text,
       ueber,
     });
     return { weg, empfaenger: r.empfaenger, gesendet: r.gesendet };
@@ -348,10 +347,6 @@ export async function sendeTestmail(akteur: MailAkteur): Promise<TestmailErgebni
   return {
     ok: false,
     art: "VERSAND",
-    erklaerung: ergebnis.fehler ?? {
-      code: null,
-      meldung: "Die Testmail konnte nicht verschickt werden. Details stehen im Versandprotokoll.",
-      antwort: null,
-    },
+    erklaerung: ergebnis.fehler ?? TESTMAIL_UNKLAR,
   };
 }

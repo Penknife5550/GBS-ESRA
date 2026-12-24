@@ -18,8 +18,8 @@ export type NavPunkt = {
   icon: IconName;
   /** Weitere Pfade, unter denen dieser Punkt als aktiv gilt (samt Unterseiten). */
   auch?: readonly string[];
-  /** Nötiges Recht. Ohne Angabe sieht ihn jeder, der den Bereich sieht. */
-  recht?: RechtCode;
+  /** Nötiges Recht; bei mehreren genügt eines. Ohne Angabe sieht ihn jeder, der den Bereich sieht. */
+  recht?: RechtCode | readonly RechtCode[];
 };
 
 /** Wie jemand die Anwendung sieht. */
@@ -68,6 +68,17 @@ export const VERWALTUNG_HAUPT: readonly NavPunkt[] = [
   },
 ];
 
+/**
+ * Wer „Einstellungen“ sieht: Jeder dieser Bereiche hat sein eigenes Recht, und
+ * die Seite zeigt nur die eigenen. So pflegt die Schulleitung Mailtexte und
+ * Kurse, ohne an Zugangsregeln oder Honorarsätze zu kommen.
+ */
+export const EINSTELLUNGEN_RECHTE: readonly RechtCode[] = [
+  RECHT.SYSTEM_EINSTELLUNGEN,
+  RECHT.MAIL_VORLAGEN_BEARBEITEN,
+  RECHT.KURSE_BEARBEITEN,
+];
+
 /** Seltener gebraucht: steht im Kopf hinter „Verwaltung“. */
 export const VERWALTUNG_WEITERE: readonly NavPunkt[] = [
   { schluessel: "honorar", titel: "Honorar", pfad: "/verwaltung/honorar", icon: "honorar", recht: RECHT.HONORAR_LESEN },
@@ -84,7 +95,7 @@ export const VERWALTUNG_WEITERE: readonly NavPunkt[] = [
     titel: "Einstellungen",
     pfad: "/verwaltung/einstellungen",
     icon: "einstellungen",
-    recht: RECHT.SYSTEM_EINSTELLUNGEN,
+    recht: EINSTELLUNGEN_RECHTE,
   },
   { schluessel: "betrieb", titel: "Betrieb", pfad: "/verwaltung/betrieb", icon: "betrieb", recht: RECHT.SYSTEM_EINSTELLUNGEN },
 ];
@@ -140,7 +151,7 @@ export function bereichFuer(hat: (recht: RechtCode) => boolean): Bereich {
 
 /** Nur die Punkte, für die das Konto das Recht hat. */
 export function sichtbarePunkte(punkte: readonly NavPunkt[], hat: (recht: RechtCode) => boolean): NavPunkt[] {
-  return punkte.filter((p) => !p.recht || hat(p.recht));
+  return punkte.filter((p) => !p.recht || (typeof p.recht === "string" ? hat(p.recht) : p.recht.some(hat)));
 }
 
 /** Liegt `pfadname` auf `pfad` oder darunter? („/verwaltung/personen/123“ liegt unter „/verwaltung/personen“.) */

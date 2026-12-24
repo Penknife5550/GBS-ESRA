@@ -19,7 +19,7 @@
     "docker:build": "docker compose up -d --build",
     "pruefen": "tsx scripts/pruefe-alle.ts",
     "test": "npm run pruefen",
-    "pruefen:db": "tsx scripts/pruefe-einstellungen.ts && tsx scripts/pruefe-auskunft-db.ts && tsx scripts/pruefe-mailversand-db.ts"
+    "pruefen:db": "tsx scripts/pruefe-einstellungen.ts && tsx scripts/pruefe-auskunft-db.ts && tsx scripts/pruefe-mailversand-db.ts && tsx scripts/pruefe-mail-vorlagen-db.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

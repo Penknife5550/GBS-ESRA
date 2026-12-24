@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { hatRecht, ladeMitRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { zahl } from "@/lib/einstellungen";
-import { anwesenheitsStand } from "@/lib/heute";
+import { standDerTeilnahme } from "@/lib/heute";
 import { giltAlsBestanden } from "@/lib/leistung";
 import { abmeldegrundText, teilnahmeformName } from "@/lib/semester";
 import {
@@ -56,12 +56,13 @@ export default async function TeilnehmerSeite({ searchParams }: { searchParams: 
   const darfNoten = hatRecht(benutzer, RECHT.NOTEN_VERWALTEN);
 
   const jetzt = new Date();
-  const [zeilen, offen, abgemeldet, gesamtTermine, vergangeneTermine, schwelle] = await Promise.all([
+  const [zeilen, offen, abgemeldet, termine, schwelle] = await Promise.all([
     semester ? ladeTeilnehmer(semester.id) : Promise.resolve([] as TeilnehmerZeile[]),
     semester && darfSemesterVerwalten ? teileNochNichtZugeordnete(prisma, semester) : Promise.resolve(NIEMAND_OFFEN),
     semester ? zaehleAbgemeldete(semester.id) : Promise.resolve(0),
-    semester ? prisma.unterrichtstermin.count({ where: { semesterId: semester.id } }) : Promise.resolve(0),
-    semester ? prisma.unterrichtstermin.count({ where: { semesterId: semester.id, beginn: { lte: jetzt } } }) : Promise.resolve(0),
+    semester
+      ? prisma.unterrichtstermin.findMany({ where: { semesterId: semester.id }, select: { id: true, beginn: true } })
+      : Promise.resolve([]),
     zahl("ANWESENHEIT_MINDEST_PROZENT"),
   ]);
   const ohneTeilnahme = offen.uebernehmbar.length;
@@ -75,7 +76,8 @@ export default async function TeilnehmerSeite({ searchParams }: { searchParams: 
           select: {
             personId: true,
             person: { select: { statusCode: true } },
-            anwesenheiten: { where: { termin: { beginn: { lte: jetzt } } }, select: { status: true } },
+            dabeiAb: true,
+            anwesenheiten: { select: { status: true, terminId: true } },
             leistungen: { select: { ergebnis: true } },
           },
         })
@@ -87,7 +89,13 @@ export default async function TeilnehmerSeite({ searchParams }: { searchParams: 
     .filter((z) => !suche || [z.vorname, z.nachname, z.email].some((wert) => wert.toLowerCase().includes(suche)))
     .map((z) => {
       const d = detailVon.get(z.personId);
-      const stand = anwesenheitsStand(d?.anwesenheiten.map((a) => a.status) ?? [], vergangeneTermine, gesamtTermine, schwelle);
+      const stand = standDerTeilnahme({
+        termine,
+        eintraege: new Map(d?.anwesenheiten.map((a) => [a.terminId, a.status])),
+        dabeiAb: d?.dabeiAb ?? null,
+        jetzt,
+        schwelleProzent: schwelle,
+      });
       return {
         id: z.personId,
         vorname: z.vorname,

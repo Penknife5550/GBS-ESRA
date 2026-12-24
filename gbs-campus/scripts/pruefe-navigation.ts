@@ -181,8 +181,31 @@ pruefe("uhrzeit in Berliner Zeit: „19:00“ (auch im Winter)", uhrzeit(abend) 
 const teile = kalenderTeile(abend);
 pruefe("Kalenderblock: „DI“, „29“ und der Monat", teile.wochentag === "DI" && teile.tag === "29" && teile.monat.startsWith("Sep"), teile);
 
+console.log("\nEinstellungen: jeder sieht nur seine Bereiche");
+for (const [wer, recht] of [
+  ["wer Mailtexte pflegt", RECHT.MAIL_VORLAGEN_BEARBEITEN],
+  ["wer Kurse umbenennt", RECHT.KURSE_BEARBEITEN],
+  ["wer Einstellungswerte ändert", RECHT.SYSTEM_EINSTELLUNGEN],
+] as const) {
+  pruefe(`${wer}, sieht „Einstellungen“`, schluessel(sichtbarePunkte(VERWALTUNG_WEITERE, mit(RECHT.PERSON_LESEN_ALLE, recht))).includes("einstellungen"));
+}
+pruefe(
+  "ohne eines dieser Rechte kein Punkt „Einstellungen“, und Mailtexte öffnen „Betrieb“ nicht mit",
+  !schluessel(sichtbarePunkte(VERWALTUNG_WEITERE, mit(RECHT.PERSON_LESEN_ALLE))).includes("einstellungen") &&
+    !schluessel(sichtbarePunkte(VERWALTUNG_WEITERE, mit(RECHT.MAIL_VORLAGEN_BEARBEITEN))).includes("betrieb"),
+);
+{
+  const seite = lies("src/app/verwaltung/einstellungen/page.tsx");
+  pruefe(
+    "die Seite lädt Werte und Mailversand nur mit dem jeweiligen Recht",
+    /darfWerte = hatRecht\(benutzer, RECHT\.SYSTEM_EINSTELLUNGEN\)/.test(seite) &&
+      /darfWerte \? prisma\.einstellung\.findMany/.test(seite) &&
+      /hatRecht\(benutzer, RECHT\.SYSTEM_MAILVERSAND\) \? mailversandUebersicht\(\)/.test(seite),
+  );
+}
+
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 39;
+const ERWARTET = 44;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

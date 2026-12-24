@@ -18,59 +18,91 @@
  */
 
 import { prisma } from "@/lib/db";
-import { fehlerFuersLog, fuelleVorlage, sendeMail, sendeMailsUeber } from "@/lib/mailer";
+import { fehlerFuersLog, sendeMail, sendeMailsUeber } from "@/lib/mailer";
+import { fuelleVorlage, type MailCode } from "@/lib/mail-vorlagen";
+import { ladeVorlage } from "@/lib/mail-vorlagen-io";
 import type { RolleCode } from "@/lib/constants";
 import type { SmtpZugang } from "@/lib/mail-konfiguration";
 
-export type VerteilerAuftrag = {
-  /** An welche Rollen. Mehrere, wenn niemand warten soll, bis eine bestimmte Person am Schreibtisch sitzt. */
-  rollen: RolleCode[];
-  /** Vorlage aus `email_vorlagen` — damit der Text ohne Deploy änderbar bleibt. */
-  vorlageCode: string;
-  /** Platzhalter der Vorlage. */
+/** Eine Mail aus dem Katalog: Text, Empfänger und An/Aus stehen in der Vorlage (Einstellungen → E-Mails). */
+type NachVorlage = {
+  vorlageCode: MailCode;
   werte: Record<string, string>;
-  /** Greift nur, wenn die Vorlage fehlt (frische Datenbank, Seed noch nicht gelaufen). */
-  ersatzBetreff: string;
-  ersatzText: string;
-  /**
-   * Betreff und Text NICHT aus `email_vorlagen`, sondern immer `ersatzBetreff`/
-   * `ersatzText`. Für Sicherheitshinweise, die sich nicht über die
-   * Vorlagenpflege entschärfen lassen sollen. `vorlageCode` steht dann nur im
-   * Versandprotokoll.
-   */
-  textFest?: boolean;
+};
+
+/**
+ * Betreff und Text fest aus dem Code, an feste Rollen. Für Sicherheitshinweise,
+ * die sich nicht über die Vorlagenpflege entschärfen lassen sollen (E-27).
+ */
+type FesterText = {
+  rollen: RolleCode[];
+  /** Nur für das Versandprotokoll. */
+  protokollCode: string;
+  betreff: string;
+  text: string;
   /** Über genau diesen Zugang statt über den gültigen, nacheinander (`sendeMailsUeber`). */
-  ueber?: SmtpZugang;
+  ueber: SmtpZugang;
 };
 
 export type VerteilerErgebnis = {
   empfaenger: number;
   gesendet: number;
+  /** Die Schule hat diese Mail ausgeschaltet — es ging absichtlich nichts raus. */
+  ausgeschaltet: boolean;
 };
 
+const NIEMAND: VerteilerErgebnis = { empfaenger: 0, gesendet: 0, ausgeschaltet: false };
+
 /**
- * Schickt eine Nachricht an alle Personen mit einer der Rollen, deren Status
- * automatische Mails zulässt.
+ * Schickt eine Mail aus dem Katalog an die Schule: an alle Personen mit einer
+ * der eingestellten Rollen, deren Status automatische Mails zulässt, und an die
+ * zusätzlich eingetragenen Adressen.
  *
  * Wirft nie: Ein fehlgeschlagener Versand darf die bereits gespeicherte
  * fachliche Änderung nicht zurücknehmen. Der Aufrufer bekommt aber Zahlen
  * zurück und kann sie dem Bedienenden melden — genau das fehlte bisher.
  */
-export async function sendeAnRollen(auftrag: VerteilerAuftrag): Promise<VerteilerErgebnis> {
-  try {
-    const [vorlage, empfaenger] = await Promise.all([
-      auftrag.textFest ? null : prisma.emailVorlage.findUnique({ where: { code: auftrag.vorlageCode } }),
-      prisma.person.findMany({
-        where: {
-          rollen: { some: { rolleCode: { in: auftrag.rollen } } },
-          status: { automatikMails: true },
-        },
-        select: { id: true, email: true },
-      }),
-    ]);
+export async function sendeAnRollen(auftrag: NachVorlage): Promise<VerteilerErgebnis> {
+  const vorlage = await ladeVorlage(auftrag.vorlageCode);
+  if (!vorlage.aktiv) return { ...NIEMAND, ausgeschaltet: true };
+  return verteile({
+    rollen: vorlage.rollen,
+    zusaetzlich: vorlage.kopienAn,
+    vorlageCode: auftrag.vorlageCode,
+    betreff: fuelleVorlage(vorlage.betreff, auftrag.werte),
+    text: fuelleVorlage(vorlage.text, auftrag.werte),
+    ueber: null,
+  });
+}
 
-    const betreff = fuelleVorlage(vorlage?.betreff ?? auftrag.ersatzBetreff, auftrag.werte);
-    const text = fuelleVorlage(vorlage?.textMd ?? auftrag.ersatzText, auftrag.werte);
+/** Wie `sendeAnRollen`, aber mit festem Text und über einen bestimmten Zugang. Wirft nie. */
+export async function sendeFestenTextAnRollen(auftrag: FesterText): Promise<VerteilerErgebnis> {
+  return verteile({ ...auftrag, zusaetzlich: [], vorlageCode: auftrag.protokollCode });
+}
+
+async function verteile(auftrag: {
+  rollen: RolleCode[];
+  zusaetzlich: string[];
+  vorlageCode: string;
+  betreff: string;
+  text: string;
+  ueber: SmtpZugang | null;
+}): Promise<VerteilerErgebnis> {
+  const { betreff, text } = auftrag;
+  try {
+    const personen = await prisma.person.findMany({
+      where: {
+        rollen: { some: { rolleCode: { in: auftrag.rollen } } },
+        status: { automatikMails: true },
+      },
+      select: { id: true, email: true },
+    });
+    // Wer schon über seine Rolle angeschrieben wird, bekommt keine zweite Mail.
+    const bekannt = new Set(personen.map((p) => p.email.toLowerCase()));
+    const empfaenger: { id: string | null; email: string }[] = [
+      ...personen,
+      ...auftrag.zusaetzlich.filter((a) => !bekannt.has(a)).map((email) => ({ id: null, email })),
+    ];
 
     if (empfaenger.length === 0) {
       await meldeAusfall(
@@ -78,7 +110,7 @@ export async function sendeAnRollen(auftrag: VerteilerAuftrag): Promise<Verteile
         `Keine Person mit einer der Rollen ${auftrag.rollen.join(", ")} und eingeschalteten ` +
           "Automatik-Mails. Die Nachricht ging an niemanden.",
       );
-      return { empfaenger: 0, gesendet: 0 };
+      return NIEMAND;
     }
 
     const mails = empfaenger.map((ziel) => ({
@@ -110,7 +142,7 @@ export async function sendeAnRollen(auftrag: VerteilerAuftrag): Promise<Verteile
               // Person-ID statt Adresse: Das Container-Log erreicht keine
               // Anonymisierung (siehe mailer.ts, ohneAdressen).
               console.error(
-                `[VERTEILER] Versand fehlgeschlagen (Person ${mail.personId}, Vorlage ${auftrag.vorlageCode}):`,
+                `[VERTEILER] Versand fehlgeschlagen (Person ${mail.personId ?? "–"}, Vorlage ${auftrag.vorlageCode}):`,
                 fehlerFuersLog(fehler),
               );
               return { gesendet: false };
@@ -123,10 +155,10 @@ export async function sendeAnRollen(auftrag: VerteilerAuftrag): Promise<Verteile
       await meldeAusfall(betreff, `Zustellung an alle ${empfaenger.length} Empfänger fehlgeschlagen.`);
     }
 
-    return { empfaenger: empfaenger.length, gesendet };
+    return { empfaenger: empfaenger.length, gesendet, ausgeschaltet: false };
   } catch (fehler) {
     console.error("[VERTEILER] Verteiler fehlgeschlagen:", auftrag.vorlageCode, fehler);
-    return { empfaenger: 0, gesendet: 0 };
+    return NIEMAND;
   }
 }
 

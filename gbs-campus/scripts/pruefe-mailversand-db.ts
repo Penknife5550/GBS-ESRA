@@ -42,12 +42,12 @@ import {
   mailversandUebersicht,
   pruefeMailversand,
   sendeTestmail,
-  PROTOKOLL_TESTMAIL,
   PROTOKOLL_WARNUNG,
   PRUEFUNGEN_JE_STUNDE,
   TESTMAILS_JE_STUNDE,
   type MailAkteur,
 } from "../src/lib/mail-einstellungen-io";
+import { PROTOKOLL_TESTMAIL } from "../src/lib/versandprotokoll";
 import { starteSmtpAttrappe } from "./smtp-attrappe";
 import { passwortStimmt } from "../src/lib/passwort";
 import { SYSTEM_GRUND } from "../src/lib/status";

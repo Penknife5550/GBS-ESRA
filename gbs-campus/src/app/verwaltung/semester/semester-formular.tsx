@@ -218,7 +218,7 @@ export function SemesterFormular({ id, vorbelegung, mitAktuellSchalter, onAbbrec
             type="checkbox"
             checked={alsAktuell}
             onChange={(e) => setAlsAktuell(e.target.checked)}
-            className="mt-0.5 h-4 w-4 rounded border-ink-2"
+            className="mt-0.5 h-4 w-4 rounded border-ink-2 accent-action"
           />
           <span>
             Als laufendes Semester setzen

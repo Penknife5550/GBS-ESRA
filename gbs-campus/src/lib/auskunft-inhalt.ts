@@ -11,7 +11,7 @@
 
 import type { FeldTyp } from "@prisma/client";
 import type { PdfBlock } from "@/lib/pdf";
-import { abmeldegrundText } from "@/lib/semester";
+import { abmeldegrundText, deutscherTag } from "@/lib/semester";
 import { anmeldestatusName } from "@/lib/anmeldestatus";
 import { ergebnisName } from "@/lib/leistung";
 import { abendWort, anwesenheitName, terminText } from "@/lib/stundenplan";
@@ -136,6 +136,8 @@ export type AuskunftDaten = {
     bestaetigtAm: Date | null;
     abgemeldetAm: Date | null;
     abmeldeGrund: string | null;
+    /** Kalendertag: Ab hier zählen die Abende; null = von Anfang an. */
+    dabeiAb: Date | null;
   }[];
   /** `status` roh (Anwesenheitsstatus); `vermerk`: ein Freitext der Schule liegt vor (wie `internerVermerkVorhanden`). */
   anwesenheiten: { beginn: Date; fach: string | null; status: string; selbstBestaetigt: boolean; vermerk: boolean }[];
@@ -184,6 +186,7 @@ const VERMERK_HINWEIS = "mit Freitext-Vermerk der Schule (wird nach Einzelprüfu
  */
 export function teilnahmeText(t: AuskunftDaten["teilnahmen"][number]): string {
   const teile = [t.teilnahmeform];
+  if (t.dabeiAb) teile.push(`dabei ab ${deutscherTag(t.dabeiAb)}, frühere Abende zählen nicht`);
   if (t.eingeladenAm) teile.push(`zur Rückmeldung eingeladen am ${datum(t.eingeladenAm)}`);
   if (t.bestaetigtAm) teile.push(`bestätigt am ${datum(t.bestaetigtAm)}`);
   if (t.abgemeldetAm) teile.push(`abgemeldet am ${datum(t.abgemeldetAm)}, Grund: ${abmeldegrundText(t.abmeldeGrund)}`);

@@ -1,6 +1,7 @@
 import { ladeEinwilligungstexte, ladeVeroeffentlichteFassung } from "@/lib/anmeldung";
 import { baueFormularStempel, stempelGeheimnis } from "@/lib/anmelde-schutz";
-import { EINRICHTUNG } from "@/lib/constants";
+import { EINRICHTUNG, MAIL_VORLAGE } from "@/lib/constants";
+import { ladeVorlage } from "@/lib/mail-vorlagen-io";
 import { aktenfeldVerlangtArt9 } from "@/lib/formular-optionen";
 import { OeffentlicheSeite } from "@/app/anmelden/oeffentlich";
 import {
@@ -37,7 +38,10 @@ export default async function AnmeldungSeite() {
     );
   }
 
-  const texte = await ladeEinwilligungstexte();
+  const [texte, eingangsmail] = await Promise.all([
+    ladeEinwilligungstexte(),
+    ladeVorlage(MAIL_VORLAGE.ANMELDUNG_EINGEGANGEN),
+  ]);
   const einwilligungen: EinwilligungsAngebot[] = texte.map((t) => ({
     code: t.code,
     titel: t.titel,
@@ -76,6 +80,7 @@ export default async function AnmeldungSeite() {
         // Roboter, die im selben Moment absenden (lib/anmelde-schutz.ts).
         // Die Seite ist force-dynamic, der Zeitpunkt also je Aufruf neu.
         formularStempel={baueFormularStempel(Date.now(), stempelGeheimnis())}
+        bestaetigungPerMail={eingangsmail.aktiv}
       />
     </main>
   );

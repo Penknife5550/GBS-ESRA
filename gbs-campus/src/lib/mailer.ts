@@ -37,6 +37,8 @@ export type MailAuftrag = {
   text: string;
   personId?: string | null;
   vorlageCode?: string | null;
+  /** Wohin Antworten gehen, statt an die Antwortadresse des Mailversands. */
+  antwortAn?: string | null;
   /**
    * Optionale Dateianhaenge. Bewusst sparsam einzusetzen: personenbezogene oder
    * sensible Daten (IBAN, Art. 9) gehoeren im Regelfall NICHT als Anhang in den
@@ -291,7 +293,7 @@ async function versende(
   try {
     await (geteilt ?? einzeln ?? holeTransport(smtp)).sendMail({
       from: { name: smtp.absenderName, address: smtp.absenderAdresse },
-      replyTo: smtp.antwortAn ?? undefined,
+      replyTo: auftrag.antwortAn ?? smtp.antwortAn ?? undefined,
       to: auftrag.an,
       subject: auftrag.betreff,
       text: auftrag.text,
@@ -327,9 +329,4 @@ async function versende(
   } finally {
     einzeln?.close();
   }
-}
-
-/** Ersetzt {{platzhalter}} in einem Vorlagentext. */
-export function fuelleVorlage(text: string, werte: Record<string, string>): string {
-  return text.replace(/\{\{(\w+)\}\}/g, (treffer, schluessel: string) => werte[schluessel] ?? treffer);
 }

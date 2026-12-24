@@ -7,7 +7,7 @@ import { protokolliere } from "@/lib/audit";
 import { erfolg, fehler } from "@/lib/api";
 import { MAIL_VORLAGE, RECHT, STATUS } from "@/lib/constants";
 import { pruefeNeueEmail } from "@/lib/eigene-daten";
-import { sendeNachVorlage } from "@/lib/selbstpflege";
+import { versendeVorlage } from "@/lib/mail-vorlagen-io";
 
 const schema = z.object({ email: z.string() });
 
@@ -165,19 +165,17 @@ export async function PUT(request: NextRequest, kontext: { params: Promise<{ id:
     headers: request.headers,
   });
 
-  // Ab hier ist die Adresse geändert und committet. `sendeNachVorlage` wirft
+  // Ab hier ist die Adresse geändert und committet. `versendeVorlage` wirft
   // nie: Eine unlesbare Vorlage oder ein hakendes SMTP wird zu
   // `mailGesendet: false` statt zu einem 500 — sonst hielte die Verwaltung die
   // Änderung für gescheitert, und ein zweiter Versuch liefe auf „identische
   // Adresse“ (Code-Review 4).
   const mail = {
     personId: id,
-    vorlageCode: MAIL_VORLAGE.EMAIL_GEAENDERT_DURCH_VERWALTUNG,
+    code: MAIL_VORLAGE.EMAIL_GEAENDERT_DURCH_VERWALTUNG,
     werte: { vorname: person.vorname, neueAdresse: ergebnis.email },
-    ersatzBetreff: "Ihre E-Mail-Adresse wurde geändert",
-    ersatzText: "Hallo {{vorname}},\n\nIhre Adresse wurde auf {{neueAdresse}} geändert.",
     // Der Hinweis auf das entfernte Passwort wird angehängt und nicht in die
-    // Vorlage geschrieben (siehe `anhang` in selbstpflege.ts).
+    // Vorlage geschrieben (siehe `anhang` in mail-vorlagen-io.ts).
     anhang: passwortWarGesetzt
       ? "\n\nHinweis: Ein für dieses Konto gesetztes Passwort wurde dabei entfernt. Melden Sie sich mit " +
         "einem Anmeldelink an; danach können Sie unter „Meine Daten“ ein neues Passwort setzen."
@@ -187,8 +185,8 @@ export async function PUT(request: NextRequest, kontext: { params: Promise<{ id:
   // An die neue Adresse, damit die Person weiß, dass es geklappt hat — und an
   // die alte, falls sie doch noch erreichbar ist und jemand ohne Auftrag
   // gehandelt hat.
-  const neu = await sendeNachVorlage({ ...mail, an: ergebnis.email });
-  await sendeNachVorlage({ ...mail, an: alteEmail });
+  const neu = await versendeVorlage({ ...mail, an: ergebnis.email });
+  await versendeVorlage({ ...mail, an: alteEmail });
 
   return erfolg({
     gespeichert: true,

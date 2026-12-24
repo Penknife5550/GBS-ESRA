@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { ladeMitRecht } from "@/lib/berechtigung";
+import Link from "next/link";
+import { hatRecht, ladeMitRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { gruppiereRaster, halbjahrName, type Kurs } from "@/lib/faecher";
 import { kurzTitel } from "@/lib/abendplan";
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
  * Kursraster (unter „Semester“, Umschalter „Semester · Kursraster“): das feste
  * 3-Jahres-Raster der Schule — drei Lehrjahre mit je einem Herbst- und einem
  * Frühlingssemester — und die Fächer mit ihren Stunden. Nur zum Lesen; die
- * Pflege im Cockpit folgt später, hier wird der Seed-Stand sichtbar.
+ * Kursnamen ändert die Schulleitung unter Einstellungen → Kurse.
  */
 export default async function FaecherSeite() {
   const benutzer = await ladeMitRecht(RECHT.SEMESTER_VERWALTEN);
@@ -48,7 +49,10 @@ export default async function FaecherSeite() {
         <SemesterUmschalter aktiv="kursraster" />
       </Seitenkopf>
       <Inhalt breite="mittel">
-        <Abschnitt titel="Kursraster" />
+        <Abschnitt
+          titel="Kursraster"
+          aktion={hatRecht(benutzer, RECHT.KURSE_BEARBEITEN) ? <Link href="/verwaltung/einstellungen/kurse">Kurse umbenennen</Link> : undefined}
+        />
         <div className="flex flex-col gap-4">
           {raster.map((jahr) => (
             <section

@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { hatRecht, ladeAngemeldeten } from "@/lib/berechtigung";
 import { RECHT, STATUS } from "@/lib/constants";
 import { zahl } from "@/lib/einstellungen";
-import { anwesenheitsStand } from "@/lib/heute";
+import { standDerTeilnahme } from "@/lib/heute";
 import { giltAlsBestanden } from "@/lib/leistung";
 import { terminVergangen } from "@/lib/selbstbestaetigung";
 import { teilnahmeformName } from "@/lib/semester";
@@ -96,7 +96,7 @@ export default async function PersonenSeite({ searchParams }: { searchParams: Pr
   // das Semester abgemeldete Teilnahme zählt nicht (wie „nicht eingeschrieben“).
   const semesterScope = effektivSemesterId ?? "";
   const jetzt = new Date();
-  const [personen, gesamtTermine, vergangeneTermine] = await Promise.all([
+  const [personen, termine] = await Promise.all([
     prisma.person.findMany({
       where: bedingungen.length ? { AND: bedingungen } : undefined,
       select: {
@@ -110,7 +110,8 @@ export default async function PersonenSeite({ searchParams }: { searchParams: Pr
           where: { semesterId: semesterScope, ...TEILNAHME_ZAEHLT },
           select: {
             teilnahmeform: true,
-            anwesenheiten: { select: { status: true, termin: { select: { beginn: true } } } },
+            dabeiAb: true,
+            anwesenheiten: { select: { status: true, terminId: true } },
             leistungen: { select: { ergebnis: true } },
           },
         },
@@ -118,19 +119,25 @@ export default async function PersonenSeite({ searchParams }: { searchParams: Pr
       orderBy: [{ nachname: "asc" }, { vorname: "asc" }],
       take: HOECHSTZAHL,
     }),
-    effektivSemesterId ? prisma.unterrichtstermin.count({ where: { semesterId: effektivSemesterId } }) : Promise.resolve(0),
     effektivSemesterId
-      ? prisma.unterrichtstermin.count({ where: { semesterId: effektivSemesterId, beginn: { lte: jetzt } } })
-      : Promise.resolve(0),
+      ? prisma.unterrichtstermin.findMany({ where: { semesterId: effektivSemesterId }, select: { id: true, beginn: true } })
+      : Promise.resolve([]),
   ]);
 
   // Anwesenheit wie in der Akte (Modell A): nur vergangene Einheiten zählen,
-  // künftige bleiben offen — `anwesenheitsStand` sagt „im Soll“, „2× entschuldigt“
+  // künftige bleiben offen — `standDerTeilnahme` sagt „im Soll“, „2× entschuldigt“
   // oder „3× gefehlt“ und färbt nach dem verbleibenden Puffer.
   const zeilen: PersonenZeile[] = personen.map((p) => {
     const t = p.teilnahmen[0];
-    const stati = t ? t.anwesenheiten.filter((a) => terminVergangen(a.termin.beginn, jetzt)).map((a) => a.status) : [];
-    const stand = t ? anwesenheitsStand(stati, vergangeneTermine, gesamtTermine, schwelle) : null;
+    const stand = t
+      ? standDerTeilnahme({
+          termine,
+          eintraege: new Map(t.anwesenheiten.map((a) => [a.terminId, a.status])),
+          dabeiAb: t.dabeiAb,
+          jetzt,
+          schwelleProzent: schwelle,
+        })
+      : null;
     return {
       id: p.id,
       vorname: p.vorname,

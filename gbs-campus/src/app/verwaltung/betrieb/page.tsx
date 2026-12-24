@@ -16,6 +16,7 @@ import { StatusPunkt } from "@/components/ui/status-punkt";
 import { betriebJetzt } from "@/lib/klarer-weg";
 import { Hinweis } from "@/components/ui/hinweis";
 import { knopf } from "@/components/ui/knopf";
+import { NICHT_ZUGESTELLT } from "@/lib/versandprotokoll";
 
 /**
  * Die Abweisungen des öffentlichen Anmeldeformulars (lib/anmelde-schutz.ts) in
@@ -96,7 +97,7 @@ export default async function BetriebSeite() {
     anmeldeAbweisungen,
   ] = await Promise.all([
     prisma.emailVersand.findMany({
-      where: { status: { in: ["FEHLER", "BOUNCE"] } },
+      where: NICHT_ZUGESTELLT,
       orderBy: { erstelltAm: "desc" },
       take: 50,
       select: { id: true, empfaenger: true, betreff: true, status: true, fehler: true, erstelltAm: true },
@@ -112,7 +113,7 @@ export default async function BetriebSeite() {
       orderBy: { gesendetAm: "desc" },
       select: { gesendetAm: true },
     }),
-    prisma.emailVersand.count({ where: { status: { in: ["FEHLER", "BOUNCE"] } } }),
+    prisma.emailVersand.count({ where: NICHT_ZUGESTELLT }),
     // Wer bekommt die Meldungen aus dem Hilfeformular und die Hinweise auf neue
     // Anmeldungen? Dieselbe Bedingung wie in `lib/verteiler.ts`. Steht hier eine
     // 0, geht jede Verwaltungsmeldung ins Leere — sichtbar wird das sonst erst

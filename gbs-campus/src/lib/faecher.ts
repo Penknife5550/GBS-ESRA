@@ -45,6 +45,25 @@ export function sortiereKurse<T extends { jahrgangsjahr: number; halbjahr: numbe
   );
 }
 
+/** Die Titel, die mehr als ein Kurs trägt — in Listen lassen sie sich sonst nicht auseinanderhalten. */
+export function gleichnamigeKurse(kurse: readonly { titel: string }[]): Set<string> {
+  const anzahl = new Map<string, number>();
+  for (const k of kurse) anzahl.set(k.titel, (anzahl.get(k.titel) ?? 0) + 1);
+  return new Set([...anzahl].filter(([, n]) => n > 1).map(([titel]) => titel));
+}
+
+export const KURSTITEL_MAX = 80;
+
+/** Prüft einen neuen Kursnamen. Er steht im Stundenplan, bei den Noten und im Zeugnis, also eine Zeile. */
+export function pruefeKurstitel(roh: string): { ok: true; titel: string } | { ok: false; meldung: string } {
+  const titel = roh.replace(/\s+/g, " ").trim();
+  if (titel.length < 3) return { ok: false, meldung: "Bitte einen Namen mit mindestens drei Zeichen eingeben." };
+  if (titel.length > KURSTITEL_MAX) {
+    return { ok: false, meldung: `Bitte auf ${KURSTITEL_MAX} Zeichen kürzen (jetzt ${titel.length}) — sonst passt der Name nicht ins Zeugnis.` };
+  }
+  return { ok: true, titel };
+}
+
 export type RasterHalbjahr = { halbjahr: number; kurse: Kurs[] };
 export type RasterLehrjahr = { lehrjahr: number; halbjahre: RasterHalbjahr[] };
 

@@ -12,6 +12,7 @@ import { abendStand, einheitVorbei } from "@/lib/heute";
 import type { SemesterLage } from "@/lib/klarer-weg";
 import { alsHeutigerTag, rueckmeldeStand, semesterHatBegonnen } from "@/lib/semester";
 import { ordneSemester } from "@/lib/semesterplan";
+import { offeneErfassung } from "@/lib/stundenplan";
 import { PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
 import { zaehleOffeneFaecher } from "@/lib/zeugnis-sammellauf";
 import { ladeSammelVorschau, ladeZeugnisUebersicht } from "@/lib/zeugnis-io";
@@ -30,7 +31,7 @@ export async function ladeSemesterLage(semesterId: string, jetzt: Date): Promise
     }),
     prisma.teilnahme.findMany({
       where: { semesterId, ...TEILNAHME_ZAEHLT, person: PERSON_ZAEHLT_AKTIV },
-      select: { id: true, teilnahmeform: true, leistungen: { select: { kurseinheitId: true } } },
+      select: { id: true, teilnahmeform: true, dabeiAb: true, leistungen: { select: { kurseinheitId: true } } },
     }),
     prisma.teilnahme.findMany({
       where: { semesterId, eingeladenAm: { not: null } },
@@ -42,15 +43,23 @@ export async function ladeSemesterLage(semesterId: string, jetzt: Date): Promise
   const begonnen = semesterHatBegonnen(semester.start, jetzt);
 
   const vorbei = termine.filter((t) => einheitVorbei(t.beginn, t.ende, jetzt));
-  const erfasst =
+  const eintraege =
     vorbei.length > 0 && teilnahmen.length > 0
-      ? await prisma.anwesenheit.groupBy({
-          by: ["terminId"],
+      ? await prisma.anwesenheit.findMany({
           where: { terminId: { in: vorbei.map((t) => t.id) }, teilnahmeId: { in: teilnahmen.map((t) => t.id) } },
-          _count: { _all: true },
+          select: { terminId: true, teilnahmeId: true, status: true },
         })
       : [];
-  const erfasstVon = new Map(erfasst.map((e) => [e.terminId, e._count._all]));
+  const anwesenheit: Record<string, Record<string, string>> = {};
+  for (const e of eintraege) (anwesenheit[e.terminId] ??= {})[e.teilnahmeId] = e.status;
+  const ohneErfassung = offeneErfassung([
+    {
+      semesterBezeichnung: semester.bezeichnung,
+      teilnehmer: teilnahmen.map((t) => ({ teilnahmeId: t.id, dabeiAb: t.dabeiAb })),
+      termine: vorbei.map((t) => ({ id: t.id, beginn: t.beginn, text: "", fach: null, istVergangen: true })),
+      anwesenheit,
+    },
+  ]);
 
   const abende = abendStand(termine, jetzt);
   const faecher = [...new Set(termine.flatMap((t) => (t.kurseinheitId ? [t.kurseinheitId] : [])))];
@@ -76,7 +85,7 @@ export async function ladeSemesterLage(semesterId: string, jetzt: Date): Promise
     teilnehmer: teilnahmen.length,
     eingeladen: eingeladene.length,
     ohneAntwort: eingeladene.filter((t) => rueckmeldeStand(t) === "offen").length,
-    anwesenheitOffen: vorbei.filter((t) => (erfasstVon.get(t.id) ?? 0) < teilnahmen.length).length,
+    anwesenheitOffen: ohneErfassung.length,
     schueler: schueler.length,
     schuelerOhneNoten: schueler.filter((t) => zaehleOffeneFaecher(faecher, t.leistungen.map((l) => l.kurseinheitId)) > 0).length,
     zeugnisseOffen,

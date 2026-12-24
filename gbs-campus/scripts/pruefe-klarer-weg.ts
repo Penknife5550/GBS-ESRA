@@ -78,6 +78,8 @@ console.log("\n1. Anmeldung: Eingang → Entscheidung → Zusage → Beginn");
     semester: SEMESTER,
     darfEntscheiden: true,
     darfZuordnen: true,
+    zusageMail: true,
+    absageMail: null,
     jetzt: JETZT,
   };
   const neu = weg("Anmeldung neu", anmeldungsWeg(basis));
@@ -94,6 +96,22 @@ console.log("\n1. Anmeldung: Eingang → Entscheidung → Zusage → Beginn");
     "abgelehnt: Zusage und Beginn entfallen, und der Hinweis auf die Absage steht dabei",
     reihe(nein) === "erledigt,erledigt,uebersprungen,uebersprungen" && /persönlich Bescheid/.test(nein.ende?.satz ?? ""),
     nein,
+  );
+  const neinMail = (absageMail: "GESENDET" | "FEHLER") =>
+    weg(`abgelehnt, Absage ${absageMail}`, anmeldungsWeg({ ...basis, status: "ABGELEHNT", entschiedenAm: JETZT, absageMail }));
+  pruefe(
+    "abgelehnt mit zugestellter Absage: niemand wird mehr zum persönlichen Bescheid aufgefordert",
+    /rausgegangen/.test(neinMail("GESENDET").ende?.satz ?? "") && !/persönlich/.test(neinMail("GESENDET").ende?.satz ?? ""),
+  );
+  pruefe(
+    "abgelehnt, aber die Absage kam nicht an: persönlich Bescheid geben",
+    /nicht zugestellt/.test(neinMail("FEHLER").ende?.satz ?? "") && /persönlich/.test(neinMail("FEHLER").ende?.satz ?? ""),
+  );
+  const ohneMail = weg("Anmeldung neu, Zusage-Mail aus", anmeldungsWeg({ ...basis, zusageMail: false }));
+  pruefe(
+    "ist die Zusage per E-Mail ausgeschaltet, verspricht der Kasten keine",
+    /persönlich Bescheid/.test(ohneMail.jetztDran?.unterzeile ?? "") && ohneMail.schritte[2].zusatz === "persönlich",
+    ohneMail,
   );
   const ja = weg("Anmeldung angenommen", anmeldungsWeg({ ...basis, status: "ANGENOMMEN", personStatus: "ANGENOMMEN" }));
   pruefe("angenommen mit Semester: nichts zu tun, mit Datum", ja.jetztDran?.bei === "Niemand" && /26\.01\.2027/.test(ja.jetztDran.satz), ja.jetztDran);
@@ -492,7 +510,7 @@ console.log("\n12. Quelltext: ein Aufbau für alle Seiten");
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 130;
+const ERWARTET = 133;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

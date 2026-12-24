@@ -20,13 +20,14 @@ import { AnmeldungStatus, FormularVersionStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { verschluesseln } from "@/lib/encryption";
 import { hashToken } from "@/lib/magic-link";
-import { fuelleVorlage, sendeMail } from "@/lib/mailer";
+import { versendeVorlage } from "@/lib/mail-vorlagen-io";
 import { zahl } from "@/lib/einstellungen";
 import { semesterFuerAnmeldung } from "@/lib/semester";
 import { alsFeldEingaben, bereinigeEntwurf, geheimeFeldcodes, ohneGeheimeAntworten, pruefeAntworten } from "@/lib/formular";
 import { protokolliere } from "@/lib/audit";
-import { EINRICHTUNG, MAIL_VORLAGE, ROLLE, STATUS, TAG_MS } from "@/lib/constants";
+import { MAIL_VORLAGE, ROLLE, STATUS, TAG_MS } from "@/lib/constants";
 import { sendeAnRollen } from "@/lib/verteiler";
+import { teilnahmeLang } from "@/lib/anmeldung-lesen";
 import { SYSTEM_GRUND } from "@/lib/status";
 import { erfasseErstenStatus } from "@/lib/status-io";
 import { art9Eingewilligt } from "@/lib/anmeldung-antworten";
@@ -226,41 +227,15 @@ export async function nimmAnmeldungEntgegen(eingabe: AbsendeEingabe): Promise<Ab
       userAgent: eingabe.userAgent,
     });
 
-    // Text aus der Vorlage und nicht aus dem Code: Die Verwaltung soll ihn
-    // ändern können, ohne auf einen Deploy zu warten.
-    const doppelt = await prisma.emailVorlage.findUnique({
-      where: { code: MAIL_VORLAGE.ANMELDUNG_DOPPELT },
-    });
-    const werteDoppelt = { vorname: vorhanden.vorname };
-    await sendeMail({
+    await versendeVorlage({
+      code: MAIL_VORLAGE.ANMELDUNG_DOPPELT,
       an: personDaten.email,
       personId: vorhanden.id,
-      vorlageCode: MAIL_VORLAGE.ANMELDUNG_DOPPELT,
-      betreff: fuelleVorlage(doppelt?.betreff ?? "Zu Ihrer Adresse liegt uns bereits eine Anmeldung vor", werteDoppelt),
-      text: fuelleVorlage(
-        doppelt?.textMd ??
-          "Hallo {{vorname}},\n\n" +
-            `Sie haben gerade eine Anmeldung zur ${EINRICHTUNG.name} abgeschickt. Zu Ihrer ` +
-            "E-Mail-Adresse ist bei uns aber schon eine Anmeldung hinterlegt, deshalb haben wir keine " +
-            "zweite angelegt.\n\n" +
-            "Wenn das ein Versehen war, können Sie diese Nachricht ignorieren. Andernfalls melden Sie sich " +
-            "einfach bei der Schulleitung.\n\n" +
-            EINRICHTUNG.name,
-        werteDoppelt,
-      ),
+      werte: { vorname: vorhanden.vorname },
     });
-
     await sendeAnRollen({
-      rollen: [ROLLE.VERWALTUNG],
-      // Die Vorlage legt der Seed an; der Ersatztext greift nur, wenn sie in
-      // einer Installation fehlt.
       vorlageCode: MAIL_VORLAGE.ANMELDUNG_DOPPELT_VERWALTUNG,
-      werte: { email: personDaten.email!, link: anmeldungenUrl() },
-      ersatzBetreff: "Doppelte Anmeldung abgefangen",
-      ersatzText:
-        "Zur Adresse {{email}} wurde erneut eine Anmeldung abgeschickt. Es wurde nichts angelegt " +
-        "und nichts überschrieben. Bitte prüfen, ob sich jemand ein zweites Mal anmelden möchte.\n\n" +
-        "In GBS Campus ansehen: {{link}}",
+      werte: { email: personDaten.email, link: anmeldungenUrl() },
     });
 
     return { ok: true };
@@ -380,32 +355,27 @@ export async function nimmAnmeldungEntgegen(eingabe: AbsendeEingabe): Promise<Ab
       userAgent: eingabe.userAgent,
     });
 
-    await sendeBestaetigung(personDaten.vorname!, personDaten.email!, personId);
+    // Mit Personenbezug, damit die Anonymisierung die Zeile findet (vorher
+    // hing die Eingangsbestätigung an niemandem).
+    await versendeVorlage({
+      code: MAIL_VORLAGE.ANMELDUNG_EINGEGANGEN,
+      an: personDaten.email,
+      personId,
+      werte: { vorname: personDaten.vorname },
+    });
 
-    // Direkter Wunsch aus dem Interview: Die Verwaltung soll von neuen
-    // Anmeldungen erfahren, ohne nachsehen zu müssen. Ebenso die Schulleitung:
-    // Sie entscheidet über die Aufnahme und wusste bisher nur beim Nachsehen,
-    // dass etwas wartet (Testrückmeldung vom 23.12.2026, T1). An alle mit den
-    // Rollen statt an eine fest hinterlegte Adresse — wer beide Rollen hat,
-    // bekommt eine Mail — und über den Verteiler, weil dort auch der leere
-    // Empfängerkreis eine sichtbare Spur hinterlässt.
+    // Direkter Wunsch aus dem Interview: Die Schule soll von neuen Anmeldungen
+    // erfahren, ohne nachsehen zu müssen — die Verwaltung und die Schulleitung,
+    // die über die Aufnahme entscheidet (Testrückmeldung vom 23.12.2026, T1).
+    // Wer beide Rollen hat, bekommt eine Mail.
     await sendeAnRollen({
-      rollen: [ROLLE.SCHULLEITER, ROLLE.VERWALTUNG],
       vorlageCode: MAIL_VORLAGE.ANMELDUNG_VERWALTUNG,
-      // Genau die Platzhalter, die die Vorlage im Seed kennt.
       werte: {
         name: `${personDaten.vorname} ${personDaten.nachname}`,
-        email: personDaten.email!,
-        teilnahmeform: personDaten.teilnahmeform ?? "nicht angegeben",
+        email: personDaten.email,
+        teilnahmeform: teilnahmeLang(personDaten.teilnahmeform) || "nicht angegeben",
         link: anmeldungenUrl(),
       },
-      // Ohne Namen, wie die Vorlage im Seed: Der Betreff steht im
-      // Versandprotokoll an der personId der EMPFÄNGER (Code-Review 4, M6b).
-      ersatzBetreff: "Neue Anmeldung eingegangen",
-      ersatzText:
-        "Es ist eine neue Anmeldung eingegangen:\n\n" +
-        "{{name}}, {{email}}\nTeilnahmeform: {{teilnahmeform}}\n\n" +
-        "In GBS Campus ansehen: {{link}}",
     });
   } catch (fehler) {
     console.error("[ANMELDUNG] Nachbereitung nach erfolgreicher Anlage fehlgeschlagen:", anmeldungId, fehler);
@@ -424,17 +394,4 @@ async function ermittleSemester(): Promise<string | null> {
     select: { id: true, start: true, anmeldungVon: true, anmeldungBis: true, istAktuell: true },
   });
   return semesterFuerAnmeldung(kandidaten, new Date());
-}
-
-async function sendeBestaetigung(vorname: string, email: string, personId: string): Promise<void> {
-  const vorlage = await prisma.emailVorlage.findUnique({ where: { code: MAIL_VORLAGE.ANMELDUNG_EINGEGANGEN } });
-  await sendeMail({
-    an: email,
-    // Mit Personenbezug, damit die Anonymisierung die Zeile findet (vorher
-    // hing die Eingangsbestätigung an niemandem).
-    personId,
-    vorlageCode: MAIL_VORLAGE.ANMELDUNG_EINGEGANGEN,
-    betreff: vorlage?.betreff ?? "Ihre Anmeldung ist eingegangen",
-    text: fuelleVorlage(vorlage?.textMd ?? "Hallo {{vorname}},\n\nIhre Anmeldung ist eingegangen.", { vorname }),
-  });
 }

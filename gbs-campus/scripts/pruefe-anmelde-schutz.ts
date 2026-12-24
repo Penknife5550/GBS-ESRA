@@ -13,6 +13,8 @@
 
 import { createHmac } from "crypto";
 import { readFileSync } from "fs";
+import { MAIL_VORLAGE } from "../src/lib/constants";
+import { mailDefinition } from "../src/lib/mail-vorlagen";
 import {
   ENTWURF_FAKTOR,
   baueFormularStempel,
@@ -166,13 +168,12 @@ const formular = readFileSync("src/app/anmeldung/oeffentliches-formular.tsx", "u
 pruefe("die Formularseite stempelt beim Ausliefern", /baueFormularStempel\(Date\.now\(\), stempelGeheimnis\(\)\)/.test(seite));
 pruefe("das Formular schickt den Stempel beim Absenden mit", /aktion: "absenden"[\s\S]{0,400}formularStempel/.test(formular));
 
-const seed = readFileSync("prisma/seed.ts", "utf8");
-const vorlage = seed.match(/code: "ANMELDUNG_GEDROSSELT",[\s\S]{0,200}?betreff: "([^"]*)"/);
-pruefe("Mail-Vorlage für die Warnung im Seed", vorlage !== null);
+const vorlage = mailDefinition(MAIL_VORLAGE.ANMELDUNG_GEDROSSELT);
+pruefe("Mail-Vorlage für die Warnung im Katalog", vorlage !== null);
 pruefe(
   "Betreff der Warnung ohne Personen-Platzhalter",
-  vorlage !== null && !/\{\{(name|vorname|nachname|email)\}\}/.test(vorlage[1]),
-  vorlage?.[1],
+  vorlage !== null && !/\{\{(name|vorname|nachname|email)\}\}/.test(vorlage.betreff),
+  vorlage?.betreff,
 );
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.

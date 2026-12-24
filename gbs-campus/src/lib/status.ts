@@ -45,6 +45,7 @@ export const GRUND_MAX_LAENGE = 500;
 export const SYSTEM_GRUND = {
   ANMELDUNG_EINGEGANGEN: "Anmeldung eingegangen",
   ANMELDUNG_ANGENOMMEN: "Anmeldung angenommen",
+  SEMESTER_BEGONNEN: "Semester begonnen",
   VON_HAND_ANGELEGT: "Von der Verwaltung angelegt",
   // Der erste Admin ohne Mail (11_SPEC-Mailversand-Einstellungen.md, 5.5).
   ADMIN_SKRIPT: "Auf dem Server per Skript als Administrator angelegt",

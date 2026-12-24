@@ -590,6 +590,13 @@ export type MailFehlerErklaerung = {
   antwort: string | null;
 };
 
+/** Wenn eine Testmail scheitert, ohne dass der Mailer einen Grund nennt. */
+export const TESTMAIL_UNKLAR: MailFehlerErklaerung = {
+  code: null,
+  meldung: "Die Testmail konnte nicht verschickt werden. Details stehen im Versandprotokoll.",
+  antwort: null,
+};
+
 /**
  * Macht aus einem nodemailer-Fehler eine Erklärung auf Deutsch.
  *

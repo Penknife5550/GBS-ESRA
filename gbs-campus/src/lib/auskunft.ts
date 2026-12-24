@@ -206,7 +206,7 @@ export async function sammleAuskunft(personId: string): Promise<AuskunftDaten | 
         entschiedenAm: a.entschiedenAm,
         teilnahmeform: a.teilnahmeform,
         // Pflicht-Freitext der Schulleitung beim Ablehnen; die Person bekommt ihn
-        // sonst nie zu sehen (bei einer Ablehnung geht keine Mail raus).
+        // sonst nie zu sehen (die Absage-Mail nennt ihn nicht).
         ablehnungsgrundVorhanden: Boolean(a.ablehnungsgrund && a.ablehnungsgrund.trim().length > 0),
         antworten: mappeAntworten(antworten, felder),
       };
@@ -233,6 +233,7 @@ export async function sammleAuskunft(personId: string): Promise<AuskunftDaten | 
       bestaetigtAm: t.bestaetigtAm,
       abgemeldetAm: t.abgemeldetAm,
       abmeldeGrund: t.abmeldeGrund,
+      dabeiAb: t.dabeiAb,
     })),
     anwesenheiten: person.teilnahmen
       .flatMap((t) => t.anwesenheiten)

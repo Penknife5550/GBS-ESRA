@@ -79,6 +79,7 @@ export function OeffentlichesFormular({
   abschnitte,
   einwilligungen,
   formularStempel,
+  bestaetigungPerMail,
 }: {
   versionId: string;
   einleitung: string | null;
@@ -86,6 +87,8 @@ export function OeffentlichesFormular({
   einwilligungen: EinwilligungsAngebot[];
   /** Signierter Auslieferungszeitpunkt (lib/anmelde-schutz.ts) — geht beim Absenden mit. */
   formularStempel: string;
+  /** Geht nach dem Absenden eine Eingangsbestätigung raus? Sonst verspricht die Seite keine. */
+  bestaetigungPerMail: boolean;
 }) {
   const [antworten, setAntworten] = useState<Antworten>(KEINE_ANTWORTEN);
   // Stand beim letzten Zwischenspeichern bzw. Laden — für die Warnung beim
@@ -489,7 +492,8 @@ export function OeffentlichesFormular({
                 Ihre Anmeldung ist eingegangen
               </h1>
               <p className="mt-2 text-base text-ink-2">
-                Wir haben Ihnen eine Bestätigung per E-Mail geschickt. Sie müssen jetzt nichts weiter tun.
+                {bestaetigungPerMail && "Wir haben Ihnen eine Bestätigung per E-Mail geschickt. "}Sie müssen jetzt nichts
+                weiter tun.
               </p>
             </div>
             <Wegweiser
@@ -498,7 +502,7 @@ export function OeffentlichesFormular({
               schritte={[
                 { titel: "Anmeldung abgeschickt", erledigt: true },
                 { titel: "Die Schulleitung entscheidet", text: "Sie sieht sich Ihre Anmeldung an und meldet sich bei Ihnen." },
-                { titel: "Zusage per E-Mail", text: "Darin steht, wie Sie ins Portal kommen und wann es losgeht." },
+                { titel: "Sie bekommen Bescheid", text: "Mit einer Zusage erfahren Sie auch, wie Sie ins Portal kommen." },
               ]}
             />
             <a href="/" className={`${knopf("sekundaer", "gross")} mt-7`}>

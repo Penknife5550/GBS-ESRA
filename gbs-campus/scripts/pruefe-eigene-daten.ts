@@ -19,7 +19,9 @@ import {
   pruefeNeueEmail,
 } from "../src/lib/eigene-daten";
 import { pruefeEmailAdresse } from "../src/lib/pruefwerte";
-import { hilfeMeldung, pruefeHilfeAnfrage } from "../src/lib/zugang-hilfe";
+import { MAIL_VORLAGE, ROLLE } from "../src/lib/constants";
+import { fuelleVorlage, mailDefinition } from "../src/lib/mail-vorlagen";
+import { hilfeWerte, pruefeHilfeAnfrage } from "../src/lib/zugang-hilfe";
 
 let geprueft = 0;
 let fehlgeschlagen = 0;
@@ -143,9 +145,13 @@ console.log("\n3b. Eine Adressregel für alle Wege (Testrückmeldung 23.12.2026,
     pruefe(`${datei} benutzt pruefeEmailAdresse und keine eigene Regel`, /pruefeEmailAdresse\(/.test(text) && !/\.email\(\)|EMAIL_MUSTER/.test(text));
   }
   // Zweiter Teil von T1: Wer aufnimmt, erfährt von der Anmeldung.
+  const empfaenger = mailDefinition(MAIL_VORLAGE.ANMELDUNG_VERWALTUNG)?.empfaenger;
   pruefe(
     "die neue Anmeldung geht an Schulleitung UND Verwaltung",
-    /rollen: \[ROLLE\.SCHULLEITER, ROLLE\.VERWALTUNG\],\s*vorlageCode: MAIL_VORLAGE\.ANMELDUNG_VERWALTUNG/.test(readFileSync("src/lib/anmeldung.ts", "utf8")),
+    empfaenger?.art === "ROLLEN" &&
+      empfaenger.standard.join() === [ROLLE.SCHULLEITER, ROLLE.VERWALTUNG].join() &&
+      /sendeAnRollen\(\{\s*vorlageCode: MAIL_VORLAGE\.ANMELDUNG_VERWALTUNG,/.test(readFileSync("src/lib/anmeldung.ts", "utf8")),
+    empfaenger,
   );
 }
 
@@ -252,7 +258,7 @@ pruefe(
 );
 
 if (anfrageOk.ok) {
-  const meldung = hilfeMeldung(anfrageOk.werte);
+  const meldung = fuelleVorlage(mailDefinition(MAIL_VORLAGE.ZUGANG_HILFE_MELDUNG)?.text ?? "", hilfeWerte(anfrageOk.werte));
   pruefe("die Meldung nennt den Namen", meldung.includes("Petra Beispiel"));
   pruefe("die Meldung nennt die Erreichbarkeit", meldung.includes("neu@beispiel.de"));
   // Der wichtigste Satz der ganzen Meldung: Wer daraufhin eine Adresse ändert,
@@ -264,7 +270,7 @@ if (anfrageOk.ok) {
 const ohneNachricht = pruefeHilfeAnfrage({ ...ANFRAGE, nachricht: null });
 pruefe(
   "eine Meldung ohne Mitteilung bleibt lesbar",
-  ohneNachricht.ok && !hilfeMeldung(ohneNachricht.werte).includes("Mitteilung:"),
+  ohneNachricht.ok && hilfeWerte(ohneNachricht.werte).mitteilung === "—",
 );
 
 let hilfeQuelltext = "";
@@ -339,15 +345,15 @@ pruefe(
 }
 {
   // Nach dem Commit darf weder das Lesen der Vorlage noch der Versand einen
-  // 500 auslösen — beides läuft über `sendeNachVorlage`, das nie wirft.
+  // 500 auslösen — beides läuft über `versendeVorlage`, das nie wirft.
   const wege = ["src/app/api/personen/[id]/email/route.ts", "src/app/api/personen/[id]/auskunft/route.ts"];
   const ungeschuetzt = wege.filter((pfad) => {
     const text = lies(pfad);
-    return !/sendeNachVorlage\(/.test(text) || /emailVorlage\.findUnique|\bsendeMail\(/.test(text);
+    return !/versendeVorlage\(/.test(text) || /emailVorlage\.findUnique|\bsendeMail\(/.test(text);
   });
   pruefe(
-    "Adressänderung und Auskunft verschicken nach dem Commit nur über sendeNachVorlage",
-    ungeschuetzt.length === 0 && /export async function sendeNachVorlage\(/.test(selbstpflege),
+    "Adressänderung und Auskunft verschicken nach dem Commit nur über versendeVorlage",
+    ungeschuetzt.length === 0 && /export async function versendeVorlage\([\s\S]*?\n  try \{[\s\S]*?\n  \} catch /.test(lies("src/lib/mail-vorlagen-io.ts")),
     ungeschuetzt,
   );
 }
@@ -363,8 +369,8 @@ console.log("\n8. Geänderte Bankverbindung: Hinweis an den Kontoinhaber selbst 
   );
   pruefe(
     "der Hinweis geht an die hinterlegte Adresse der Person, mit eigener Vorlage und nie wirfend",
-    /return sendeNachVorlage\(\{\s*an: person\.email,/.test(hinweis) &&
-      /vorlageCode: MAIL_VORLAGE\.BANKVERBINDUNG_GEAENDERT,/.test(hinweis),
+    /return versendeVorlage\(\{\s*an: person\.email,/.test(hinweis) &&
+      /\bcode: MAIL_VORLAGE\.BANKVERBINDUNG_GEAENDERT,/.test(hinweis),
   );
   pruefe(
     "Selbstpflege: bei geänderter IBAN oder geändertem Kontoinhaber wird der Hinweis verschickt und gemeldet",
@@ -372,11 +378,14 @@ console.log("\n8. Geänderte Bankverbindung: Hinweis an den Kontoinhaber selbst 
       /benachrichtigeKontoinhaberUeberBankverbindung\(person, bankFelder\)/.test(route) &&
       /return erfolg\(\{ gespeichert: true, geaendert, mailGesendet, hinweisGesendet \}\)/.test(route),
   );
-  const seed = lies("prisma/seed.ts");
-  const vorlage = seed.slice(seed.indexOf('code: "BANKVERBINDUNG_GEAENDERT"'), seed.indexOf('code: "AUSKUNFT_BEREIT"'));
+  const vorlage = mailDefinition(MAIL_VORLAGE.BANKVERBINDUNG_GEAENDERT);
   pruefe(
-    "die Vorlage ist geseedet, ohne IBAN-Platzhalter und mit Betreff ohne Namen",
-    /betreff: "[^"{]*",/.test(vorlage) && /\{\{felder\}\}/.test(vorlage) && !/\{\{\s*iban/i.test(vorlage),
+    "die Vorlage steht im Katalog, ohne IBAN-Platzhalter, mit Betreff ohne Namen, und lässt sich nicht ausschalten",
+    vorlage !== null &&
+      !/\{\{/.test(vorlage.betreff) &&
+      vorlage.text.includes("{{felder}}") &&
+      !vorlage.platzhalter.some((p) => /iban/i.test(p.name)) &&
+      Boolean(vorlage.immerAn),
   );
   pruefe(
     "die Oberfläche sagt, ob der Sicherheitshinweis zugestellt wurde",
@@ -391,9 +400,9 @@ console.log("\n8. Geänderte Bankverbindung: Hinweis an den Kontoinhaber selbst 
   );
   pruefe(
     "der Hinweis rät allen (nicht nur mit Passwort), ein (neues) Passwort zu setzen — das beendet fremde Sitzungen",
-    vorlage.includes("damit fremde Sitzungen enden") &&
-      !vorlage.includes("Haben Sie ein Passwort gesetzt") &&
-      selbstpflege.includes("damit fremde Sitzungen enden"),
+    vorlage !== null &&
+      vorlage.text.includes("damit fremde Sitzungen enden") &&
+      !vorlage.text.includes("Haben Sie ein Passwort gesetzt"),
   );
 }
 

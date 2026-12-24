@@ -149,9 +149,9 @@ const STATUS = [
 // Die Codes kommen aus RECHT (src/lib/constants.ts): Ein vertippter Code ist so
 // ein Compile-Fehler statt lautlosem Rechteentzug, und
 // scripts/pruefe-benutzerverwaltung.ts gleicht diese Liste in beide Richtungen
-// mit RECHT ab. Vier Rechte prueft heute noch keine Route
-// (MAIL_VERTEILER_SENDEN, MAIL_VORLAGEN_BEARBEITEN, FINANZ_DATEN_LESEN,
-// IMPERSONATION) — ihre Bezeichnung sagt das. Ob sie entfallen, ist eine
+// mit RECHT ab. Drei Rechte prueft heute noch keine Route
+// (MAIL_VERTEILER_SENDEN, FINANZ_DATEN_LESEN, IMPERSONATION) — ihre
+// Bezeichnung sagt das. Ob sie entfallen, ist eine
 // Rollenentscheidung.
 // -----------------------------------------------------------------------------
 const RECHTE = [
@@ -163,6 +163,7 @@ const RECHTE = [
   { code: RECHT.PERSON_EXPORTIEREN, bezeichnung: "Teilnehmerliste exportieren", bereich: "PERSON" },
   { code: RECHT.PERSON_ANONYMISIEREN, bezeichnung: "Person anonymisieren (Löschung nach Art. 17 DSGVO)", bereich: "PERSON" },
   { code: RECHT.SEMESTER_VERWALTEN, bezeichnung: "Semester anlegen und das laufende festlegen", bereich: "PERSON" },
+  { code: RECHT.KURSE_BEARBEITEN, bezeichnung: "Kurse umbenennen", bereich: "UNTERRICHT" },
   // Release 0.3 — Dozenten-Self-Service: der Dozent sieht seine eigenen Abende
   // (read-only) und erfasst die Anwesenheit der EIGENEN Abende an der Quelle.
   // Der eigentliche Schutz ist der Scope-Guard termin.dozentId === eigene Id;
@@ -180,7 +181,7 @@ const RECHTE = [
   { code: RECHT.FORMULAR_BEARBEITEN, bezeichnung: "Anmeldeformulare gestalten", bereich: "ANMELDUNG" },
   { code: RECHT.FORMULAR_VEROEFFENTLICHEN, bezeichnung: "Formularfassung veroeffentlichen", bereich: "ANMELDUNG" },
   { code: RECHT.MAIL_VERTEILER_SENDEN, bezeichnung: "Rundmail an einen Verteiler senden (noch ohne Funktion)", bereich: "KOMMUNIKATION" },
-  { code: RECHT.MAIL_VORLAGEN_BEARBEITEN, bezeichnung: "E-Mail-Vorlagen bearbeiten (noch ohne Funktion)", bereich: "KOMMUNIKATION" },
+  { code: RECHT.MAIL_VORLAGEN_BEARBEITEN, bezeichnung: "Texte und Empfänger der automatischen Mails anpassen", bereich: "KOMMUNIKATION" },
   { code: RECHT.FINANZ_DATEN_LESEN, bezeichnung: "Beitragsstatus sehen (noch ohne Funktion)", bereich: "FINANZEN" },
   // Bewusst getrennt vom Beitragsstatus: die IBAN sieht nur, wer sie zum
   // Arbeiten braucht (Datenminimierung, DSGVO Art. 5 Abs. 1 lit. c).
@@ -240,6 +241,7 @@ const ROLLEN = [
       // Entscheidung — sie liegt bei der Schulleitung, nicht bei der Verwaltung.
       RECHT.PERSON_ANONYMISIEREN,
       RECHT.SEMESTER_VERWALTEN,
+      RECHT.KURSE_BEARBEITEN,
       // Noten aller Fächer — paedagogische Entscheidung, bewusst nur hier (nicht
       // bei der Verwaltung).
       RECHT.NOTEN_VERWALTEN,
@@ -387,264 +389,6 @@ const EINWILLIGUNGEN = [
       "eine Bibelschule erforderlich. Mir ist bekannt, dass es sich um Daten einer " +
       "besonderen Kategorie nach Art. 9 DSGVO handelt und dass ich diese Einwilligung " +
       "jederzeit widerrufen kann.",
-  },
-];
-
-// -----------------------------------------------------------------------------
-// E-Mail-Vorlagen
-// Inhaltlich bewusst schlicht: persoenliche Mails formuliert der Schulleiter
-// selbst. Automatisiert ist nur die Mechanik, nicht der Ton.
-//
-// Betreffs tragen NIE einen Personennamen: Der gefuellte Betreff landet in
-// `email_versand.betreff`, und diese Zeile haengt bei Verwaltungs-Mails an der
-// personId des EMPFAENGERS. Die Anonymisierung (Art. 17 DSGVO) erreicht sie
-// deshalb nicht. Der Name steht nur im Text, und der wird nicht protokolliert.
-// -----------------------------------------------------------------------------
-const MAIL_VORLAGEN = [
-  {
-    code: "MAGIC_LINK",
-    bezeichnung: "Anmeldelink zum Portal",
-    betreff: "Ihr Zugang zu GBS Campus",
-    textMd:
-      "Hallo {{vorname}},\n\n" +
-      "hier ist Ihr Zugang zu GBS Campus:\n\n{{link}}\n\n" +
-      "Der Link gilt {{gueltigkeit}} und kann nur einmal verwendet werden.\n\n" +
-      "Wenn Sie diesen Link nicht angefordert haben, können Sie diese Nachricht ignorieren.\n\n" +
-      "Gemeindebibelschule Minden",
-    beschreibung: "Einziger Weg ins Portal — fällt der Versand aus, kommt niemand hinein.",
-  },
-  {
-    code: "ANMELDUNG_EINGEGANGEN",
-    bezeichnung: "Eingangsbestätigung der Anmeldung",
-    betreff: "Ihre Anmeldung ist eingegangen",
-    textMd:
-      "Hallo {{vorname}},\n\n" +
-      "Ihre Anmeldung zur Gemeindebibelschule Minden ist bei uns eingegangen. " +
-      "Wir melden uns, sobald wir sie angesehen haben.\n\n" +
-      "Gemeindebibelschule Minden",
-    beschreibung: "Geht automatisch nach dem Absenden des Anmeldeformulars raus.",
-  },
-  {
-    code: "ANMELDUNG_ANGENOMMEN",
-    bezeichnung: "Aufnahmebestätigung",
-    betreff: "Willkommen an der Gemeindebibelschule Minden",
-    textMd:
-      "Hallo {{vorname}},\n\n" +
-      "wir freuen uns, Sie an der Gemeindebibelschule Minden begrüßen zu dürfen.\n\n" +
-      "Über Ihren persönlichen Zugang können Sie jederzeit Ihre Daten einsehen und ändern:\n\n" +
-      "{{link}}\n\n" +
-      "Gemeindebibelschule Minden",
-    beschreibung: "Wird vom Schulleiter beim Annehmen ausgelöst.",
-  },
-  {
-    code: "ANMELDUNG_VERWALTUNG",
-    bezeichnung: "Hinweis an Schulleitung und Verwaltung",
-    betreff: "Neue Anmeldung eingegangen",
-    textMd:
-      "Es ist eine neue Anmeldung eingegangen:\n\n" +
-      "{{name}}, {{email}}\nTeilnahmeform: {{teilnahmeform}}\n\n" +
-      "In GBS Campus ansehen: {{link}}",
-    beschreibung: "Direkter Wunsch aus dem Interview — Verwaltung und Schulleitung erfahren sofort von neuen Anmeldungen.",
-  },
-  {
-    code: "ANMELDUNG_DOPPELT",
-    bezeichnung: "Hinweis bei doppelter Anmeldung",
-    betreff: "Zu Ihrer Adresse liegt uns bereits eine Anmeldung vor",
-    textMd:
-      "Hallo {{vorname}},\n\n" +
-      "Sie haben gerade eine Anmeldung zur Gemeindebibelschule Minden abgeschickt. Zu Ihrer " +
-      "E-Mail-Adresse ist bei uns aber schon eine Anmeldung hinterlegt, deshalb haben wir keine " +
-      "zweite angelegt.\n\n" +
-      "Wenn das ein Versehen war, können Sie diese Nachricht ignorieren. Andernfalls melden Sie sich " +
-      "einfach bei der Schulleitung.\n\n" +
-      "Gemeindebibelschule Minden",
-    beschreibung:
-      "Geht an die bereits bekannte Adresse. Nach außen bleibt die Antwort neutral — nur der Inhaber der Adresse erfährt davon.",
-  },
-  {
-    code: "ANMELDUNG_DOPPELT_VERWALTUNG",
-    bezeichnung: "Doppelte Anmeldung — Hinweis an die Verwaltung",
-    betreff: "Doppelte Anmeldung abgefangen",
-    textMd:
-      "Zur Adresse {{email}} wurde erneut eine Anmeldung abgeschickt. Es wurde nichts angelegt und " +
-      "nichts überschrieben.\n\n" +
-      "Bitte prüfen, ob sich jemand ein zweites Mal anmelden möchte.\n\n" +
-      "In GBS Campus ansehen: {{link}}",
-    beschreibung: "Damit die Verwaltung merkt, wenn jemand nicht weiterkommt und es erneut versucht.",
-  },
-  {
-    code: "EMAIL_AENDERUNG_ADRESSE_BELEGT",
-    bezeichnung: "Angefragte Adresse ist bereits vergeben",
-    betreff: "Diese E-Mail-Adresse wurde bei GBS Campus angefragt",
-    textMd:
-      "Guten Tag,\n\n" +
-      "jemand wollte die Adresse {{adresse}} einem anderen Konto bei GBS Campus zuordnen. Weil sie " +
-      "bereits vergeben ist, wurde nichts geändert — an Ihrem Konto ebenso wenig wie am anderen.\n\n" +
-      "Wenn Sie das nicht waren, müssen Sie nichts tun. Bei Fragen wenden Sie sich an die Schulleitung.\n\n" +
-      "Gemeindebibelschule Minden",
-    beschreibung:
-      "Geht an den Inhaber der belegten Adresse. Nennt bewusst KEINEN Namen — sonst erführe der Empfänger, wer sich bei der Bibelschule angemeldet hat (Art. 9 DSGVO).",
-  },
-  {
-    code: "ZUGANG_HILFE_MELDUNG",
-    bezeichnung: "Meldung „Ich komme nicht mehr ins Portal“",
-    betreff: "Meldung zum Portalzugang",
-    textMd:
-      "{{name}} kommt nicht mehr ins Portal.\n\n" +
-      "Erreichbar unter: {{erreichbar}}\n" +
-      "Bisher hinterlegte Adresse laut eigener Angabe: {{bisherigeEmail}}\n\n" +
-      "Mitteilung: {{mitteilung}}\n\n" +
-      "ACHTUNG: Diese Angaben stammen aus einem öffentlichen Formular und sind ungeprüft.\n" +
-      "Bitte erst die Person erkennen (Anruf, persönlich), dann unter Verwaltung → Personen die\n" +
-      "E-Mail-Adresse ändern und den Anmeldelink schicken.",
-    beschreibung:
-      "Geht an Schulleitung UND Verwaltung — wer ausgesperrt ist, soll nicht warten müssen, bis eine bestimmte Person am Schreibtisch sitzt.",
-  },
-  {
-    code: "DATENAENDERUNG_VERWALTUNG",
-    bezeichnung: "Hinweis bei geänderten Stammdaten",
-    betreff: "Stammdaten geändert",
-    textMd:
-      "{{name}} hat die eigenen Daten geändert.\n\n" +
-      "Geändert wurde: {{felder}}\n\n" +
-      "In GBS Campus ansehen: {{link}}",
-    beschreibung: "Damit die Verwaltung Adress- und Bankänderungen nicht übersieht.",
-  },
-  {
-    code: "EMAIL_AENDERUNG_BESTAETIGEN",
-    bezeichnung: "Bestätigung einer neuen E-Mail-Adresse",
-    betreff: "Bitte bestätigen Sie Ihre neue E-Mail-Adresse",
-    textMd:
-      "Hallo {{vorname}},\n\n" +
-      "Sie möchten Ihre E-Mail-Adresse für GBS Campus auf diese Adresse ändern. " +
-      "Bitte bestätigen Sie das über diesen Link:\n\n{{link}}\n\n" +
-      "Der Link gilt {{gueltigkeit}}. Bis zur Bestätigung bleibt Ihre bisherige Adresse gültig.\n\n" +
-      "Wenn Sie das nicht waren, können Sie diese Nachricht ignorieren.\n\n" +
-      "Gemeindebibelschule Minden",
-    beschreibung:
-      "Geht an die NEUE Adresse. Ohne diesen Klick ändert sich nichts — die Adresse ist der einzige Zugang zum Portal.",
-  },
-  {
-    code: "EMAIL_AENDERUNG_HINWEIS",
-    bezeichnung: "Hinweis an die bisherige E-Mail-Adresse",
-    betreff: "Änderung Ihrer E-Mail-Adresse wurde beantragt",
-    textMd:
-      "Hallo {{vorname}},\n\n" +
-      "für Ihr Konto bei GBS Campus wurde eine neue E-Mail-Adresse beantragt: {{neueAdresse}}\n\n" +
-      "Sobald sie bestätigt ist, läuft Ihr Zugang über die neue Adresse.\n\n" +
-      "Waren Sie das nicht, melden Sie sich bitte umgehend bei der Schulleitung. " +
-      "Solange Sie nicht bestätigen, bleibt alles wie bisher.\n\n" +
-      "Gemeindebibelschule Minden",
-    beschreibung:
-      "Geht an die BISHERIGE Adresse und ist die Notbremse: Wer sie bekommt, ohne etwas geändert zu haben, kann Alarm schlagen.",
-  },
-  {
-    code: "EMAIL_GEAENDERT_DURCH_VERWALTUNG",
-    bezeichnung: "E-Mail-Adresse durch die Schule geändert",
-    betreff: "Ihre E-Mail-Adresse für GBS Campus wurde geändert",
-    textMd:
-      "Hallo {{vorname}},\n\n" +
-      "Ihre E-Mail-Adresse für GBS Campus wurde von der Schule auf {{neueAdresse}} geändert. " +
-      "Ab sofort läuft Ihr Zugang über diese Adresse.\n\n" +
-      "Wenn Sie das nicht angefragt haben, melden Sie sich bitte umgehend bei der Schulleitung.\n\n" +
-      "Gemeindebibelschule Minden",
-    beschreibung:
-      "Geht an die alte UND die neue Adresse, wenn die Verwaltung eine Adresse ändert — etwa nach einer Meldung über das Hilfeformular.",
-  },
-  {
-    code: "PASSWORT_GEAENDERT",
-    bezeichnung: "Hinweis auf ein geändertes Passwort",
-    betreff: "Ihr Passwort für GBS Campus wurde geändert",
-    textMd:
-      "Hallo {{vorname}},\n\n" +
-      "für Ihr Konto bei GBS Campus wurde {{vorgang}}.\n\n" +
-      "Waren Sie das nicht, fordern Sie bitte sofort einen Anmeldelink an und setzen Sie ein neues Passwort — " +
-      "und geben Sie der Schulleitung Bescheid.\n\n" +
-      "Gemeindebibelschule Minden",
-    beschreibung:
-      "Die Notbremse beim Passwort: Wer diesen Hinweis bekommt, ohne etwas geändert zu haben, weiß, dass jemand an seinem Konto war.",
-  },
-  {
-    // Geht an die hinterlegte Adresse, wenn IBAN oder Kontoinhaber ueber die
-    // Selbstpflege geaendert werden. Die Aenderung wirkt sofort (Honorar,
-    // kuenftiger Beitragseinzug) — wer eine Sitzung uebernommen hat, koennte
-    // sonst unbemerkt Zahlungen umleiten. Gegen eine Postfach-Uebernahme hilft
-    // der Hinweis nicht (er landet beim Angreifer); dafuer steht Entscheidung E1
-    // (Freigabe-Bestaetigung) aus. Nie die IBAN selbst im Text. Jedes (erste
-    // oder neue) Passwort setzt passwortGeaendertAm und beendet fremde Sitzungen
-    // — deshalb der Rat an alle, nicht nur an Personen mit Passwort.
-    code: "BANKVERBINDUNG_GEAENDERT",
-    bezeichnung: "Hinweis auf eine geänderte Bankverbindung",
-    betreff: "Ihre Bankverbindung bei GBS Campus wurde geändert",
-    textMd:
-      "Hallo {{vorname}},\n\n" +
-      "in Ihrem Konto bei GBS Campus wurde soeben geändert: {{felder}}. " +
-      "Die neue Bankverbindung steht aus Sicherheitsgründen nicht in dieser Nachricht.\n\n" +
-      "Waren Sie das nicht, melden Sie sich umgehend bei der Schulleitung und setzen Sie unter „Meine Daten“ ein (neues) " +
-      "Passwort, damit fremde Sitzungen enden.\n\n" +
-      "Gemeindebibelschule Minden",
-    beschreibung:
-      "Die Notbremse bei der Bankverbindung: Geht an die hinterlegte Adresse, wenn jemand über „Meine Daten“ IBAN oder Kontoinhaber ändert.",
-  },
-  {
-    code: "AUSKUNFT_BEREIT",
-    bezeichnung: "Datenauskunft nach Art. 15 DSGVO steht bereit",
-    betreff: "Ihre Datenauskunft der Gemeindebibelschule steht bereit",
-    textMd:
-      "Hallo {{vorname}},\n\n" +
-      "auf Anforderung wurde eine Auskunft über die zu Ihnen gespeicherten Daten nach Art. 15 DSGVO " +
-      "erstellt. Über den folgenden persönlichen Link können Sie die Auskunft als PDF herunterladen:\n\n" +
-      "{{link}}\n\n" +
-      "Der Link gilt {{gueltigkeit}} und führt zu Ihren persönlichen Daten. Bitte geben Sie ihn nicht weiter.\n\n" +
-      "Haben Sie keine Auskunft angefordert, können Sie diese Nachricht ignorieren — ohne den Link wird nichts angezeigt.\n\n" +
-      "Gemeindebibelschule Minden",
-    beschreibung:
-      "Trägt nur den Abruf-Link, nie die Daten selbst — Glaubensangaben und IBAN dürfen den Mailkanal nicht verlassen.",
-  },
-  {
-    code: "UEBERLEITUNG_EINLADUNG",
-    bezeichnung: "Einladung ins Folgesemester (Re-Enrollment)",
-    betreff: "Sind Sie im {{semester}} dabei?",
-    textMd:
-      "Hallo {{vorname}},\n\n" +
-      "das nächste Semester an der Gemeindebibelschule Minden steht an: {{semester}} " +
-      "({{zeitraum}}).\n\n" +
-      "Sind Sie wieder dabei? Über diesen Link sagen Sie mit einem Klick „Ich bin dabei“ oder „Ich bin raus“:\n\n{{link}}\n\n" +
-      "Antworten – und Ihre Antwort über denselben Link ändern – können Sie bis einschließlich {{frist}}. " +
-      "Ohne Rückmeldung bis dahin gilt Ihre Teilnahme am neuen Semester als abgemeldet.\n\n" +
-      "Gemeindebibelschule Minden",
-    beschreibung:
-      "Startet die Semesterüberleitung: geht an alle Teilnehmer des laufenden Semesters mit dem persönlichen Link für „Ich bin dabei“ oder „Ich bin raus“.",
-  },
-  {
-    code: "UEBERLEITUNG_ERINNERUNG",
-    bezeichnung: "Erinnerung an die Rückmeldung fürs Folgesemester",
-    betreff: "Erinnerung: Sind Sie im {{semester}} dabei?",
-    textMd:
-      "Hallo {{vorname}},\n\n" +
-      "kurze Erinnerung: Für {{semester}} ({{zeitraum}}) fehlt uns noch Ihre " +
-      "Rückmeldung. Sind Sie dabei oder sind Sie raus? Ein Klick auf den Link genügt:\n\n{{link}}\n\n" +
-      "Bitte verwenden Sie den Link aus dieser neuesten E-Mail — ältere Links gelten nicht mehr. Antworten können Sie " +
-      "bis einschließlich {{frist}}; ohne Rückmeldung bis dahin gilt Ihre Teilnahme am neuen Semester als " +
-      "abgemeldet.\n\n" +
-      "Gemeindebibelschule Minden",
-    beschreibung:
-      "Automatische Erinnerung (T-14/-7/-3 vor Semesterstart) an alle Eingeladenen ohne Antwort. Jede zugestellte Erinnerung trägt einen frischen Link; ältere verfallen damit. Eine gescheiterte Erinnerung wird nicht wiederholt – die nächste Stufe versucht es erneut. Fällt die Einladung auf einen Stichtag oder später, zählt sie für diese Stichtage mit (nie zwei Mails am selben Tag).",
-  },
-  {
-    code: "ANMELDUNG_GEDROSSELT",
-    bezeichnung: "Warnung: Gesamtgrenze des Anmeldeformulars erreicht",
-    betreff: "Anmeldeformular: ungewöhnlich viele Anmeldungen",
-    textMd:
-      "Guten Tag,\n\n" +
-      "im öffentlichen Anmeldeformular ist die Obergrenze erreicht: {{grenze}}. Weitere Anmeldungen " +
-      "werden vorerst abgewiesen; die Absender sehen den Hinweis, es später erneut zu versuchen.\n\n" +
-      "Bitte prüfen Sie die zuletzt eingegangenen Anmeldungen: {{link}}\n\n" +
-      "Handelt es sich um echte Bewerbungen, können Sie die Grenze unter Verwaltung → Einstellungen " +
-      "anheben. Diese Nachricht geht höchstens einmal pro Stunde hinaus.\n\n" +
-      "GBS Campus",
-    beschreibung:
-      "Geht an Schulleitung und Verwaltung, wenn die Gesamtgrenze je Stunde oder je Tag greift (Schutz vor Massenanmeldungen, lib/anmelde-schutz.ts) — höchstens einmal pro Stunde. Ohne Personennamen: Die Absender sind unbekannt.",
   },
 ];
 
@@ -859,15 +603,6 @@ async function main() {
     }
   }
 
-  console.log("[Seed] E-Mail-Vorlagen...");
-  for (const vorlage of MAIL_VORLAGEN) {
-    await prisma.emailVorlage.upsert({
-      where: { code: vorlage.code },
-      update: vorlage,
-      create: vorlage,
-    });
-  }
-
   console.log("[Seed] Einstellungen...");
   for (const [schluessel, d] of Object.entries(EINSTELLUNGEN)) {
     // Der Wert wird bewusst NICHT aktualisiert: Was der Betrieb eingestellt hat,
@@ -955,6 +690,8 @@ async function main() {
   }
 
   console.log("[Seed] Kurseinheiten...");
+  // Der Titel gehoert nach dem Anlegen der Schulleitung (Einstellungen → Kurse).
+  // Ein Update wuerde ihre Umbenennung sonst bei jedem Containerstart zuruecksetzen.
   for (const k of KURSEINHEITEN) {
     await prisma.kurseinheit.upsert({
       where: {
@@ -964,7 +701,7 @@ async function main() {
           halbjahr: k.halbjahr,
         },
       },
-      update: k,
+      update: { ...k, titel: undefined },
       create: k,
     });
   }
@@ -978,7 +715,6 @@ async function main() {
     rechte: await prisma.recht.count(),
     zuordnungen: await prisma.rolleRecht.count(),
     einwilligungen: await prisma.einwilligungsText.count(),
-    vorlagen: await prisma.emailVorlage.count(),
     formularFelder: await prisma.formularFeld.count(),
     ermaessigungen: await prisma.ermaessigung.count(),
     einstellungen: await prisma.einstellung.count(),

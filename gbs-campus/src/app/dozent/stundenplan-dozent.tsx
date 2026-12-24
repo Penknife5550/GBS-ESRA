@@ -25,6 +25,8 @@ export type ErfassAbend = {
   istVergangen: boolean;
   erfasst: number;
   gesamt: number;
+  /** Teilnahmen, die an diesem Abend noch nicht dazugehörten — sie stehen nicht in der Erfassung. */
+  nichtDabei: string[];
 };
 
 export type ErfassGruppe = {
@@ -49,6 +51,11 @@ const FEHLT = ANWESENHEIT.GEFEHLT;
 const UMSCHALTER = OPTIONEN.filter((o) => o.wert === DA || o.wert === FEHLT);
 const IM_MENUE = OPTIONEN.filter((o) => o.wert !== DA && o.wert !== FEHLT);
 const KURZ: Record<string, string> = { [DA]: "Da", [FEHLT]: "Fehlt" };
+
+/** Die Zeilen der Erfassung eines Abends: ohne die, die erst später dazukamen. */
+function dabeiAm(gruppe: ErfassGruppe, abend: ErfassAbend) {
+  return gruppe.teilnehmer.filter((t) => !abend.nichtDabei.includes(t.teilnahmeId));
+}
 
 function grossAnfang(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -162,7 +169,7 @@ export function StundenplanDozent({
     // Gesendet wird nur, was sich ändert: berührte Zeilen und — solange der
     // Schalter an ist — alle ohne Eintrag als anwesend. Unveränderte Einträge
     // (etwa Selbsteinträge) bleiben samt ihrer Herkunft stehen.
-    const eintraege = gruppe.teilnehmer.flatMap((t) => {
+    const eintraege = dabeiAm(gruppe, abend).flatMap((t) => {
       const neu = eingaben[t.teilnahmeId] ?? (!gespeichert[t.teilnahmeId] && vorbelegen ? DA : undefined);
       return neu && neu !== gespeichert[t.teilnahmeId] ? [{ teilnahmeId: t.teilnahmeId, status: neu }] : [];
     });
@@ -298,12 +305,13 @@ function ErfassBlatt({
   onSchliessen: () => void;
 }) {
   const gespeichert = gruppe.anwesenheit[abend.id] ?? {};
+  const dabei = dabeiAm(gruppe, abend);
   const selbst = new Set(gruppe.selbst[abend.id] ?? []);
-  const ohneEintrag = gruppe.teilnehmer.filter((t) => !gespeichert[t.teilnahmeId]).length;
+  const ohneEintrag = dabei.filter((t) => !gespeichert[t.teilnahmeId]).length;
   const wirksam = (teilnahmeId: string): string | null =>
     eingaben[teilnahmeId] ?? gespeichert[teilnahmeId] ?? (vorbelegen ? DA : null);
 
-  const zaehle = (wert: string | null) => gruppe.teilnehmer.filter((t) => wirksam(t.teilnahmeId) === wert).length;
+  const zaehle = (wert: string | null) => dabei.filter((t) => wirksam(t.teilnahmeId) === wert).length;
   const da = zaehle(DA);
   const fehlen = zaehle(FEHLT);
   const weitere = [
@@ -322,7 +330,7 @@ function ErfassBlatt({
         <button
           type="button"
           onClick={onSichern}
-          disabled={laeuft || gruppe.teilnehmer.length === 0}
+          disabled={laeuft || dabei.length === 0}
           className={`${knopf("primaer")} w-full sm:w-auto`}
         >
           {laeuft ? "Wird gespeichert …" : "Sichern"}
@@ -332,7 +340,7 @@ function ErfassBlatt({
       <div className={BLATT_GRUND}>
         <p className="mb-4 text-center text-sm text-ink-2">{unterzeile}</p>
 
-        {gruppe.teilnehmer.length === 0 ? (
+        {dabei.length === 0 ? (
           <p className="text-sm text-ink-2">Für dieses Semester sind keine aktiven Teilnehmer eingetragen.</p>
         ) : (
           <>
@@ -364,13 +372,13 @@ function ErfassBlatt({
             )}
 
             <p className="mb-2 mt-5 px-1 text-sm text-ink-2">
-              {`${gruppe.teilnehmer.length} Teilnehmer · `}
+              {`${dabei.length} Teilnehmer · `}
               <span className="font-semibold text-ink">{`${da} da · ${fehlen} ${fehlen === 1 ? "fehlt" : "fehlen"}`}</span>
               {weitere.map((w) => ` · ${w.n} ${w.text}`).join("")}
             </p>
 
             <Gruppe>
-              {gruppe.teilnehmer.map((t) => {
+              {dabei.map((t) => {
                 const status = wirksam(t.teilnahmeId);
                 const vermerk = [
                   selbst.has(t.teilnahmeId) ? "hat sich selbst eingetragen" : null,

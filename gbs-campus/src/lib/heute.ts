@@ -15,7 +15,7 @@
 import { TAG_MS } from "@/lib/constants";
 import { berlinerTag, datum, tagKurz, uhrzeit } from "@/lib/datum";
 import { alsHeutigerTag, semesterHatBegonnen } from "@/lib/semester";
-import { quoteAusVergangenen, type QuoteModellA } from "@/lib/stundenplan";
+import { quoteAusVergangenen, terminZaehlt, type QuoteModellA } from "@/lib/stundenplan";
 
 // ---------------------------------------------------------------------------
 // Anwesenheit: wie oft nicht teilgenommen, und wie knapp es wird
@@ -75,6 +75,24 @@ export function anwesenheitsStand(
     return { ...basis, text: versaeumtKurz(gefehlt, entschuldigt), ton: "gelb", gefaehrdet: false };
   }
   return { ...basis, text: "im Soll", ton: "gruen", gefaehrdet: false };
+}
+
+/**
+ * Derselbe Stand aus den Einheiten eines Semesters und den Einträgen EINER
+ * Teilnahme (terminId → Status). Einheiten, bevor die Person dazukam, zählen
+ * nicht (`terminZaehlt`).
+ */
+export function standDerTeilnahme(e: {
+  termine: readonly { id: string; beginn: Date }[];
+  eintraege: ReadonlyMap<string, string>;
+  dabeiAb: Date | null;
+  jetzt: Date;
+  schwelleProzent: number;
+}): AnwesenheitsStand | null {
+  const zaehlende = e.termine.filter((t) => terminZaehlt(t.beginn, e.dabeiAb, e.eintraege.get(t.id)));
+  const vergangene = zaehlende.filter((t) => t.beginn <= e.jetzt);
+  const stati = vergangene.flatMap((t) => e.eintraege.get(t.id) ?? []);
+  return anwesenheitsStand(stati, vergangene.length, zaehlende.length, e.schwelleProzent);
 }
 
 const PROZENT = " %";

@@ -36,6 +36,8 @@ export type Einheit = {
   stand: EinheitStand;
   /** Noch nicht gehalten. */
   kommend: boolean;
+  /** Teilnahmen, die an diesem Abend noch nicht dazugehörten — sie stehen nicht in der Erfassung. */
+  nichtDabei: string[];
 };
 
 export type AbendAnzeige = {
@@ -114,6 +116,9 @@ export function StundenplanClient({
   const feldPraefix = useId();
 
   const einheiten = abende.flatMap((a) => a.einheiten);
+
+  // Die Zeilen der offenen Erfassung: ohne die, die erst später dazukamen.
+  const dabei = teilnehmer.filter((p) => !erfassen?.nichtDabei.includes(p.teilnahmeId));
 
   function oeffneErfassen(e: Einheit) {
     setBearbeiten(null);
@@ -202,12 +207,12 @@ export function StundenplanClient({
   /** Setzt nur, wer noch keinen Eintrag hat; gespeichert wird erst mit „Anwesenheit speichern“. */
   function uebrigeAnwesend() {
     setEntwuerfe((vorher) => ({
-      ...Object.fromEntries(teilnehmer.map((p) => [p.teilnahmeId, "ANWESEND"])),
+      ...Object.fromEntries(dabei.map((p) => [p.teilnahmeId, "ANWESEND"])),
       ...Object.fromEntries(Object.entries(vorher).filter(([, status]) => status)),
     }));
   }
 
-  const erfasstImEntwurf = teilnehmer.filter((p) => entwuerfe[p.teilnahmeId]).length;
+  const erfasstImEntwurf = dabei.filter((p) => entwuerfe[p.teilnahmeId]).length;
 
   return (
     <>
@@ -316,7 +321,7 @@ export function StundenplanClient({
         onSchliessen={() => setErfassen(null)}
         titel={erfassen ? `${erfassen.kurz} · ${erfassen.fach ?? "Einheit"}` : "Anwesenheit"}
         fuss={
-          erfassen && teilnehmer.length > 0 ? (
+          erfassen && dabei.length > 0 ? (
             <>
               <button type="button" onClick={() => setErfassen(null)} className={knopf("sekundaer")}>
                 Abbrechen
@@ -329,25 +334,29 @@ export function StundenplanClient({
         }
       >
         {erfassen &&
-          (teilnehmer.length === 0 ? (
-            <p className="text-sm text-ink-2">Keine aktiven Teilnehmer in diesem Semester.</p>
+          (dabei.length === 0 ? (
+            <p className="text-sm text-ink-2">
+              {teilnehmer.length === 0
+                ? "Keine aktiven Teilnehmer in diesem Semester."
+                : "An diesem Abend gehörte noch niemand dazu, der jetzt im Semester ist."}
+            </p>
           ) : (
             <>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 <p className="text-sm text-ink-2">
-                  {[erfassen.zeit, erfassen.thema, `${teilnehmer.length} Teilnehmer · ${erfasstImEntwurf} erfasst`]
+                  {[erfassen.zeit, erfassen.thema, `${dabei.length} Teilnehmer · ${erfasstImEntwurf} erfasst`]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
                 {/* Der Normalfall in einem Griff: die meisten waren da, danach nur die Fehlenden ändern. */}
-                {erfasstImEntwurf < teilnehmer.length && (
+                {erfasstImEntwurf < dabei.length && (
                   <button type="button" onClick={uebrigeAnwesend} disabled={speichert} className={knopf("sekundaer", "klein")}>
                     {erfasstImEntwurf === 0 ? "Alle auf „anwesend“" : "Übrige auf „anwesend“"}
                   </button>
                 )}
               </div>
               <ul className="divide-y divide-hairline overflow-hidden rounded-xl ring-1 ring-hairline">
-                {teilnehmer.map((p) => {
+                {dabei.map((p) => {
                   const feldId = `${feldPraefix}-${p.teilnahmeId}`;
                   return (
                     <li key={p.teilnahmeId} className="flex items-center gap-3 px-4 py-2">
@@ -372,6 +381,14 @@ export function StundenplanClient({
                   );
                 })}
               </ul>
+              {dabei.length < teilnehmer.length && (
+                <p className="mt-3 text-sm text-ink-2">
+                  {`Nicht in der Liste, weil erst später dazugekommen: ${teilnehmer
+                    .filter((p) => !dabei.includes(p))
+                    .map((p) => p.name)
+                    .join("; ")}. Ändern lässt sich das in der Akte.`}
+                </p>
+              )}
               <MeldungsBox meldung={erfassMeldung} className="mt-3" />
             </>
           ))}

@@ -26,6 +26,7 @@ import { readFileSync, readdirSync, statSync } from "fs";
 import { join } from "path";
 import { ANONYM_PLATZHALTER, scrubbeZeugnisSnapshot } from "../src/lib/anonymisierung";
 import { pruefeAppDbPasswort } from "../src/lib/konfiguration";
+import { MAIL_KATALOG, mailDefinition } from "../src/lib/mail-vorlagen";
 import { erzeugePdf, pdfText } from "../src/lib/pdf";
 
 let geprueft = 0;
@@ -281,15 +282,12 @@ pruefe(
   /const (\w+) = await prisma\.semester\.count\(\);\s*if \(\1 === 0\) \{\s*await prisma\.semester\.createMany\(/.test(seed),
 );
 
-console.log("\n5. Seed: Mail-Betreffs ohne Personendaten (M6b)");
-const vorlagenStart = seed.indexOf("const MAIL_VORLAGEN = [");
-const vorlagenEnde = vorlagenStart >= 0 ? seed.indexOf("\n];", vorlagenStart) : -1;
-const vorlagen = vorlagenStart >= 0 && vorlagenEnde > vorlagenStart ? seed.slice(vorlagenStart, vorlagenEnde) : "";
-const betreffs = [...vorlagen.matchAll(/betreff:\s*"([^"]*)",/g)].map((m) => m[1]);
+console.log("\n5. Mailkatalog: Betreffs ohne Personendaten (M6b), und der Seed fasst keine Mailtexte an");
+const betreffs: string[] = MAIL_KATALOG.map((m) => m.betreff);
+pruefe("der Mailkatalog ist gefüllt, jede Mail hat einen Betreff", betreffs.length >= 19 && betreffs.every(Boolean), betreffs.length);
 pruefe(
-  "jeder Betreff ist ein einfacher String (keine Verkettung, die die Prüfung umgeht)",
-  betreffs.length >= 10 && betreffs.length === (vorlagen.match(/betreff:/g) ?? []).length,
-  { gefunden: betreffs.length, gesamt: (vorlagen.match(/betreff:/g) ?? []).length },
+  "der Seed schreibt keine Mailtexte (er liefe bei jedem Containerstart über die Anpassungen der Schule)",
+  !/emailVorlage|mailAnpassung|MAIL_VORLAGEN\b/.test(seed),
 );
 const PERSONENBEZUG = /name|mail|adresse|erreichbar|telefon|mitteilung|link|iban|geburt/i;
 const mitPerson = betreffs.filter((b) =>
@@ -337,8 +335,8 @@ const droppt = andere.filter((pfad) =>
 );
 pruefe("keine andere Migration entfernt diese Trigger", andere.length > 0 && droppt.length === 0, droppt);
 
-console.log("\n7. Quelltext: Ersatz-Betreffs ohne Personendaten (M6b)");
-// Greift, wenn die Vorlage fehlt (frische Datenbank, gelöschte Vorlage). Der
+console.log("\n7. Quelltext: Betreffs ohne Personendaten (M6b)");
+// Auch Betreffs außerhalb des Katalogs (fester Text nach E-27, Testmail). Der
 // Betreff landet im Versandprotokoll an der personId der EMPFÄNGER — dort
 // erreicht ihn keine Anonymisierung über die Person.
 function quelltextDateien(ordner: string): string[] {
@@ -359,8 +357,8 @@ const codeBetreffs = quelltextDateien("src").flatMap((pfad) =>
   [...lies(pfad).matchAll(BETREFF_LITERAL)].map((m) => ({ pfad, betreff: m[2] })),
 );
 pruefe(
-  "die Ersatz- und Rückfall-Betreffs unter src/ werden gefunden",
-  codeBetreffs.filter((b) => b.pfad.endsWith("selbstpflege.ts")).length >= 3 && codeBetreffs.length >= 10,
+  "die Betreffs unter src/ werden gefunden",
+  codeBetreffs.filter((b) => b.pfad.endsWith("mail-vorlagen.ts")).length === MAIL_KATALOG.length,
   codeBetreffs.length,
 );
 const PLATZHALTER_PERSON = /\{\{\s*(name|vorname|nachname|email)\s*\}\}/i;
@@ -373,15 +371,12 @@ pruefe(
 // `${EINRICHTUNG.name}` ist der Name der Schule, keine Personenangabe.
 const mitEinsetzung = codeBetreffs.filter((b) => /\$\{(?!EINRICHTUNG\.)[^}]*(name|mail)[^}]*\}/i.test(b.betreff));
 pruefe("kein Betreff im Code setzt Name oder Adresse per ${…} ein", mitEinsetzung.length === 0, mitEinsetzung);
-const ERSATZ_WIE_SEED: [string, string][] = [
-  ["src/lib/anmeldung.ts", "Neue Anmeldung eingegangen"],
-  ["src/lib/selbstpflege.ts", "Stammdaten geändert"],
-  ["src/app/api/zugang-hilfe/route.ts", "Meldung zum Portalzugang"],
-];
-const abweichend = ERSATZ_WIE_SEED.filter(
-  ([pfad, betreff]) => !lies(pfad).includes(`ersatzBetreff: "${betreff}"`) || !betreffs.includes(betreff),
+const mitEigenemText = quelltextDateien("src").filter((pfad) => /ersatzBetreff|sendeNachVorlage|\bemailVorlage\./.test(lies(pfad)));
+pruefe(
+  "kein Aufrufer bringt einen eigenen Ersatztext mit oder liest die abgelöste Vorlagentabelle",
+  mitEigenemText.length === 0,
+  mitEigenemText,
 );
-pruefe("die drei Verwaltungs-Ersatzbetreffs lauten wie ihre Seed-Vorlage", abweichend.length === 0, abweichend);
 
 console.log("\n8. Migration: alte Betreffs mit Namen im Versandprotokoll bereinigt (M6b)");
 // Die neuen Vorlagen wirken nur für künftige Mails. Die alten Zeilen („Neue
@@ -402,7 +397,7 @@ const nichtBereinigt = BESTAND_REGELN.filter(([alt, neu, code]) => {
   return !muster.test(BESTAND) || !betreffs.includes(neu);
 });
 pruefe(
-  "jeder alte Namens-Betreff wird zum Betreff seiner Seed-Vorlage (auch Zeilen ohne Vorlage, etwa Ausfallzeilen)",
+  "jeder alte Namens-Betreff wird zum Betreff seiner Vorlage (auch Zeilen ohne Vorlage, etwa Ausfallzeilen)",
   nichtBereinigt.length === 0,
   nichtBereinigt,
 );
@@ -947,14 +942,13 @@ pruefe(
   betrieb.includes('objektId: "WORKER"') && betrieb.includes('"WORKER_LAUF_FEHLGESCHLAGEN"'),
 );
 {
-  const vorlage = (code: string) => {
-    const start = vorlagen.indexOf(`code: "${code}"`);
-    return start < 0 ? "" : vorlagen.slice(start, vorlagen.indexOf("\n  },", start));
+  const nenntFrist = (code: string) => {
+    const def = mailDefinition(code);
+    return (def?.text.includes("{{frist}}") ?? false) && (def?.platzhalter.find((p) => p.name === "frist")?.pflicht ?? false);
   };
   pruefe(
-    "Einladung und Erinnerung der Überleitung nennen die Antwortfrist ({{frist}})",
-    /textMd:[\s\S]*\{\{frist\}\}/.test(vorlage("UEBERLEITUNG_EINLADUNG")) &&
-      /textMd:[\s\S]*\{\{frist\}\}/.test(vorlage("UEBERLEITUNG_ERINNERUNG")),
+    "Einladung und Erinnerung der Überleitung nennen die Antwortfrist, auch nach einer Anpassung ({{frist}} ist Pflicht)",
+    nenntFrist("UEBERLEITUNG_EINLADUNG") && nenntFrist("UEBERLEITUNG_ERINNERUNG"),
   );
 }
 
@@ -1028,7 +1022,7 @@ console.log("\n19. Oberfläche: gemeinsame Bausteine statt Kopien (Code-Review 4
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
 // Im Image-Build zählen die übersprungenen Prüfungen aus 3b mit (siehe dort).
-const ERWARTET = 136;
+const ERWARTET = 137;
 const gelaufen = geprueft + 1 + uebersprungen;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

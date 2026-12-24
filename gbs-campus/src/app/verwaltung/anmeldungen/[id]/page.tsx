@@ -5,7 +5,9 @@ import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { hatRecht, ladeMitRecht } from "@/lib/berechtigung";
 import { protokolliere } from "@/lib/audit";
-import { RECHT } from "@/lib/constants";
+import { MAIL_VORLAGE, RECHT } from "@/lib/constants";
+import { ladeVorlage } from "@/lib/mail-vorlagen-io";
+import { fuelleVorlage } from "@/lib/mail-vorlagen";
 import { TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
 import { alsTagesdatum, datum, uhrzeit } from "@/lib/datum";
 import { art9EinwilligungenWirksam, art9Freigabe, baueAntwortAnsicht, type AnsichtZeile } from "@/lib/anmeldung-antworten";
@@ -90,6 +92,7 @@ export default async function AnmeldungAntwortenSeite({
           teilnahmeform: true,
           statusCode: true,
           ibanVerschluesselt: true,
+          status: { select: { automatikMails: true } },
           teilnahmen: {
             where: TEILNAHME_ZAEHLT,
             orderBy: { semester: { start: "asc" } },
@@ -251,6 +254,21 @@ export default async function AnmeldungAntwortenSeite({
   // Entschieden und noch etwas offen: weiter mit der ältesten (die Liste beginnt mit
   // der neuesten) — außer der Weg verlangt selbst noch etwas, etwa ein Semester.
   const naechste = !offen && darfEntscheiden && listenAnsicht === "offen" ? zeilen.at(-1) : undefined;
+  const [zusage, absage, absageVersand] = await Promise.all([
+    ladeVorlage(MAIL_VORLAGE.ANMELDUNG_ANGENOMMEN),
+    ladeVorlage(MAIL_VORLAGE.ANMELDUNG_ABGELEHNT),
+    anmeldung.status === "ABGELEHNT" && person && anmeldung.entschiedenAm
+      ? prisma.emailVersand.findFirst({
+          where: {
+            personId: person.id,
+            vorlageCode: MAIL_VORLAGE.ANMELDUNG_ABGELEHNT,
+            erstelltAm: { gte: anmeldung.entschiedenAm },
+          },
+          orderBy: { erstelltAm: "desc" },
+          select: { status: true },
+        })
+      : null,
+  ]);
   const weg = anmeldungsWeg({
     status: anmeldung.status,
     eingereichtAm: eingang,
@@ -260,6 +278,8 @@ export default async function AnmeldungAntwortenSeite({
     semester,
     darfEntscheiden,
     darfZuordnen: hatRecht(benutzer, RECHT.SEMESTER_VERWALTEN),
+    zusageMail: zusage.aktiv,
+    absageMail: !absageVersand ? null : absageVersand.status === "GESENDET" ? "GESENDET" : "FEHLER",
     jetzt,
   });
 
@@ -292,7 +312,17 @@ export default async function AnmeldungAntwortenSeite({
           stand={weg}
           aktion={
             offen && darfEntscheiden && person ? (
-              <Entscheidung anmeldungId={anmeldung.id} name={`${person.vorname} ${person.nachname}`} />
+              <Entscheidung
+                anmeldungId={anmeldung.id}
+                name={`${person.vorname} ${person.nachname}`}
+                zusageMail={zusage.aktiv}
+                absage={
+                  absage.aktiv && person.status.automatikMails
+                    ? { betreff: absage.betreff, text: fuelleVorlage(absage.text, { vorname: person.vorname }) }
+                    : null
+                }
+                darfMailsBearbeiten={hatRecht(benutzer, RECHT.MAIL_VORLAGEN_BEARBEITEN)}
+              />
             ) : naechste && !weg.jetztDran?.ziel ? (
               <Link href={naechste.href} prefetch={false} className={knopf("primaer")}>
                 Nächste Anmeldung lesen

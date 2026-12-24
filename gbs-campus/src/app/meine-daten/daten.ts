@@ -11,7 +11,7 @@ import { prisma } from "@/lib/db";
 import { ladeEigeneUnterrichtstermine } from "@/lib/stundenplan-io";
 import { terminVergangen } from "@/lib/selbstbestaetigung";
 import { TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
-import type { QuoteModellA } from "@/lib/stundenplan";
+import { terminZaehlt, type QuoteModellA } from "@/lib/stundenplan";
 
 export type MeinAbend = {
   id: string;
@@ -31,9 +31,9 @@ export type MeinSemester = {
   bezeichnung: string;
   istAktuell: boolean;
   teilnahmeform: string;
-  /** Die eigene Quote über alle Abende des Semesters; null, solange noch keiner gehalten ist. */
+  /** Die eigene Quote über alle zählenden Abende; null, solange noch keiner gehalten ist. */
   quote: QuoteModellA | null;
-  /** Alle Abende des Semesters, gehaltene und kommende, nach Beginn. */
+  /** Die Abende des Semesters, gehaltene und kommende, nach Beginn — ohne die vor dem eigenen Einstieg. */
   abende: MeinAbend[];
 };
 
@@ -46,6 +46,7 @@ export async function ladeMeineSemester(personId: string, jetzt: Date): Promise<
       id: true,
       semesterId: true,
       teilnahmeform: true,
+      dabeiAb: true,
       semester: { select: { bezeichnung: true, istAktuell: true } },
     },
   });
@@ -76,7 +77,7 @@ export async function ladeMeineSemester(personId: string, jetzt: Date): Promise<
     teilnahmeform: t.teilnahmeform,
     quote: quoteVon.get(t.id) ?? null,
     abende: termine
-      .filter((termin) => termin.semesterId === t.semesterId)
+      .filter((termin) => termin.semesterId === t.semesterId && terminZaehlt(termin.beginn, t.dabeiAb, eigene.get(termin.id)?.status))
       .map((termin) => {
         const eintrag = eigene.get(termin.id);
         const istVergangen = terminVergangen(termin.beginn, jetzt);

@@ -100,7 +100,8 @@ export function StammdatenFormular({
           ? " Der Sicherheitshinweis an Ihre E-Mail-Adresse konnte aber nicht zugestellt werden — die Änderung gilt trotzdem."
           : "";
     // Die Verwaltung wird über jede Änderung informiert. Wenn die Mail nicht
-    // rausging, darf hier nicht dasselbe stehen.
+    // rausging, darf hier nicht dasselbe stehen — und auch nicht, wenn die Schule
+    // sie ausgeschaltet hat (`null`).
     setMeldung(
       geaendert.length === 0
         ? { art: "ok", text: "Es gab nichts zu ändern." }
@@ -114,7 +115,7 @@ export function StammdatenFormular({
             }
           : {
               art: hinweisGesendet === false ? "warnung" : "ok",
-              text: `Gespeichert: ${geaendert.join(", ")}. Die Verwaltung ist informiert.${hinweis}`,
+              text: `Gespeichert: ${geaendert.join(", ")}.${mailGesendet ? " Die Verwaltung ist informiert." : ""}${hinweis}`,
             },
     );
     router.refresh();

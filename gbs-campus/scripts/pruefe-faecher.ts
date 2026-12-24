@@ -11,8 +11,17 @@
  * prüfen, nie auf die Anzahl.
  */
 
+import { readFileSync } from "fs";
 import { FAECHER, KURSEINHEITEN } from "../prisma/kursraster-definition";
-import { gruppiereRaster, halbjahrName, lehrjahrName, sortiereKurse } from "../src/lib/faecher";
+import {
+  KURSTITEL_MAX,
+  gleichnamigeKurse,
+  gruppiereRaster,
+  halbjahrName,
+  lehrjahrName,
+  pruefeKurstitel,
+  sortiereKurse,
+} from "../src/lib/faecher";
 
 let geprueft = 0;
 let fehlgeschlagen = 0;
@@ -83,8 +92,28 @@ pruefe("jedes Fach hat mindestens eine Kurseinheit", FAECHER.every((f) => KURSEI
 pruefe("es sind sieben Fächer", FAECHER.length === 7, FAECHER.length);
 pruefe("es sind dreizehn Kurseinheiten", KURSEINHEITEN.length === 13, KURSEINHEITEN.length);
 
+console.log("\n3. Kurse umbenennen (Einstellungen → Kurse)");
+pruefe(
+  "im Raster ab Werk fallen die gleichnamigen Kurse auf (NT-Bibelkunde zweimal, Dogmatik dreimal)",
+  [...gleichnamigeKurse(KURSEINHEITEN)].sort().join("|") === "Dogmatik|NT-Bibelkunde & -Zeitgeschichte",
+  [...gleichnamigeKurse(KURSEINHEITEN)],
+);
+const glatt = pruefeKurstitel("  Dogmatik:\n  Lehre von Gott ");
+pruefe("Leerraum und Zeilenumbrüche werden geglättet", glatt.ok && glatt.titel === "Dogmatik: Lehre von Gott", glatt);
+pruefe("ein leerer Name wird abgelehnt", !pruefeKurstitel("  ").ok);
+pruefe("ein zu langer Name wird abgelehnt", !pruefeKurstitel("x".repeat(KURSTITEL_MAX + 1)).ok && pruefeKurstitel("x".repeat(KURSTITEL_MAX)).ok);
+pruefe("die Namen ab Werk halten die Grenzen selbst ein", KURSEINHEITEN.every((k) => pruefeKurstitel(k.titel).ok));
+pruefe(
+  "der Seed setzt eine Umbenennung nicht zurück (er läuft bei jedem Containerstart)",
+  /update: \{ \.\.\.k, titel: undefined \},\s*create: k,/.test(readFileSync("prisma/seed.ts", "utf8")),
+);
+pruefe(
+  "umbenennen darf nur, wer KURSE_BEARBEITEN hat",
+  /pruefeZugriff\(RECHT\.KURSE_BEARBEITEN\)/.test(readFileSync("src/app/api/kurse/[id]/route.ts", "utf8")),
+);
+
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 17;
+const ERWARTET = 24;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

@@ -92,12 +92,16 @@ export function anmeldungsWeg(e: {
   darfEntscheiden: boolean;
   /** SEMESTER_VERWALTEN — zuordnen darf auch die Verwaltung. */
   darfZuordnen: boolean;
+  /** Geht mit der Aufnahme eine Mail raus? (Einstellungen → E-Mails) */
+  zusageMail: boolean;
+  /** Was mit der Absage-Mail geschah; `null`, wenn keine rausging. Zählt nur nach einer Ablehnung. */
+  absageMail: "GESENDET" | "FEHLER" | null;
   jetzt: Date;
 }): ProzessStand {
   const schritte = [
     { schluessel: "eingang", titel: "Eingang", zusatz: e.eingereichtAm ? datum(e.eingereichtAm) : undefined },
     { schluessel: "entscheidung", titel: "Entscheidung", zusatz: e.entschiedenAm ? datum(e.entschiedenAm) : "Schulleitung" },
-    { schluessel: "zusage", titel: "Zusage", zusatz: "per E-Mail" },
+    { schluessel: "zusage", titel: "Zusage", zusatz: e.zusageMail ? "per E-Mail" : "persönlich" },
     { schluessel: "beginn", titel: "Beginn", zusatz: e.semester ? kalendertag(e.semester.start, true) : undefined },
   ];
 
@@ -111,7 +115,9 @@ export function anmeldungsWeg(e: {
         ? {
             satz: "Anmeldung lesen und über die Aufnahme entscheiden",
             bei: zustaendig(e.darfEntscheiden, "Schulleitung"),
-            unterzeile: "Mit der Aufnahme geht die Bestätigung sofort per E-Mail raus.",
+            unterzeile: e.zusageMail
+              ? "Mit der Aufnahme geht die Zusage sofort per E-Mail raus."
+              : "Die Zusage per E-Mail ist ausgeschaltet — nach der Aufnahme bitte persönlich Bescheid geben.",
             frist: wartet ? wartet[0].toUpperCase() + wartet.slice(1) : undefined,
             dringlichkeit: tage >= 7 ? "wait" : undefined,
           }
@@ -130,7 +136,12 @@ export function anmeldungsWeg(e: {
       ende: {
         art: "abgebrochen",
         wort: "Abgelehnt",
-        satz: "Eine Absage geht nicht automatisch raus — falls noch nicht geschehen, bitte persönlich Bescheid geben.",
+        satz:
+          e.absageMail === "GESENDET"
+            ? "Die Absage ist per E-Mail rausgegangen."
+            : e.absageMail === "FEHLER"
+              ? "Die Absage per E-Mail konnte nicht zugestellt werden — bitte persönlich Bescheid geben."
+              : "Es ging keine Absage per E-Mail raus — falls noch nicht geschehen, bitte persönlich Bescheid geben.",
       },
     };
   }
@@ -144,7 +155,9 @@ export function anmeldungsWeg(e: {
               ? "Nichts zu tun — der Unterricht läuft bereits"
               : `Nichts zu tun — der Unterricht beginnt am ${kalendertag(e.semester.start, true)}`,
             bei: "Niemand",
-            unterzeile: `Im ${e.semester.bezeichnung} eingetragen.`,
+            unterzeile: semesterHatBegonnen(e.semester.start, e.jetzt)
+              ? `Im ${e.semester.bezeichnung} eingetragen. Der Status wechselt innerhalb einer Stunde von selbst auf „Aktiv“.`
+              : `Im ${e.semester.bezeichnung} eingetragen. Der Status wechselt dann von selbst auf „Aktiv“.`,
           }
         : {
             satz: "Einem Semester zuordnen",

@@ -22,6 +22,7 @@ import { anwesenheitsStand, gefaehrdungText } from "@/lib/heute";
 import { ausbildungsWeg } from "@/lib/klarer-weg";
 import { StatusPunkt } from "@/components/ui/status-punkt";
 import { NotenInline } from "@/components/personen/noten-inline";
+import { DabeiAb } from "@/components/personen/dabei-ab";
 import { AnwesenheitListe, type Einheit } from "@/components/personen/anwesenheit-liste";
 import { PersonAktionen } from "@/components/personen/person-aktionen";
 import { Angabe, GruppenText, NotenZeilen, VerlaufListe } from "@/components/personen/akte-bausteine";
@@ -331,7 +332,24 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
 
         <div className="grid gap-x-7 gap-y-8 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="min-w-0">
-            <Abschnitt titel={aktuellesSemester?.bezeichnung ?? "Semester"} />
+            <Abschnitt
+              titel={aktuellesSemester?.bezeichnung ?? "Semester"}
+              aktion={
+                zaehlendeTeilnahme && !istAnonym && hatRecht(benutzer, RECHT.SEMESTER_VERWALTEN) ? (
+                  <DabeiAb
+                    teilnahmeId={zaehlendeTeilnahme.id}
+                    dabeiAb={alsTagText(zaehlendeTeilnahme.dabeiAb)}
+                    von={alsTagText(zaehlendeTeilnahme.semester.start)}
+                    bis={alsTagText(zaehlendeTeilnahme.semester.ende)}
+                  />
+                ) : undefined
+              }
+            />
+            {zaehlendeTeilnahme?.dabeiAb && (
+              <p className="mb-2 text-sm text-ink-2">
+                {`Dabei ab ${deutscherTag(zaehlendeTeilnahme.dabeiAb)} — frühere Abende zählen nicht mit.`}
+              </p>
+            )}
             {!aktuellesSemester ? (
               <GruppenText>Es ist kein Semester als laufend gesetzt.</GruppenText>
             ) : !aktuelleTeilnahme ? (

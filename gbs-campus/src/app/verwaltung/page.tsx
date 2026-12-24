@@ -8,7 +8,7 @@ import { zahl } from "@/lib/einstellungen";
 import {
   abendStand,
   abendText,
-  anwesenheitsStand,
+  standDerTeilnahme,
   anzahl,
   aufteilen,
   einheitVorbei,
@@ -40,6 +40,7 @@ import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
 import { semesterWechsel, semesterWeg } from "@/lib/klarer-weg";
 import { alsHeutigerTag, semesterHatBegonnen } from "@/lib/semester";
 import { ladeSemesterLage } from "@/lib/semester-lage-io";
+import { NICHT_ZUGESTELLT } from "@/lib/versandprotokoll";
 
 export const metadata = { title: "Heute" };
 export const dynamic = "force-dynamic";
@@ -122,7 +123,7 @@ export default async function HeuteSeite() {
       aktuelles
         ? prisma.teilnahme.findMany({
             where: { semesterId: aktuelles.id, ...TEILNAHME_ZAEHLT, person: PERSON_ZAEHLT_AKTIV },
-            select: { id: true, teilnahmeform: true, person: { select: { id: true, vorname: true, nachname: true } } },
+            select: { id: true, teilnahmeform: true, dabeiAb: true, person: { select: { id: true, vorname: true, nachname: true } } },
             orderBy: [{ person: { nachname: "asc" } }, { person: { vorname: "asc" } }],
           })
         : Promise.resolve([]),
@@ -155,7 +156,7 @@ export default async function HeuteSeite() {
           })
         : Promise.resolve([]),
       darf.system
-        ? prisma.emailVersand.count({ where: { status: { in: ["FEHLER", "BOUNCE"] } } })
+        ? prisma.emailVersand.count({ where: NICHT_ZUGESTELLT })
         : Promise.resolve(0),
       darf.semester && aktuelles
         ? prisma.semester.findFirst({
@@ -190,20 +191,25 @@ export default async function HeuteSeite() {
 
   // --- Anwesenheit: Quote je Teilnahme (Modell A) und offene Erfassung ------
   const personVon = new Map(teilnahmen.map((t) => [t.id, t.person.id]));
-  const vergangen = termine.filter((t) => terminVergangen(t.beginn, jetzt)).length;
-  const statiJeTeilnahme = new Map<string, string[]>();
+  const eintraegeVon = new Map<string, Map<string, string>>();
   const matrix: Record<string, Record<string, string>> = {};
   // Selbst eingetragen: die Person der Teilnahme hat den Eintrag gesetzt (Selbstbestätigung).
   const selbstJeTermin = new Map<string, number>();
   for (const a of anwesenheiten) {
     const person = personVon.get(a.teilnahmeId);
     if (!person) continue; // nur zählende Teilnahmen
-    statiJeTeilnahme.set(a.teilnahmeId, [...(statiJeTeilnahme.get(a.teilnahmeId) ?? []), a.status]);
+    eintraegeVon.set(a.teilnahmeId, (eintraegeVon.get(a.teilnahmeId) ?? new Map()).set(a.terminId, a.status));
     (matrix[a.terminId] ??= {})[a.teilnahmeId] = a.status;
     if (a.erfasstVonId === person) selbstJeTermin.set(a.terminId, (selbstJeTermin.get(a.terminId) ?? 0) + 1);
   }
   const gefaehrdete = teilnahmen.flatMap((t) => {
-    const stand = anwesenheitsStand(statiJeTeilnahme.get(t.id) ?? [], vergangen, termine.length, schwelle);
+    const stand = standDerTeilnahme({
+      termine,
+      eintraege: eintraegeVon.get(t.id) ?? new Map(),
+      dabeiAb: t.dabeiAb,
+      jetzt,
+      schwelleProzent: schwelle,
+    });
     return stand?.gefaehrdet ? [{ teilnahme: t, stand }] : [];
   });
 
@@ -211,10 +217,10 @@ export default async function HeuteSeite() {
     ? offeneErfassung([
         {
           semesterBezeichnung: aktuelles.bezeichnung,
-          teilnehmer: teilnahmen.map((t) => ({ teilnahmeId: t.id })),
+          teilnehmer: teilnahmen.map((t) => ({ teilnahmeId: t.id, dabeiAb: t.dabeiAb })),
           termine: termine
             .filter((t) => einheitVorbei(t.beginn, t.ende, jetzt))
-            .map((t) => ({ id: t.id, text: "", fach: null, istVergangen: true })),
+            .map((t) => ({ id: t.id, beginn: t.beginn, text: "", fach: null, istVergangen: true })),
           anwesenheit: matrix,
         },
       ])
@@ -504,7 +510,7 @@ export default async function HeuteSeite() {
                       : [schueler > 0 ? `${schueler} Schüler` : null, hoerer > 0 ? `${hoerer} Hörer` : null].filter(Boolean).join(" · ")
                   }
                 />
-                {vergangen > 0 &&
+                {termine.some((t) => terminVergangen(t.beginn, jetzt)) &&
                   (gefaehrdete.length > 0 ? (
                     <Zeile
                       href="/verwaltung/personen"
