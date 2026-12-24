@@ -107,9 +107,11 @@ export function euro(betrag: number): string {
 export function abrechnungStatusText(status: HonorarAbrechnungStatus): string {
   switch (status) {
     case "OFFEN":
-      return "Offen";
+      return "Wartet auf Genehmigung";
+    case "ZURUECKGEGEBEN":
+      return "Zurückgegeben";
     case "FREIGEGEBEN":
-      return "Freigegeben zur Auszahlung";
+      return "Genehmigt";
     case "AUSGEZAHLT":
       return "Ausgezahlt";
   }

@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { ladeMitRecht } from "@/lib/berechtigung";
 import { RECHT, ROLLE, STUNDE_MS } from "@/lib/constants";
 import { datumZeit } from "@/lib/datum";
-import { dmsAdresse } from "@/lib/mail-konfiguration-io";
+import { dmsAdresse, fibuAdresse } from "@/lib/mail-konfiguration-io";
 import { zaehleOffeneDmsArchivierungen } from "@/lib/zeugnis-io";
 import { SCHLUESSEL_EINGANG } from "@/lib/anmelde-schutz";
 import { ladeGesamtgrenzen, zaehlstand } from "@/lib/anmelde-schutz-io";
@@ -60,7 +60,8 @@ const WORKER_GRENZE_MS = 26 * STUNDE_MS;
  * Log oder gar nicht gab: hängengebliebene WARTEND-Zeilen, die Zahl der
  * Personen, die Verwaltungsmeldungen überhaupt erreichen, und der letzte
  * Aufräumlauf. Dazu die Belege, die noch nicht beim DMS angekommen sind
- * (Honorarsatz, Zahlungsbeleg, Zeugnis-Archivkopie) samt fehlender DMS_EMAIL —
+ * (Honorarsatz, Zahlungsbeleg, Zeugnis-Archivkopie), und die genehmigten Honorare,
+ * deren Zahlungsbeleg der Finanzbuchhaltung noch fehlt, samt fehlender Adressen —
  * die Meldungen dieser Bereiche verweisen hierher.
  */
 export default async function BetriebSeite() {
@@ -84,6 +85,7 @@ export default async function BetriebSeite() {
     anmeldeEingaenge,
     anmeldeGrenzen,
     anmeldeAbweisungen,
+    ohneFibuBeleg,
   ] = await Promise.all([
     prisma.emailVersand.findMany({
       where: NICHT_ZUGESTELLT,
@@ -122,7 +124,7 @@ export default async function BetriebSeite() {
     // (pruefeAbrechnungNachversand / pruefeSatzNachversand in
     // lib/honorar-korrektur.ts, offenImDms in lib/zeugnis-io.ts).
     prisma.honorarAbrechnung.count({
-      where: { status: { not: "OFFEN" }, belegNr: { not: null }, dmsGesendetAm: null },
+      where: { belegNr: { not: null }, dmsGesendetAm: null },
     }),
     prisma.honorarSatz.count({ where: { dmsBelegNr: { not: null }, dmsGesendetAm: null } }),
     zaehleOffeneDmsArchivierungen(),
@@ -152,6 +154,8 @@ export default async function BetriebSeite() {
       },
       _count: { _all: true },
     }),
+    // Genehmigt, aber nicht angekommen: Ohne den Beleg überweist niemand.
+    prisma.honorarAbrechnung.count({ where: { status: "FREIGEGEBEN", fibuGesendetAm: null } }),
   ]);
 
   const aufraeumenUeberfaellig =
@@ -165,7 +169,8 @@ export default async function BetriebSeite() {
     return Array.isArray(nachher?.teillaeufe) ? nachher.teillaeufe.map(String).join(", ") : "";
   })();
   const dmsOffen = offeneZahlungsbelege + offeneSatzBelege + offeneZeugnisse;
-  const dmsEingerichtet = (await dmsAdresse()) !== null;
+  const [dms, fibu] = await Promise.all([dmsAdresse(), fibuAdresse()]);
+  const dmsEingerichtet = dms !== null;
   const abweisungen = ANMELDESCHUTZ_AKTIONEN.map((a) => ({
     ...a,
     anzahl: anmeldeAbweisungen.find((g) => g.aktion === a.aktion)?._count._all ?? 0,
@@ -185,6 +190,8 @@ export default async function BetriebSeite() {
             wartend: wartend.length,
             dmsFehlt: !dmsEingerichtet,
             dmsOffen,
+            fibuFehlt: fibu === null,
+            fibuOffen: ohneFibuBeleg,
             anmeldegrenze: gesamtgrenzeGegriffen,
           })}
         />
@@ -272,11 +279,27 @@ export default async function BetriebSeite() {
           </Hinweis>
         )}
 
+        <Abschnitt titel="Finanzbuchhaltung" />
+        <Gruppe>
+          <LageZeile titel="Genehmigtes Honorar ohne Zahlungsbeleg" text="Nachsenden in der einzelnen Abrechnung (Honorar → Abrechnungen)">
+            {ohneFibuBeleg > 0 ? <StatusPunkt ton="rot">{ohneFibuBeleg}</StatusPunkt> : <StatusPunkt ton="gruen">keins</StatusPunkt>}
+          </LageZeile>
+          <LageZeile titel="Adresse der Finanzbuchhaltung" text="Einstellungen → E-Mail-Versand">
+            {fibu !== null ? <StatusPunkt ton="gruen">eingerichtet</StatusPunkt> : <StatusPunkt ton="rot">fehlt</StatusPunkt>}
+          </LageZeile>
+        </Gruppe>
+        {fibu === null && (
+          <Hinweis ton="wait" className="mt-3">
+            Ohne Adresse (FIBU_EMAIL oder Einstellungen → E-Mail-Versand) wird genehmigtes Honorar nicht überwiesen: Der
+            Zahlungsbeleg entsteht, geht aber nicht raus. Er lässt sich nachsenden, sobald die Adresse eingetragen ist.
+          </Hinweis>
+        )}
+
         <Abschnitt titel="DMS" />
         <Gruppe>
           <LageZeile
             titel="Belege noch nicht im DMS"
-            text={`Zahlungsbelege (Honorar-Abrechnung): ${offeneZahlungsbelege} · Honorarsatz-Belege: ${offeneSatzBelege} · Zeugnis-Archivkopien: ${offeneZeugnisse}`}
+            text={`Zahlungsbelege (Archivkopie): ${offeneZahlungsbelege} · Honorarsatz-Belege: ${offeneSatzBelege} · Zeugnis-Archivkopien: ${offeneZeugnisse}`}
           >
             {dmsOffen > 0 ? <StatusPunkt ton="rot">{dmsOffen}</StatusPunkt> : <StatusPunkt ton="gruen">keine</StatusPunkt>}
           </LageZeile>

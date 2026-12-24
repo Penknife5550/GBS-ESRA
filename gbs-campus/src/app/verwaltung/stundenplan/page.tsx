@@ -8,7 +8,7 @@ import { alsTagText, deutscherTag } from "@/lib/semester";
 import { zahl } from "@/lib/einstellungen";
 import { dienstageImSemester, nochNichtDabei, quoteJeTeilnahme, terminText, vorschlagAbende } from "@/lib/stundenplan";
 import { FERIEN_BIS } from "@/lib/ferien";
-import { offeneMitteilungen, verlegtText, vorschlagNachholtag } from "@/lib/abend-aenderung";
+import { gruppiereAusfaelle, offeneMitteilungen, verlegtText, vorschlagNachholtag } from "@/lib/abend-aenderung";
 import { findetStatt } from "@/lib/termin-filter";
 import { terminVergangen } from "@/lib/selbstbestaetigung";
 import { ladeDozenten } from "@/lib/honorar-io";
@@ -92,6 +92,7 @@ export default async function StundenplanSeite({
         dozentId: true,
         dozent: { select: { vorname: true, nachname: true } },
         abgesagtAm: true,
+        ausfallGemeldetAm: true,
         verlegtVon: true,
         zuletztVon: true,
         bekanntBeginn: true,
@@ -148,6 +149,18 @@ export default async function StundenplanSeite({
   const mitteilungen = mailHref
     ? offeneMitteilungen(termineRoh.map((t) => ({ ...t, fach: t.kurseinheit?.fach.bezeichnung ?? null })), jetzt)
     : [];
+  const ausfaelle = gruppiereAusfaelle(
+    termineRoh
+      .filter((t) => t.ausfallGemeldetAm !== null && findetStatt(t) && !terminVergangen(t.beginn, jetzt))
+      .map((t) => ({
+        id: t.id,
+        semesterId: semester.id,
+        beginn: t.beginn,
+        dozentId: t.dozentId,
+        dozentName: t.dozent ? `${t.dozent.vorname} ${t.dozent.nachname}` : "Der Dozent",
+        fach: t.kurseinheit?.fach.bezeichnung ?? null,
+      })),
+  );
   const mailFehlt = new Set(mitteilungen.flatMap((m) => m.stand.map((s) => s.id)));
   const abende: AbendAnzeige[] = gruppiereAbende(termineRoh, jetzt).map((abend) => ({
     tag: abend.tag,
@@ -187,6 +200,7 @@ export default async function StundenplanSeite({
       }),
       kommend: !terminVergangen(t.beginn, jetzt),
       abgesagt: t.abgesagtAm !== null,
+      ausfallGemeldet: t.ausfallGemeldetAm !== null && !t.abgesagtAm && !terminVergangen(t.beginn, jetzt),
       verlegt: t.verlegtVon && !t.abgesagtAm ? verlegtText(t.verlegtVon, t.beginn) : null,
       hinweis: t.aenderungHinweis,
       onlineLink: t.onlineLink,
@@ -247,9 +261,10 @@ export default async function StundenplanSeite({
         kurseinheiten={kurseinheiten}
         dozenten={dozenten}
         anwesenheit={anwesenheit}
-        darfHonorar={hatRecht(benutzer, RECHT.HONORAR_ABRECHNEN)}
+        darfHonorar={hatRecht(benutzer, RECHT.HONORAR_ABRECHNEN) || hatRecht(benutzer, RECHT.HONORAR_GENEHMIGEN)}
         mailHref={mailHref}
         mitteilungen={mitteilungen}
+        ausfaelle={ausfaelle}
       >
         {abende.length > 0 && (
           <section aria-labelledby="quote-titel" className="mt-8">

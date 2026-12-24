@@ -23,8 +23,9 @@
  *    request.json() — dort soll kein weniger erprobter Weg dazwischenkommen.
  *
  * Next puffert für die Middleware Anfragerümpfe bis 10 MB
- * (experimental.middlewareClientMaxBodySize). Die API nimmt nur kleine
- * JSON-Rümpfe an; ein künftiger Datei-Upload unter /api müsste das bedenken.
+ * (experimental.middlewareClientMaxBodySize). Die API nimmt sonst nur kleine
+ * JSON-Rümpfe an; der einzige Datei-Upload (Belege zu Fahrtkosten, höchstens 5 MB,
+ * `BELEG_MAX_BYTES`) passt darunter.
  */
 
 import { NextResponse, type NextRequest } from "next/server";

@@ -27,6 +27,7 @@ import { AnmeldungStatus } from "@prisma/client";
 import { STUNDE_MS, TAG_MS } from "@/lib/constants";
 import { zahl } from "@/lib/einstellungen";
 import { protokolliere } from "@/lib/audit";
+import { raeumeFahrtBelegeAuf } from "@/lib/fahrt-beleg-io";
 import { heartbeatFaellig, type AufraeumHerkunft } from "@/lib/aufraeumen-regel";
 
 export type AufraeumErgebnis = {
@@ -37,6 +38,7 @@ export type AufraeumErgebnis = {
   datenauskuenfte: number;
   bestaetigungsLinks: number;
   abendAbmeldungen: number;
+  fahrtBelege: number;
 };
 
 /**
@@ -50,13 +52,14 @@ export async function raeumeAuf(herkunft: AufraeumHerkunft): Promise<AufraeumErg
   // Die Fristen sind Regler und keine Codekonstanten: Wie lange
   // personenbezogene Spuren stehen bleiben, ist eine Frage der
   // Datenschutzerklärung und nicht des nächsten Deploys. `zahl()` fällt bei
-  // jedem Problem auf den Standard zurück (1, 7 bzw. 90 Tage). Dazu der letzte
+  // jedem Problem auf den Standard zurück. Dazu der letzte
   // Eintrag derselben Herkunft (Index objektTyp/objektId) für die Frage, ob
   // dieser Lauf ein Lebenszeichen schreiben muss.
-  const [drosselTage, tokenTage, abmeldungTage, letzterLauf] = await Promise.all([
+  const [drosselTage, tokenTage, abmeldungTage, belegTage, letzterLauf] = await Promise.all([
     zahl("AUFRAEUMEN_DROSSEL_TAGE"),
     zahl("AUFRAEUMEN_TOKEN_TAGE"),
     zahl("AUFRAEUMEN_ABMELDUNG_TAGE"),
+    zahl("AUFRAEUMEN_BELEG_TAGE"),
     prisma.auditLog.findFirst({
       where: { aktion: "AUFRAEUMEN_GELAUFEN", objektTyp: "System", objektId: herkunft },
       orderBy: { erstelltAm: "desc" },
@@ -70,7 +73,7 @@ export async function raeumeAuf(herkunft: AufraeumHerkunft): Promise<AufraeumErg
   // Nachvollziehbarkeit dienen.
   const tokenGrenze = new Date(jetzt - tokenTage * TAG_MS);
 
-  const [drossel, links, entwuerfe, emailAenderungen, datenauskuenfte, bestaetigungsLinks, abendAbmeldungen] = await Promise.all([
+  const [drossel, links, entwuerfe, emailAenderungen, datenauskuenfte, bestaetigungsLinks, abendAbmeldungen, fahrtBelege] = await Promise.all([
     prisma.rateLimit.deleteMany({ where: { zeitpunkt: { lt: drosselGrenze } } }),
     prisma.magicLink.deleteMany({ where: { laeuftAb: { lt: tokenGrenze } } }),
     // Abgelaufene Entwürfe sind nicht mehr aufrufbar — sie liegen sonst für
@@ -101,6 +104,8 @@ export async function raeumeAuf(herkunft: AufraeumHerkunft): Promise<AufraeumErg
     }),
     // „Ich kann nicht kommen“: Ist der Abend erfasst, zählt nur noch der Eintrag.
     raeumeAbmeldungenAuf(abmeldungTage, new Date(jetzt)),
+    // Hochgeladen, aber nie eingereicht; und Dateien lange ausgezahlter Anträge.
+    raeumeFahrtBelegeAuf(belegTage, new Date(jetzt)),
   ]);
 
   const ergebnis: AufraeumErgebnis = {
@@ -111,6 +116,7 @@ export async function raeumeAuf(herkunft: AufraeumHerkunft): Promise<AufraeumErg
     datenauskuenfte: datenauskuenfte.count,
     bestaetigungsLinks: bestaetigungsLinks.count,
     abendAbmeldungen,
+    fahrtBelege,
   };
 
   // Auch ein Lauf, der nichts gefunden hat, wird festgehalten — aber nur als
@@ -125,7 +131,7 @@ export async function raeumeAuf(herkunft: AufraeumHerkunft): Promise<AufraeumErg
       objektTyp: "System",
       objektId: herkunft,
       quelle: "SYSTEM",
-      nachher: { ...ergebnis, drosselTage, tokenTage, abmeldungTage, herkunft },
+      nachher: { ...ergebnis, drosselTage, tokenTage, abmeldungTage, belegTage, herkunft },
     });
   }
 

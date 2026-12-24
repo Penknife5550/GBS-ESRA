@@ -11,6 +11,7 @@
 import { readdirSync, readFileSync } from "fs";
 import { join } from "path";
 import {
+  gruppiereAusfaelle,
   abrechnungsSperre,
   aenderungsMail,
   belegtText,
@@ -203,10 +204,23 @@ console.log("\n5b. Zwei Einheiten zur selben Zeit");
 
 console.log("\n6. Abgerechnete Abende");
 pruefe("nicht abgerechnet: frei", abrechnungsSperre(null) === null);
-pruefe("offene Abrechnung: erst stornieren", abrechnungsSperre("OFFEN")?.includes("stornieren") === true);
-pruefe("freigegeben oder ausgezahlt: nicht mehr zu ändern", ["FREIGEGEBEN", "AUSGEZAHLT"].every((s) => abrechnungsSperre(s as "FREIGEGEBEN")?.includes("nicht mehr ändern")));
+pruefe("offene oder zurückgegebene Abrechnung: erst stornieren", (["OFFEN", "ZURUECKGEGEBEN"] as const).every((s) => abrechnungsSperre(s)?.includes("stornieren")));
+pruefe("genehmigt oder ausgezahlt: nicht mehr zu ändern", ["FREIGEGEBEN", "AUSGEZAHLT"].every((s) => abrechnungsSperre(s as "FREIGEGEBEN")?.includes("nicht mehr ändern")));
 
 pruefe("hängt an einem ausgefallenen Abend ein Eintrag, wird gefragt und gesagt, dass er verschwindet", eintraegeFrage(1).includes("1 Eintrag") && eintraegeFrage(3).includes("3 Einträge") && eintraegeFrage(3).includes("gelöscht"));
+
+console.log("\n6b. „Ich falle aus“");
+{
+  const t = (id: string, wann: string, dozentId: string, fach: string | null) => ({ id, semesterId: "s1", beginn: am(wann), dozentId, dozentName: dozentId, fach });
+  const meldungen = gruppiereAusfaelle([
+    t("3", "2026-10-13 19:00", "Dora", "Dogmatik"),
+    t("2", "2026-10-06 20:20", "Dora", null),
+    t("1", "2026-10-06 19:00", "Dora", "Bibelkunde"),
+    t("4", "2026-10-06 19:00", "Emil", "Ethik"),
+  ]);
+  pruefe("eine Meldung je Tag und Dozent, der früheste Abend zuerst", meldungen.map((m) => `${m.tag} ${m.dozentName} ${m.terminIds.join("+")}`).join() === "2026-10-06 Dora 1+2,2026-10-06 Emil 4,2026-10-13 Dora 3", meldungen);
+  pruefe("sie nennt die Einheiten mit Uhrzeit und Fach", meldungen[0].einheiten === "19:00 Bibelkunde, 20:20", meldungen[0].einheiten);
+}
 
 console.log("\n7. Der Plan der Schule");
 {
@@ -412,7 +426,7 @@ console.log("\n11. Links und Freitext gehören nicht ins Protokoll");
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 105;
+const ERWARTET = 107;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

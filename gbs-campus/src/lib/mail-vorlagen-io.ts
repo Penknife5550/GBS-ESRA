@@ -8,7 +8,7 @@
  */
 
 import { prisma } from "@/lib/db";
-import { fehlerFuersLog, sendeMail } from "@/lib/mailer";
+import { fehlerFuersLog, sendeMail, type MailAnhang } from "@/lib/mailer";
 import {
   fuelleVorlage,
   kopieText,
@@ -64,6 +64,11 @@ export type VorlagenMail = {
    * neuer Platzhalter fehlte in allen bereits angepassten Texten.
    */
   anhang?: string;
+  /** Hinweis, der über dem Text stehen muss (Nachversand eines Zahlungsbelegs). */
+  vorspann?: string;
+  betreffZusatz?: string;
+  /** Dateien. Kopien an die Schule gehen ohne sie raus. */
+  dateien?: MailAnhang[];
   /** Für viele Mails hintereinander: die schon geladene Vorlage. */
   vorlage?: WirksameVorlage;
 };
@@ -87,8 +92,8 @@ export async function versendeVorlage(auftrag: VorlagenMail): Promise<VorlagenVe
     const vorlage = auftrag.vorlage ?? (await ladeVorlage(auftrag.code));
     if (!vorlage.aktiv) return { gesendet: false, ausgeschaltet: true };
 
-    const betreff = fuelleVorlage(vorlage.betreff, auftrag.werte);
-    const text = fuelleVorlage(vorlage.text, auftrag.werte) + (auftrag.anhang ?? "");
+    const betreff = fuelleVorlage(vorlage.betreff, auftrag.werte) + (auftrag.betreffZusatz ?? "");
+    const text = (auftrag.vorspann ?? "") + fuelleVorlage(vorlage.text, auftrag.werte) + (auftrag.anhang ?? "");
     const { gesendet } = await sendeMail({
       an: auftrag.an,
       personId: auftrag.personId,
@@ -96,6 +101,7 @@ export async function versendeVorlage(auftrag: VorlagenMail): Promise<VorlagenVe
       betreff,
       text,
       antwortAn: vorlage.antwortAn,
+      anhaenge: auftrag.dateien,
     });
     if (gesendet) await sendeKopien(auftrag, vorlage.kopienAn, betreff, text);
     return { gesendet, ausgeschaltet: false };

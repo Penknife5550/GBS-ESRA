@@ -23,7 +23,6 @@ import type { ErfassAbend, ErfassGruppe } from "./stundenplan-dozent";
 export type KartenAbend = ErfassAbend & {
   beginn: Date;
   tagMitName: string;
-  thema: string | null;
   teilnehmer: number;
   selbst: number;
   /** Zu Ende — bis dahin bleibt ein laufender Abend „der nächste“. */
@@ -68,6 +67,7 @@ export async function ladeDozentUebersicht(dozentId: string, jetzt: Date): Promi
         aenderungHinweis: true,
         onlineLink: true,
         aufzeichnungLink: true,
+        ausfallGemeldetAm: true,
         abmeldungen: { select: { teilnahmeId: true } },
         semesterId: true,
         semester: { select: { bezeichnung: true, istAktuell: true, onlineLink: true } },
@@ -124,6 +124,7 @@ export async function ladeDozentUebersicht(dozentId: string, jetzt: Date): Promi
         gesamt: dabei.length,
         nichtDabei,
         faelltAus: false,
+        ausfallGemeldet: d.ausfallGemeldetAm !== null,
         abgemeldet: abgemeldet.map((tn) => tn.teilnahmeId),
         aufzeichnungLink: d.aufzeichnungLink,
         beginn: d.beginn,
@@ -208,11 +209,13 @@ function mitAbgesagten(abende: KartenAbend[], abgesagte: { id: string; beginn: D
         bis: null,
         fach: t.fach,
         kurzThema: kurzThema(t.thema),
+        thema: t.thema,
         istVergangen: false,
         erfasst: 0,
         gesamt: 0,
         nichtDabei: [],
         faelltAus: true,
+        ausfallGemeldet: false,
         abgemeldet: [],
         aufzeichnungLink: null,
       },
@@ -231,11 +234,13 @@ function alsListenAbend(a: KartenAbend): ErfassAbend {
     bis: a.bis,
     fach: a.fach,
     kurzThema: a.kurzThema,
+    thema: a.thema,
     istVergangen: a.istVergangen,
     erfasst: a.erfasst,
     gesamt: a.gesamt,
     nichtDabei: a.nichtDabei,
     faelltAus: a.faelltAus,
+    ausfallGemeldet: a.ausfallGemeldet,
     abgemeldet: a.abgemeldet,
     aufzeichnungLink: a.aufzeichnungLink,
   };

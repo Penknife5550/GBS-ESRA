@@ -3,7 +3,7 @@ import { ladeMitRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { euro } from "@/lib/honorar";
 import { ladeHonorarSaetze } from "@/lib/honorar-io";
-import { DMS_NICHT_EINGERICHTET, pruefeSatzNachversand } from "@/lib/honorar-korrektur";
+import { nichtEingerichtetText, pruefeSatzNachversand } from "@/lib/honorar-korrektur";
 import { dmsAdresse } from "@/lib/mail-konfiguration-io";
 import { datum, datumZeit } from "@/lib/datum";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
@@ -56,7 +56,7 @@ export default async function HonorarSaetzeSeite() {
           })}
           aktion={geltend ? undefined : <NeuerSatz />}
         />
-        {!dmsEingerichtet && nachsendbar > 0 && <Hinweis className="mb-6">{DMS_NICHT_EINGERICHTET}</Hinweis>}
+        {!dmsEingerichtet && nachsendbar > 0 && <Hinweis className="mb-6">{nichtEingerichtetText("DMS")}</Hinweis>}
 
         {saetze.length === 0 ? (
           <LeererZustand icon="honorar" titel="Noch ist kein Satz genehmigt." />

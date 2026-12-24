@@ -12,6 +12,7 @@ import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
 import { Menue } from "@/components/ui/menue";
 import { StatusPunkt } from "@/components/ui/status-punkt";
 import { BLATT_GRUND } from "@/app/meine-daten/handy-seite";
+import { AbendBlatt, ThemaFeld } from "./abend-blatt";
 
 /** Ein Abend in der Liste „Alle Abende“ (fertig formatiert vom Server). */
 export type ErfassAbend = {
@@ -22,6 +23,8 @@ export type ErfassAbend = {
   bis: string | null;
   fach: string | null;
   kurzThema: string | null;
+  /** Das ganze Thema, zum Bearbeiten. */
+  thema: string | null;
   istVergangen: boolean;
   erfasst: number;
   gesamt: number;
@@ -29,6 +32,8 @@ export type ErfassAbend = {
   nichtDabei: string[];
   /** Abgesagt — nur zum Lesen. */
   faelltAus: boolean;
+  /** „Ich falle aus“ ist gemeldet, die Schule hat noch nicht entschieden. */
+  ausfallGemeldet: boolean;
   /** Teilnahmen, die sich für diesen Abend abgemeldet haben. */
   abgemeldet: string[];
   /** Link zur Aufzeichnung in Teams. */
@@ -75,12 +80,15 @@ function grossAnfang(text: string): string {
 export function StundenplanDozent({
   gruppen,
   darfErfassen,
+  darfPflegen,
   oben,
 }: {
   gruppen: ErfassGruppe[];
   /** Nur mit ANWESENHEIT_ERFASSEN_EIGENE lässt sich ein Abend öffnen; die Liste
    * selbst sieht schon, wer EIGENE_TERMINE_LESEN hat. */
   darfErfassen: boolean;
+  /** Mit EIGENE_TERMINE_PFLEGEN: Thema eintragen und „Ich falle aus“ melden. */
+  darfPflegen: boolean;
   /** Die Karten „Offen“ und „Nächster Abend“ (vom Server gezeichnet). */
   oben?: ReactNode;
 }) {
@@ -96,6 +104,8 @@ export function StundenplanDozent({
   const [overlay, setOverlay] = useState<Record<string, Record<string, string>>>({});
   // Geänderte Links zur Aufzeichnung (terminId → Eingabe), ebenso ungespeichert.
   const [links, setLinks] = useState<Record<string, string>>({});
+  // Geänderte Themen (terminId → Eingabe), ebenso ungespeichert.
+  const [themen, setThemen] = useState<Record<string, string>>({});
   // Abende, bei denen „Alle als anwesend markieren“ ausgeschaltet wurde.
   const [ohneVorbelegung, setOhneVorbelegung] = useState<Record<string, boolean>>({});
   const [laeuft, setLaeuft] = useState(false);
@@ -104,7 +114,7 @@ export function StundenplanDozent({
 
   // Sprung aus der Karte „Offen“ (Anker `#termin-<id>`): das Blatt des Abends
   // öffnen — beim Laden (Link von außen) und bei jedem späteren Klick
-  // (hashchange). Ob der Abend erfassbar ist, steht am Element (`data-erfassbar`).
+  // (hashchange). Ob sich der Abend öffnen lässt, steht am Element (`data-oeffnet`).
   // Danach kommt der Anker wieder aus der Adresse, sonst änderte ein zweiter Klick
   // auf denselben Link das Fragment nicht und nichts ginge auf.
   useEffect(() => {
@@ -113,7 +123,7 @@ export function StundenplanDozent({
       if (!treffer) return;
       const abend = document.getElementById(`termin-${treffer[1]}`);
       if (!abend) return;
-      if (abend.dataset.erfassbar === "ja") {
+      if (abend.dataset.oeffnet === "ja") {
         setBlattMeldung(null);
         setBlattId(treffer[1]);
         setOffen(true);
@@ -134,7 +144,7 @@ export function StundenplanDozent({
       if (ereignis.defaultPrevented || ereignis.button !== 0 || ereignis.metaKey || ereignis.ctrlKey || ereignis.shiftKey) return;
       const anker = (ereignis.target as Element | null)?.closest('a[href^="#termin-"]');
       const terminId = anker?.getAttribute("href")?.slice("#termin-".length);
-      if (!terminId || document.getElementById(`termin-${terminId}`)?.dataset.erfassbar !== "ja") return;
+      if (!terminId || document.getElementById(`termin-${terminId}`)?.dataset.oeffnet !== "ja") return;
       ereignis.preventDefault();
       setBlattMeldung(null);
       setBlattId(terminId);
@@ -146,8 +156,10 @@ export function StundenplanDozent({
 
   const linkGeaendert = (abend: ErfassAbend) => (links[abend.id] ?? abend.aufzeichnungLink ?? "").trim() !== (abend.aufzeichnungLink ?? "");
 
+  const themaGeaendert = (abend: ErfassAbend) => (themen[abend.id] ?? abend.thema ?? "").trim() !== (abend.thema ?? "");
+
   function ungesichert(gruppe: ErfassGruppe, abend: ErfassAbend): boolean {
-    if (linkGeaendert(abend)) return true;
+    if (linkGeaendert(abend) || themaGeaendert(abend)) return true;
     const terminId = abend.id;
     const gespeichert = gruppe.anwesenheit[terminId] ?? {};
     return Object.entries(overlay[terminId] ?? {}).some(([teilnahmeId, wert]) => wert !== gespeichert[teilnahmeId]);
@@ -179,6 +191,33 @@ export function StundenplanDozent({
 
   const aktiv = gruppen.flatMap((g) => g.abende.map((a) => ({ gruppe: g, abend: a }))).find((x) => x.abend.id === blattId);
 
+  /** Sichert ein geändertes Thema. Liefert die Fehlermeldung oder null. */
+  async function sichereThema(abend: ErfassAbend): Promise<string | null> {
+    const antwort = await sendeAnfrage(`/api/dozent/termine/${abend.id}/thema`, {
+      methode: "PUT",
+      rumpf: { thema: themen[abend.id].trim() || null },
+    });
+    return antwort.ok ? null : antwort.meldung;
+  }
+
+  const ohne = <T,>(alle: Record<string, T>, id: string) => Object.fromEntries(Object.entries(alle).filter(([k]) => k !== id));
+
+  /** Kommender Abend: Dort gibt es nur das Thema zu sichern. */
+  async function speichereNurThema(abend: ErfassAbend) {
+    if (!themaGeaendert(abend)) return setOffen(false);
+    setLaeuft(true);
+    setBlattMeldung(null);
+    const fehler = await sichereThema(abend);
+    setLaeuft(false);
+    if (fehler) return setBlattMeldung({ art: "fehler", text: fehler });
+    setMeldung({ art: "ok", text: `Thema vom ${abend.tag} gesichert. Die Teilnehmer sehen es jetzt.` });
+    setOffen(false);
+    startTransition(() => {
+      setThemen((t) => ohne(t, abend.id));
+      router.refresh();
+    });
+  }
+
   async function speichern(gruppe: ErfassGruppe, abend: ErfassAbend) {
     const gespeichert = gruppe.anwesenheit[abend.id] ?? {};
     const eingaben = overlay[abend.id] ?? {};
@@ -191,7 +230,8 @@ export function StundenplanDozent({
       return neu && neu !== gespeichert[t.teilnahmeId] ? [{ teilnahmeId: t.teilnahmeId, status: neu }] : [];
     });
     const mitLink = linkGeaendert(abend);
-    if (eintraege.length === 0 && !mitLink) {
+    const mitThema = themaGeaendert(abend);
+    if (eintraege.length === 0 && !mitLink && !mitThema) {
       setBlattMeldung({ art: "fehler", text: "Es gibt keine Änderung zum Speichern." });
       return;
     }
@@ -206,6 +246,14 @@ export function StundenplanDozent({
       if (!link.ok) {
         setLaeuft(false);
         setBlattMeldung({ art: "fehler", text: link.meldung });
+        return;
+      }
+    }
+    if (mitThema) {
+      const fehler = await sichereThema(abend);
+      if (fehler) {
+        setLaeuft(false);
+        setBlattMeldung({ art: "fehler", text: fehler });
         return;
       }
     }
@@ -227,6 +275,7 @@ export function StundenplanDozent({
       art: "ok",
       text: [
         n > 0 ? `Anwesenheit vom ${abend.tag} gespeichert (${n} ${n === 1 ? "Eintrag" : "Einträge"}).` : null,
+        mitThema ? "Das Thema ist gesichert." : null,
         mitLink ? (links[abend.id].trim() ? "Die Teilnehmer sehen jetzt den Link zur Aufzeichnung." : "Der Link zur Aufzeichnung ist entfernt.") : null,
       ]
         .filter(Boolean)
@@ -236,21 +285,10 @@ export function StundenplanDozent({
     // Eingaben leeren und Server-Stand neu laden gemeinsam als Transition: Die
     // Liste hält den alten Stand, bis die frischen Zahlen da sind.
     startTransition(() => {
-      setLinks((l) => {
-        const rest = { ...l };
-        delete rest[abend.id];
-        return rest;
-      });
-      setOverlay((o) => {
-        const rest = { ...o };
-        delete rest[abend.id];
-        return rest;
-      });
-      setOhneVorbelegung((o) => {
-        const rest = { ...o };
-        delete rest[abend.id];
-        return rest;
-      });
+      setThemen((t) => ohne(t, abend.id));
+      setLinks((l) => ohne(l, abend.id));
+      setOverlay((o) => ohne(o, abend.id));
+      setOhneVorbelegung((o) => ohne(o, abend.id));
       router.refresh();
     });
   }
@@ -266,6 +304,7 @@ export function StundenplanDozent({
           <Gruppe>
             {gruppe.abende.map((abend) => {
               const kannErfassen = darfErfassen && abend.istVergangen && !abend.faelltAus;
+              const kannOeffnen = kannErfassen || (darfPflegen && !abend.istVergangen && !abend.faelltAus);
               const inhalt = (
                 <>
                   <span className="min-w-0 flex-1 truncate text-base text-ink lg:text-sm">
@@ -273,6 +312,10 @@ export function StundenplanDozent({
                   </span>
                   {abend.faelltAus ? (
                     <StatusPunkt ton="rot">fällt aus</StatusPunkt>
+                  ) : !abend.istVergangen && ungesichert(gruppe, abend) ? (
+                    <StatusPunkt ton="gelb">nicht gesichert</StatusPunkt>
+                  ) : !abend.istVergangen && abend.ausfallGemeldet ? (
+                    <StatusPunkt ton="gelb">Ausfall gemeldet</StatusPunkt>
                   ) : !abend.istVergangen ? (
                     <span className="shrink-0 text-sm text-ink-2">
                       {abend.abgemeldet.length > 0 ? `geplant · ${abend.abgemeldet.length} abgemeldet` : "geplant"}
@@ -288,16 +331,16 @@ export function StundenplanDozent({
                   )}
                 </>
               );
-              return kannErfassen ? (
+              return kannOeffnen ? (
                 <button
                   key={abend.id}
                   type="button"
                   id={`termin-${abend.id}`}
-                  data-erfassbar="ja"
+                  data-oeffnet="ja"
                   onClick={() => oeffne(abend.id)}
                   className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface focus-visible:bg-surface"
                 >
-                  <span className="sr-only">Anwesenheit erfassen: </span>
+                  <span className="sr-only">{kannErfassen ? "Anwesenheit erfassen: " : "Thema eintragen oder Ausfall melden: "}</span>
                   {inhalt}
                   <Icon name="weiter" className="h-4 w-4 shrink-0 text-ink-2" />
                 </button>
@@ -311,7 +354,27 @@ export function StundenplanDozent({
         </section>
       ))}
 
-      {aktiv && (
+      {aktiv && !aktiv.abend.istVergangen && (
+        <AbendBlatt
+          key={aktiv.abend.id}
+          offen={offen}
+          abend={aktiv.abend}
+          thema={themen[aktiv.abend.id] ?? aktiv.abend.thema ?? ""}
+          laeuft={laeuft}
+          meldung={blattMeldung}
+          onThema={(wert) => {
+            setBlattMeldung(null);
+            setThemen((t) => ({ ...t, [aktiv.abend.id]: wert }));
+          }}
+          onSichern={() => speichereNurThema(aktiv.abend)}
+          onGemeldet={(m) => {
+            setMeldung(m);
+            setOffen(false);
+          }}
+          onSchliessen={() => setOffen(false)}
+        />
+      )}
+      {aktiv?.abend.istVergangen && (
         <ErfassBlatt
           offen={offen}
           gruppe={aktiv.gruppe}
@@ -321,6 +384,11 @@ export function StundenplanDozent({
           laeuft={laeuft}
           meldung={blattMeldung}
           onSetzen={(teilnahmeId, wert) => setze(aktiv.abend.id, teilnahmeId, wert)}
+          thema={darfPflegen ? (themen[aktiv.abend.id] ?? aktiv.abend.thema ?? "") : null}
+          onThema={(wert) => {
+            setBlattMeldung(null);
+            setThemen((t) => ({ ...t, [aktiv.abend.id]: wert }));
+          }}
           link={links[aktiv.abend.id] ?? aktiv.abend.aufzeichnungLink ?? ""}
           onLink={(wert) => {
             setBlattMeldung(null);
@@ -345,6 +413,8 @@ function ErfassBlatt({
   meldung,
   onSetzen,
   onVorbelegen,
+  thema,
+  onThema,
   link,
   onLink,
   onSichern,
@@ -359,6 +429,9 @@ function ErfassBlatt({
   meldung: Meldung | null;
   onSetzen: (teilnahmeId: string, wert: string) => void;
   onVorbelegen: (an: boolean) => void;
+  /** null: Das Konto darf keine Themen eintragen. */
+  thema: string | null;
+  onThema: (wert: string) => void;
   link: string;
   onLink: (wert: string) => void;
   onSichern: () => void;
@@ -497,6 +570,12 @@ function ErfassBlatt({
                 );
               })}
             </Gruppe>
+
+            {thema !== null && (
+              <div className="mt-5">
+                <ThemaFeld terminId={abend.id} wert={thema} onEingabe={onThema} />
+              </div>
+            )}
 
             <div className="mt-5 rounded-xl bg-card px-4 py-3 ring-1 ring-hairline">
               <label htmlFor={`aufzeichnung-${abend.id}`} className="block text-base font-medium text-ink">

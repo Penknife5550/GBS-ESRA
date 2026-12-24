@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
 import { euro, HONORAR_SATZ_MIN, HONORAR_SATZ_MAX } from "@/lib/honorar";
-import { dmsVersandText, type DmsVersand } from "@/lib/honorar-korrektur";
+import { belegVersandText, type DmsVersand } from "@/lib/honorar-korrektur";
 import { Icon } from "@/components/icons";
 import { Blatt } from "@/components/ui/blatt";
 import { knopf } from "@/components/ui/knopf";
@@ -87,7 +87,7 @@ export function SatzForm({ onFertig }: { onFertig: () => void }) {
     const { belegNr, dmsVersand } = antwort.daten;
     setMeldung({
       art: dmsVersand === "GESENDET" ? "ok" : "warnung",
-      text: `Satz genehmigt. ${dmsVersandText(belegNr, dmsVersand)}`,
+      text: `Satz genehmigt. ${belegVersandText(belegNr, dmsVersand, "DMS")}`,
     });
     setBetrag("");
     setGueltigAb("");

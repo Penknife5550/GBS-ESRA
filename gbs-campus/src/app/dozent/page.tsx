@@ -3,6 +3,7 @@ import { uebrigeHinweise } from "@/lib/abend-aenderung";
 import { ladeAngemeldeten, hatRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { tagLang } from "@/lib/datum";
+import { ladeMeinHonorar } from "@/lib/honorar-antrag-io";
 import { dozentJetzt } from "@/lib/klarer-weg";
 import { ladeEigeneDozentKurseinheiten } from "@/lib/leistung-io";
 import { KalenderBlock } from "@/components/ui/anzeige";
@@ -34,9 +35,12 @@ export default async function DozentSeite() {
   const darfErfassen = hatRecht(benutzer, RECHT.ANWESENHEIT_ERFASSEN_EIGENE);
   const darfNoten = hatRecht(benutzer, RECHT.NOTEN_ERFASSEN_EIGENE);
 
-  const [uebersicht, notenGruppen] = await Promise.all([
+  const darfPflegen = hatRecht(benutzer, RECHT.EIGENE_TERMINE_PFLEGEN);
+
+  const [uebersicht, notenGruppen, honorar] = await Promise.all([
     ladeDozentUebersicht(benutzer.id, new Date()),
     darfNoten ? ladeEigeneDozentKurseinheiten(benutzer.id) : Promise.resolve([]),
+    hatRecht(benutzer, RECHT.HONORAR_BEANTRAGEN_EIGENE) ? ladeMeinHonorar(benutzer.id) : Promise.resolve(null),
   ]);
   const { gruppen, offen, weitereOffen, naechste, aenderungen } = uebersicht;
   const hinweise = uebrigeHinweise(naechste.map((e) => e.hinweis), aenderungen);
@@ -67,6 +71,8 @@ export default async function DozentSeite() {
         ? { beginn: naechste[0].beginn, zeile: naechste.map((e) => [[e.zeit, e.fach].filter(Boolean).join(" "), e.kurzThema].filter(Boolean).join(": ")).join(", ") }
         : null,
     hatGehaltene,
+    honorarZurueck: honorar?.antraege.filter((a) => a.selbst && a.status === "ZURUECKGEGEBEN"),
+    honorarOffen: honorar?.offen.reduce((n, s) => n + s.einheiten.length, 0),
   });
   const erfassen = darfErfassen && offen;
 
@@ -106,9 +112,9 @@ export default async function DozentSeite() {
           </div>
         )}
         {/* Ist nichts offen, nennt schon der Kasten den nächsten Abend. */}
-        {dran.bei === "Niemand" && naechste.length > 0 && <AbendDetails einheiten={naechste} hinweise={hinweise} className="border-t border-hairline pt-3" />}
+        {dran.bei === "Niemand" && naechste.length > 0 && <AbendDetails einheiten={naechste} hinweise={hinweise} darfPflegen={darfPflegen} className="border-t border-hairline pt-3" />}
       </JetztDranKasten>
-      {dran.bei !== "Niemand" && naechste.length > 0 && <NaechsterAbendKarte einheiten={naechste} hinweise={hinweise} />}
+      {dran.bei !== "Niemand" && naechste.length > 0 && <NaechsterAbendKarte einheiten={naechste} hinweise={hinweise} darfPflegen={darfPflegen} />}
     </div>
   );
 
@@ -119,7 +125,7 @@ export default async function DozentSeite() {
           Ihnen sind noch keine Unterrichtsabende zugeordnet. Die Zuordnung nimmt die Verwaltung im Stundenplan vor.
         </LeererZustand>
       ) : (
-        <StundenplanDozent gruppen={gruppen} darfErfassen={darfErfassen} oben={oben} />
+        <StundenplanDozent gruppen={gruppen} darfErfassen={darfErfassen} darfPflegen={darfPflegen} oben={oben} />
       )}
 
       {darfNoten && notenGruppen.length > 0 && (
@@ -162,7 +168,7 @@ function erfassStand(abend: KartenAbend): string {
 }
 
 /** Der nächste eigene Unterrichtstag mit Uhrzeit, Fach, Thema und Teilnehmerzahl. */
-function NaechsterAbendKarte({ einheiten, hinweise }: { einheiten: KartenAbend[]; hinweise: string[] }) {
+function NaechsterAbendKarte({ einheiten, hinweise, darfPflegen }: { einheiten: KartenAbend[]; hinweise: string[]; darfPflegen: boolean }) {
   const erster = einheiten[0];
   return (
     <section aria-labelledby="naechster-titel" className={`${KARTE} flex items-start gap-4`}>
@@ -177,14 +183,24 @@ function NaechsterAbendKarte({ einheiten, hinweise }: { einheiten: KartenAbend[]
             {e.thema && <p className="text-sm text-ink">{e.thema}</p>}
           </div>
         ))}
-        <AbendDetails einheiten={einheiten} hinweise={hinweise} className="mt-1" />
+        <AbendDetails einheiten={einheiten} hinweise={hinweise} darfPflegen={darfPflegen} className="mt-1" />
       </div>
     </section>
   );
 }
 
 /** Wie viele kommen, wer sich abgemeldet hat, und der Weg in die Teams-Besprechung. */
-function AbendDetails({ einheiten, hinweise, className = "" }: { einheiten: KartenAbend[]; hinweise: string[]; className?: string }) {
+function AbendDetails({
+  einheiten,
+  hinweise,
+  darfPflegen,
+  className = "",
+}: {
+  einheiten: KartenAbend[];
+  hinweise: string[];
+  darfPflegen: boolean;
+  className?: string;
+}) {
   const erster = einheiten[0];
   const abgemeldete = [...new Set(einheiten.flatMap((e) => e.abgemeldete))];
   const online = einheiten.find((e) => e.onlineLink)?.onlineLink;
@@ -196,9 +212,23 @@ function AbendDetails({ einheiten, hinweise, className = "" }: { einheiten: Kart
           {h}
         </p>
       ))}
-      {online && (
-        <div className="mt-3">
-          <TeamsLink href={online}>Teams-Besprechung öffnen</TeamsLink>
+      {einheiten.some((e) => e.ausfallGemeldet) && (
+        <p className="mt-1 text-ink">
+          <StatusPunkt ton="gelb">Ausfall gemeldet, die Schule entscheidet</StatusPunkt>
+        </p>
+      )}
+      {(online || darfPflegen) && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {online && <TeamsLink href={online}>Teams-Besprechung öffnen</TeamsLink>}
+          {/* Anker wie bei „Jetzt erfassen“: Die Liste öffnet daraus das Blatt des Abends. */}
+          {darfPflegen &&
+            einheiten
+              .filter((e) => !e.istVergangen)
+              .map((e) => (
+                <a key={e.id} href={`#termin-${e.id}`} className={knopf("sekundaer")}>
+                  {einheiten.length > 1 ? `Thema ${e.zeit}, Ausfall melden` : "Thema oder Ausfall eintragen"}
+                </a>
+              ))}
         </div>
       )}
     </div>

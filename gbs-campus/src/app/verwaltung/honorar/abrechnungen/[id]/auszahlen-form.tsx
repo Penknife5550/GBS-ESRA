@@ -8,11 +8,12 @@ import { knopf } from "@/components/ui/knopf";
 import { kurzmeldung } from "@/components/ui/kurzmeldung";
 
 /**
- * Markiert eine freigegebene Abrechnung als ausgezahlt (mit Datum). Der Knopf
- * steht als Hauptaktion oben rechts; das Datum wählt man im Blatt
- * (Oberflächenplan 09/2026), die Rückfrage vor dem Speichern bleibt.
+ * Markiert eine genehmigte Abrechnung als ausgezahlt (mit Datum). Der Knopf
+ * steht als Hauptaktion oben; das Datum wählt man im Blatt (Oberflächenplan
+ * 09/2026), die Rückfrage vor dem Speichern bleibt. `klein`: im Verlauf, solange
+ * der Beleg der Buchhaltung noch fehlt.
  */
-export function AuszahlenForm({ abrechnungId, heute }: { abrechnungId: string; heute: string }) {
+export function AuszahlenForm({ abrechnungId, heute, klein }: { abrechnungId: string; heute: string; klein?: boolean }) {
   const router = useRouter();
   const [offen, setOffen] = useState(false);
   const [datum, setDatum] = useState(heute);
@@ -41,7 +42,7 @@ export function AuszahlenForm({ abrechnungId, heute }: { abrechnungId: string; h
 
   return (
     <>
-      <button type="button" onClick={() => setOffen(true)} className={knopf("primaer")}>
+      <button type="button" onClick={() => setOffen(true)} className={klein ? knopf("sekundaer", "klein") : knopf("primaer")}>
         Als ausgezahlt markieren …
       </button>
       <Blatt offen={offen} onSchliessen={() => setOffen(false)} titel="Auszahlung festhalten">

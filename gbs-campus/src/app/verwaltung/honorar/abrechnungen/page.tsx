@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { ladeMitRecht } from "@/lib/berechtigung";
+import { hatRecht, ladeAngemeldeten } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { euro } from "@/lib/honorar";
+import { gesamtText } from "@/lib/fahrtkosten";
 import { ladeAbrechnungsUebersicht, abrechnungStatusText } from "@/lib/honorar-abrechnung-io";
 import { JetztDranKasten } from "@/components/ui/prozessleiste";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
@@ -18,8 +19,10 @@ export const metadata = { title: "Honorar-Abrechnungen" };
 export const dynamic = "force-dynamic";
 
 export default async function AbrechnungenSeite({ searchParams }: { searchParams: Promise<{ semester?: string }> }) {
-  const benutzer = await ladeMitRecht(RECHT.HONORAR_ABRECHNEN);
-  if (!benutzer) redirect("/anmelden");
+  const benutzer = await ladeAngemeldeten();
+  const darfAbrechnen = hatRecht(benutzer, RECHT.HONORAR_ABRECHNEN);
+  const darfGenehmigen = hatRecht(benutzer, RECHT.HONORAR_GENEHMIGEN);
+  if (!benutzer || !(darfAbrechnen || darfGenehmigen)) redirect("/anmelden");
 
   const sp = await searchParams;
   const semesters = await prisma.semester.findMany({ orderBy: { start: "desc" } });
@@ -50,7 +53,7 @@ export default async function AbrechnungenSeite({ searchParams }: { searchParams
       <Inhalt breite="mittel">
         <JetztDranKasten
           className="mb-7 rounded-xl bg-card ring-1 ring-hairline"
-          dran={honorarJetzt({ ...honorarStand(semester.id, zeilen, true), aufDerListe: true })}
+          dran={honorarJetzt({ ...honorarStand(semester.id, zeilen, { id: benutzer.id, darfAbrechnen, darfGenehmigen }), aufDerListe: true })}
         />
         {zeilen.length === 0 ? (
           <LeererZustand icon="honorar" titel="Noch kein gehaltener Abend">
@@ -106,7 +109,7 @@ export default async function AbrechnungenSeite({ searchParams }: { searchParams
                               className="rounded-md hover:underline hover:underline-offset-4"
                             >
                               <AbrechnungStatusPunkt status={a.status}>
-                                {abrechnungStatusText(a.status)} · {euro(a.summe)}
+                                {abrechnungStatusText(a.status)} · {gesamtText(a)}
                               </AbrechnungStatusPunkt>
                               <LadeHinweis className="ml-2" />
                             </Link>
@@ -116,7 +119,7 @@ export default async function AbrechnungenSeite({ searchParams }: { searchParams
                     )}
                   </td>
                   <td className={`w-full lg:w-auto lg:px-4 lg:py-2 lg:text-right ${z.offenAbende > 0 ? "" : "hidden lg:table-cell"}`}>
-                    {z.offenAbende > 0 && (
+                    {darfAbrechnen && z.offenAbende > 0 && (
                       <AbrechnenKnopf
                         dozentId={z.dozentId}
                         semesterId={semester.id}

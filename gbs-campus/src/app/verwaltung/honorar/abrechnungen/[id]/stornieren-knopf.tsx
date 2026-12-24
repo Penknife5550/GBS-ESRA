@@ -6,7 +6,7 @@ import { sendeAnfrage } from "@/lib/api-client";
 import { kurzmeldung } from "@/components/ui/kurzmeldung";
 
 /**
- * Storniert eine OFFENE Abrechnung (M11): Die Abrechnung wird gelöscht, ihre
+ * Storniert eine OFFENE Abrechnung der Schule oder einen zurückgegebenen Antrag (M11): Die Abrechnung wird gelöscht, ihre
  * Abende sind wieder offen und lassen sich — etwa nach einer Korrektur der
  * Dozentenzuordnung im Stundenplan — neu abrechnen. Mit Rückfrage (Hausregel vor
  * destruktiven Aktionen); danach zurück zur Übersicht des Semesters, weil es die

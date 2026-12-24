@@ -1,26 +1,30 @@
 import { redirect, notFound } from "next/navigation";
-import { ladeMitRecht, hatRecht } from "@/lib/berechtigung";
+import { hatRecht, ladeAngemeldeten } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
-import { euro } from "@/lib/honorar";
-import { datum, datumZeit, heuteBerlin, tagKurz } from "@/lib/datum";
-import { dmsAdresse } from "@/lib/mail-konfiguration-io";
-import { ladeAbrechnung } from "@/lib/honorar-abrechnung-io";
+import { datum, datumZeit, heuteBerlin } from "@/lib/datum";
+import { genehmigungsSperre, gesamtText } from "@/lib/fahrtkosten";
+import { dmsAdresse, fibuAdresse } from "@/lib/mail-konfiguration-io";
+import { ladeAbrechnung, type AbrechnungDetail } from "@/lib/honorar-abrechnung-io";
 import {
-  DMS_NICHT_EINGERICHTET,
-  dmsVersandText,
-  istDmsVersand,
+  BELEG_ZIEL,
+  belegVersandText,
+  istBelegVersand,
+  nichtEingerichtetText,
   pruefeAbrechnungNachversand,
+  type BelegZiel,
 } from "@/lib/honorar-korrektur";
 import { Prozessleiste } from "@/components/ui/prozessleiste";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
 import { honorarWeg } from "@/lib/klarer-weg";
-import { Abschnitt, Gruppe } from "@/components/ui/liste";
+import { Abschnitt } from "@/components/ui/liste";
 import { StatusPunkt } from "@/components/ui/status-punkt";
 import { Hinweis } from "@/components/ui/hinweis";
+import { knopf } from "@/components/ui/knopf";
 import { MeldungsBox } from "@/components/ui/meldung";
+import { FahrtenListe, GesamtZeile, PostenListe } from "@/components/honorar-posten";
 import { AbrechnungStatusPunkt } from "../../abrechnungs-status";
 import { BelegNachsendenKnopf } from "../../beleg-nachsenden-knopf";
-import { FreigebenKnopf } from "./freigeben-knopf";
+import { Entscheiden } from "./entscheiden";
 import { AuszahlenForm } from "./auszahlen-form";
 import { StornierenKnopf } from "./stornieren-knopf";
 
@@ -32,6 +36,11 @@ const EINTRAG = "px-4 py-2.5";
 const BESCHRIFTUNG = "text-sm text-ink-2";
 const WERT = "text-sm text-ink";
 
+/**
+ * Ein Honorar-Antrag aus Sicht der Schule: was beantragt ist, mit allen Belegen,
+ * und darüber die eine Entscheidung, die ansteht. Die IBAN steht hier nicht; sie
+ * geht nur mit dem Zahlungsbeleg an die Finanzbuchhaltung.
+ */
 export default async function AbrechnungDetailSeite({
   params,
   searchParams,
@@ -39,44 +48,68 @@ export default async function AbrechnungDetailSeite({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ freigabe?: string }>;
 }) {
-  const benutzer = await ladeMitRecht(RECHT.HONORAR_ABRECHNEN);
-  if (!benutzer) redirect("/anmelden");
+  const benutzer = await ladeAngemeldeten();
+  const recht = {
+    genehmigen: hatRecht(benutzer, RECHT.HONORAR_GENEHMIGEN),
+    abrechnen: hatRecht(benutzer, RECHT.HONORAR_ABRECHNEN),
+  };
+  if (!benutzer || !(recht.genehmigen || recht.abrechnen)) redirect("/anmelden");
 
   const { id } = await params;
   const sp = await searchParams;
-  const a = await ladeAbrechnung(id);
+  const [a, fibu, dms] = await Promise.all([ladeAbrechnung(id), fibuAdresse(), dmsAdresse()]);
   if (!a) notFound();
 
-  const darfFreigeben = hatRecht(benutzer, RECHT.BANKVERBINDUNG_LESEN);
-  const darfAkteSehen = hatRecht(benutzer, RECHT.PERSON_LESEN_ALLE);
-  // Nachversand eines nicht angekommenen Belegs (M12): dieselbe Regel wie die Route.
-  const nachsendbar = pruefeAbrechnungNachversand(a) === null;
-  // Ohne DMS-Adresse endete „Beleg erneut senden“ sicher in einer 500 — dann
-  // weder Knopf noch Aufforderung zum Nachsenden, sondern der Grund.
-  const dmsEingerichtet = (await dmsAdresse()) !== null;
-  // Ausgang der Freigabe (?freigabe=…, gesetzt vom Freigabe-Knopf, der mit dem
-  // Statuswechsel aushängt). Nur, solange er zum Stand passt: Nach einem
-  // Nachversand ist „nicht zugestellt“ überholt, und „keine DMS-Adresse“ ist es,
-  // sobald ein DMS-Postfach eingerichtet ist (dann ist Nachsenden erstmals möglich).
-  const freigabe = istDmsVersand(sp.freigabe) ? sp.freigabe : null;
-  const keineAdresseGemeldet = freigabe === "KEINE_ADRESSE" && !dmsEingerichtet;
+  const sperre = genehmigungsSperre({
+    akteurId: benutzer.id,
+    darfGenehmigen: recht.genehmigen,
+    darfAbrechnen: recht.abrechnen,
+    dozentId: a.dozentId,
+    erstelltVonId: a.erstelltVonId,
+    dozentGenehmigtSonst: a.dozentGenehmigtSonst,
+  });
+  const darfNachsenden = recht.genehmigen || (recht.abrechnen && hatRecht(benutzer, RECHT.BANKVERBINDUNG_LESEN));
+
+  // Ausgang des Versands an die FiBu (?freigabe=…, gesetzt beim Genehmigen, dessen
+  // Knopf mit dem Statuswechsel aushängt). Nur, solange er zum Stand passt: Nach
+  // einem Nachversand ist „nicht zugestellt“ überholt.
+  const freigabe = istBelegVersand(sp.freigabe) ? sp.freigabe : null;
   const freigabeText =
     freigabe &&
     a.status === "FREIGEGEBEN" &&
     a.belegNr &&
-    (freigabe === "GESENDET") === (a.dmsGesendetAm !== null) &&
-    !(freigabe === "KEINE_ADRESSE" && dmsEingerichtet)
-      ? dmsVersandText(a.belegNr, freigabe)
+    (freigabe === "GESENDET") === (a.fibuGesendetAm !== null) &&
+    !(freigabe === "KEINE_ADRESSE" && fibu !== null)
+      ? belegVersandText(a.belegNr, freigabe, "FIBU")
       : null;
-  const heute = heuteBerlin();
 
   // Die eine Hauptaktion je Stand steht im Kasten „Jetzt dran“ der Prozessleiste.
+  // Überwiesen wird auf Grundlage des Belegs: Fehlt er der Buchhaltung, geht erst der
+  // Nachversand. „Als ausgezahlt markieren“ bleibt dann im Verlauf erreichbar.
+  const belegFehlt = a.status === "FREIGEGEBEN" && a.fibuGesendetAm === null;
+  const nachsenden = (ziel: BelegZiel, haupt = false) => (
+    <BelegNachsendenKnopf
+      pfad={`/api/honorar/abrechnungen/${a.id}/beleg-senden`}
+      rumpf={{ ziel }}
+      rueckfrage={`Zahlungsbeleg ${a.belegNr} ${BELEG_ZIEL[ziel].an} senden? Er enthält die IBAN und trägt dieselbe Beleg-Nr.`}
+      haupt={haupt}
+    />
+  );
   const hauptaktion =
-    a.status === "OFFEN" && darfFreigeben && a.hatBankverbindung ? (
-      <FreigebenKnopf abrechnungId={a.id} />
-    ) : a.status === "FREIGEGEBEN" ? (
-      <AuszahlenForm abrechnungId={a.id} heute={heute} />
+    a.status === "OFFEN" && sperre === null && a.hatBankverbindung ? (
+      <Entscheiden
+        abrechnungId={a.id}
+        stand={a.eingereichtAm.toISOString()}
+        gesamt={gesamtText(a)}
+        dozentName={a.dozentName.split(", ").reverse().join(" ")}
+        selbstEingereicht={a.selbstEingereicht}
+      />
+    ) : belegFehlt ? (
+      fibu !== null && darfNachsenden ? nachsenden("FIBU", true) : undefined
+    ) : a.status === "FREIGEGEBEN" && recht.abrechnen ? (
+      <AuszahlenForm abrechnungId={a.id} heute={heuteBerlin()} />
     ) : undefined;
+  const stornierbar = recht.abrechnen && (a.status === "ZURUECKGEGEBEN" || (a.status === "OFFEN" && !a.selbstEingereicht));
 
   return (
     <main>
@@ -86,8 +119,7 @@ export default async function AbrechnungDetailSeite({
         status={<AbrechnungStatusPunkt status={a.status} />}
         untertitel={
           <>
-            {a.semester} · {a.posten.length === 1 ? "1 Abend" : `${a.posten.length} Abende`} ·{" "}
-            <span className="font-semibold tabular-nums text-ink">{euro(a.summe)}</span>
+            {a.semester} · <span className="font-semibold tabular-nums text-ink">{gesamtText(a)}</span>
           </>
         }
       />
@@ -96,123 +128,113 @@ export default async function AbrechnungDetailSeite({
           label="Weg der Abrechnung"
           stand={honorarWeg({
             status: a.status,
-            erstelltAm: a.erstelltAm,
+            eingereichtAm: a.eingereichtAm,
             freigegebenAm: a.freigegebenAm,
             ausgezahltAm: a.ausgezahltAm,
-            belegImDms: a.dmsGesendetAm !== null,
-            dmsEingerichtet,
+            anFibu: a.fibuGesendetAm !== null,
+            fibuEingerichtet: fibu !== null,
             hatBankverbindung: a.hatBankverbindung,
-            darfFreigeben,
-            akteHref: darfAkteSehen ? `/verwaltung/personen/${a.dozentId}` : null,
+            darfGenehmigen: sperre === null,
+            genehmiger: a.dozentGenehmigtSonst ? "Verwaltung" : "Schulleitung",
+            darfNachsenden,
+            selbstEingereicht: a.selbstEingereicht,
+            darfAbrechnen: recht.abrechnen,
+            akteHref: hatRecht(benutzer, RECHT.PERSON_LESEN_ALLE) ? `/verwaltung/personen/${a.dozentId}` : null,
           })}
           aktion={hauptaktion}
         />
 
-        {/* Die Rückmeldung der Freigabe steht oben und in jedem Stand im DOM: Die
-            Live-Region ist so schon da, wenn der Text nach dem Statuswechsel
-            kommt (sonst sagen Screenreader ihn oft nicht an), und sie steht im
-            Blick statt unter der Positionstabelle. */}
+        {/* Steht in jedem Stand im DOM: Die Live-Region ist so schon da, wenn der
+            Text nach dem Statuswechsel kommt (sonst sagen Screenreader ihn oft nicht an). */}
         <MeldungsBox
           meldung={
-            freigabeText
-              ? { art: freigabe === "GESENDET" ? "ok" : "warnung", text: `Freigegeben. ${freigabeText}` }
-              : null
+            freigabeText ? { art: freigabe === "GESENDET" ? "ok" : "warnung", text: `Genehmigt. ${freigabeText}` } : null
           }
           className="mt-4"
         />
 
-        {a.status === "OFFEN" && !darfFreigeben && (
-          <Hinweis className="mt-5">
-            Die Freigabe (Beleg mit IBAN ans DMS) erfordert zusätzlich das Recht „Bankverbindung sehen“
-            (Verwaltung/Finanzbuchhaltung).
+        {a.status === "ZURUECKGEGEBEN" && a.rueckgabeGrund && (
+          <Hinweis ton="wait" className="mt-5">
+            <strong className="font-semibold">Zurückgegeben:</strong> <span className="whitespace-pre-line">{a.rueckgabeGrund}</span>
           </Hinweis>
         )}
-
-        {a.status === "FREIGEGEBEN" && (
-          <>
-            {/* Direkt nach einer Freigabe ohne DMS-Adresse sagt die Freigabe-Meldung oben schon dasselbe —
-                aber nur, solange das DMS-Postfach fehlt; danach ist hier zum Nachsenden aufzufordern. */}
-            {!a.dmsGesendetAm && !keineAdresseGemeldet && (
-              <Hinweis className="mt-5">
-                {dmsEingerichtet
-                  ? "Der Zahlungsbeleg ist noch nicht im DMS angekommen. Die Finanzbuchhaltung überweist auf Grundlage " +
-                    "dieses Belegs — bitte ihn zuerst nachsenden (bei „DMS-Beleg“), bevor die Abrechnung als " +
-                    "ausgezahlt markiert wird."
-                  : `Der Zahlungsbeleg ist noch nicht im DMS angekommen. ${DMS_NICHT_EINGERICHTET}`}
-              </Hinweis>
-            )}
-          </>
-        )}
+        {a.status === "OFFEN" && sperre !== null && benutzer.id === a.dozentId && <Hinweis className="mt-5">{sperre}</Hinweis>}
 
         <div className="mt-7 grid gap-x-8 gap-y-7 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <section>
-            <Abschnitt titel={`Positionen (${a.posten.length} Abende)`} />
-            <Gruppe>
-              {a.posten.map((p, i) => (
-                <div key={i} className="flex min-h-11 items-center gap-4 px-4 py-2.5 text-sm">
-                  <span className="w-24 shrink-0 tabular-nums text-ink-2">{tagKurz(p.datum)}</span>
-                  <span className="min-w-0 flex-1 truncate">{p.fach ?? "—"}</span>
-                  <span className="shrink-0 tabular-nums">{euro(p.betrag)}</span>
-                </div>
-              ))}
-              <div className="flex min-h-11 items-center gap-4 px-4 py-2.5 text-sm font-semibold">
-                <span className="flex-1">Summe</span>
-                <span className="shrink-0 tabular-nums">{euro(a.summe)}</span>
+          <div className="min-w-0">
+            {a.posten.length > 0 && (
+              <section>
+                <Abschnitt titel={a.posten.length === 1 ? "1 Einheit" : `${a.posten.length} Einheiten`} />
+                <PostenListe posten={a.posten} summe={a.summe} />
+              </section>
+            )}
+            {a.fahrten.length > 0 && (
+              <section className={a.posten.length > 0 ? "mt-7" : ""}>
+                <Abschnitt titel="Fahrten" />
+                <FahrtenListe fahrten={a.fahrten} summeCent={a.fahrtkostenCent} />
+              </section>
+            )}
+            {a.posten.length > 0 && a.fahrten.length > 0 && (
+              <div className="mt-4">
+                <GesamtZeile summe={a.summe} fahrtkostenCent={a.fahrtkostenCent} />
               </div>
-            </Gruppe>
-          </section>
+            )}
+            {a.notiz && (
+              <section className="mt-7">
+                <Abschnitt titel={a.selbstEingereicht ? "Bemerkung des Dozenten" : "Bemerkung"} />
+                <p className="whitespace-pre-line rounded-xl bg-card px-4 py-3 text-sm ring-1 ring-hairline">{a.notiz}</p>
+              </section>
+            )}
+          </div>
 
           <section>
             <Abschnitt titel="Verlauf" />
             <dl className="divide-y divide-hairline overflow-hidden rounded-xl bg-card ring-1 ring-hairline">
               <div className={EINTRAG}>
-                <dt className={BESCHRIFTUNG}>Erstellt</dt>
+                <dt className={BESCHRIFTUNG}>Eingereicht</dt>
                 <dd className={WERT}>
-                  {a.erstelltVon ?? "—"} · {datumZeit(a.erstelltAm)}
+                  {a.erstelltVon ?? "—"} · {datumZeit(a.eingereichtAm)}
                 </dd>
               </div>
+              {a.zurueckgegebenAm && (
+                <div className={EINTRAG}>
+                  <dt className={BESCHRIFTUNG}>Zurückgegeben</dt>
+                  <dd className={WERT}>
+                    {a.zurueckgegebenVon ?? "—"} · {datumZeit(a.zurueckgegebenAm)}
+                  </dd>
+                </div>
+              )}
               <div className={EINTRAG}>
-                <dt className={BESCHRIFTUNG}>Freigegeben</dt>
-                <dd className={WERT}>
-                  {a.freigegebenAm ? `${a.freigegebenVon ?? "—"} · ${datumZeit(a.freigegebenAm)}` : "—"}
-                </dd>
+                <dt className={BESCHRIFTUNG}>Genehmigt</dt>
+                <dd className={WERT}>{a.freigegebenAm ? `${a.freigegebenVon ?? "—"} · ${datumZeit(a.freigegebenAm)}` : "—"}</dd>
               </div>
+              {a.belegNr && (
+                <>
+                  {/* Fehlt der Beleg vor der Auszahlung, steht das Nachsenden schon oben im Kasten. */}
+                  <VersandZeile titel="Finanzbuchhaltung" a={a} ziel="FIBU" eingerichtet={fibu !== null} knopf={darfNachsenden ? (belegFehlt ? "oben" : nachsenden("FIBU")) : null} />
+                  <VersandZeile titel="DMS (Archiv)" a={a} ziel="DMS" eingerichtet={dms !== null} knopf={darfNachsenden ? nachsenden("DMS") : null} />
+                </>
+              )}
               <div className={EINTRAG}>
                 <dt className={BESCHRIFTUNG}>Ausgezahlt am</dt>
-                <dd className={WERT}>{a.ausgezahltAm ? datum(a.ausgezahltAm) : "—"}</dd>
-              </div>
-              <div className={EINTRAG}>
-                <dt className={BESCHRIFTUNG}>DMS-Beleg</dt>
                 <dd className={WERT}>
-                  {a.belegNr ? (
-                    <>
-                      <span className="block break-all">{a.belegNr}</span>
-                      <StatusPunkt ton={a.dmsGesendetAm ? "gruen" : "gelb"} className="mt-0.5">
-                        {a.dmsGesendetAm ? `gesendet ${datum(a.dmsGesendetAm)}` : "Versand steht aus"}
-                      </StatusPunkt>
-                      {nachsendbar &&
-                        (!dmsEingerichtet ? (
-                          <span className="mt-1 block text-xs text-ink-2">{DMS_NICHT_EINGERICHTET}</span>
-                        ) : darfFreigeben ? (
-                          <BelegNachsendenKnopf
-                            pfad={`/api/honorar/abrechnungen/${a.id}/beleg-senden`}
-                            rueckfrage={`Zahlungsbeleg ${a.belegNr} erneut an das DMS senden? Er enthält die IBAN und trägt dieselbe Beleg-Nr.`}
-                          />
-                        ) : (
-                          <span className="mt-1 block text-xs text-ink-2">
-                            Nachsenden erfordert das Recht „Bankverbindung sehen“.
-                          </span>
-                        ))}
-                    </>
-                  ) : (
-                    "—"
+                  {a.ausgezahltAm ? datum(a.ausgezahltAm) : "—"}
+                  {belegFehlt && recht.abrechnen && (
+                    <span className="mt-2 block">
+                      <AuszahlenForm abrechnungId={a.id} heute={heuteBerlin()} klein />
+                    </span>
                   )}
                 </dd>
               </div>
-              {a.notiz && (
+              {a.belegNr && (
                 <div className={EINTRAG}>
-                  <dt className={BESCHRIFTUNG}>Vermerk</dt>
-                  <dd className={WERT}>{a.notiz}</dd>
+                  <dt className={BESCHRIFTUNG}>Zahlungsbeleg</dt>
+                  <dd className={WERT}>
+                    <span className="block break-all">{a.belegNr}</span>
+                    <a href={`/api/honorar/abrechnungen/${a.id}/beleg`} target="_blank" rel="noopener" className={`mt-2 ${knopf("sekundaer", "klein")}`}>
+                      PDF ansehen
+                    </a>
+                  </dd>
                 </div>
               )}
             </dl>
@@ -220,17 +242,45 @@ export default async function AbrechnungDetailSeite({
         </div>
 
         {/* Selten und folgenreich: ruhig am Ende statt neben der Hauptaktion. */}
-        {a.status === "OFFEN" && (
+        {stornierbar && (
           <div className="mt-8">
-            <StornierenKnopf
-              abrechnungId={a.id}
-              semesterId={a.semesterId}
-              abende={a.posten.length}
-              betrag={euro(a.summe)}
-            />
+            <StornierenKnopf abrechnungId={a.id} semesterId={a.semesterId} abende={a.posten.length} betrag={gesamtText(a)} />
           </div>
         )}
       </Inhalt>
     </main>
+  );
+}
+
+/** Ob der Beleg angekommen ist, und der Weg, ihn nachzusenden — nur, wenn das auch gehen kann. */
+function VersandZeile({
+  titel,
+  a,
+  ziel,
+  eingerichtet,
+  knopf: aktion,
+}: {
+  titel: string;
+  a: AbrechnungDetail;
+  ziel: BelegZiel;
+  eingerichtet: boolean;
+  /** Der Nachsende-Knopf; „oben“: er steht im Kasten; null: kein Recht dazu. */
+  knopf: React.ReactNode | "oben" | null;
+}) {
+  const am = ziel === "FIBU" ? a.fibuGesendetAm : a.dmsGesendetAm;
+  return (
+    <div className={EINTRAG}>
+      <dt className={BESCHRIFTUNG}>{titel}</dt>
+      <dd className={WERT}>
+        {/* Das DMS ist nur die Ablage: Fehlt es dort, hält das keine Überweisung auf. */}
+        <StatusPunkt ton={am ? "gruen" : ziel === "FIBU" ? "gelb" : "grau"}>{am ? `gesendet ${datumZeit(am)}` : "noch nicht gesendet"}</StatusPunkt>
+        {pruefeAbrechnungNachversand(a, ziel) === null &&
+          (!eingerichtet ? (
+            <span className="mt-1 block text-xs text-ink-2">{nichtEingerichtetText(ziel)}</span>
+          ) : aktion === "oben" ? null : (
+            aktion ?? <span className="mt-1 block text-xs text-ink-2">Nachsenden erfordert das Recht „Bankverbindung sehen“.</span>
+          ))}
+      </dd>
+    </div>
   );
 }

@@ -16,6 +16,7 @@
  */
 
 import { datum, tagLang } from "@/lib/datum";
+import { genehmigungsSperre } from "@/lib/fahrtkosten";
 import { abendText, anzahl, kalendertag, kalendertageZwischen, namensListe, tagMonat, wartetSeit, type AbendStand } from "@/lib/heute";
 import { verschicktText } from "@/lib/infomail";
 import { semesterHatBegonnen } from "@/lib/semester";
@@ -622,27 +623,64 @@ export function notenJetzt(e: {
 }
 
 // ---------------------------------------------------------------------------
-// Honorar: Abgerechnet → Freigegeben → Ausgezahlt
+// Honorar: Eingereicht → Genehmigung → An FiBu → Auszahlung
 // ---------------------------------------------------------------------------
 
-export function honorarWeg(e: {
-  status: "OFFEN" | "FREIGEGEBEN" | "AUSGEZAHLT";
-  erstelltAm: Date;
+type HonorarStatus = "OFFEN" | "ZURUECKGEGEBEN" | "FREIGEGEBEN" | "AUSGEZAHLT";
+
+type HonorarDaten = {
+  status: HonorarStatus;
+  eingereichtAm: Date;
   freigegebenAm: Date | null;
   ausgezahltAm: Date | null;
-  belegImDms: boolean;
-  dmsEingerichtet: boolean;
-  hatBankverbindung: boolean;
-  darfFreigeben: boolean;
-  /** Akte des Dozenten, wenn der Betrachter sie öffnen darf. */
-  akteHref: string | null;
-}): ProzessStand {
-  const schritte = [
-    { schluessel: "abgerechnet", titel: "Abgerechnet", zusatz: datum(e.erstelltAm) },
-    { schluessel: "freigabe", titel: "Freigabe", zusatz: e.freigegebenAm ? datum(e.freigegebenAm) : "Verwaltung" },
-    { schluessel: "beleg", titel: "Zahlungsbeleg", zusatz: e.belegImDms ? "im DMS" : undefined },
+};
+
+function honorarSchritte(e: HonorarDaten & { anFibu: boolean; genehmiger: string }) {
+  return [
+    { schluessel: "eingereicht", titel: "Eingereicht", zusatz: datum(e.eingereichtAm) },
+    { schluessel: "genehmigung", titel: "Genehmigung", zusatz: e.freigegebenAm ? datum(e.freigegebenAm) : e.genehmiger },
+    { schluessel: "fibu", titel: "An die Buchhaltung", zusatz: e.anFibu ? "gesendet" : undefined },
     { schluessel: "auszahlung", titel: "Auszahlung", zusatz: e.ausgezahltAm ? datum(e.ausgezahltAm) : "Buchhaltung" },
   ];
+}
+
+/** Eine Abrechnung aus Sicht der Schule. */
+export function honorarWeg(
+  e: HonorarDaten & {
+    /** Der Zahlungsbeleg samt Anlagen ist bei der Finanzbuchhaltung. */
+    anFibu: boolean;
+    fibuEingerichtet: boolean;
+    hatBankverbindung: boolean;
+    /** Darf der Betrachter diese Abrechnung genehmigen (`genehmigungsSperre`)? */
+    darfGenehmigen: boolean;
+    /** Wer sie sonst genehmigt: „Schulleitung“, bei deren eigenem Honorar „Verwaltung“. */
+    genehmiger: string;
+    /** Darf der Betrachter den Beleg noch einmal senden? */
+    darfNachsenden: boolean;
+    /** Hat der Dozent selbst eingereicht, sonst die Verwaltung. */
+    selbstEingereicht: boolean;
+    darfAbrechnen: boolean;
+    /** Akte des Dozenten, wenn der Betrachter sie öffnen darf. */
+    akteHref: string | null;
+  },
+): ProzessStand {
+  const schritte = honorarSchritte(e);
+  if (e.status === "ZURUECKGEGEBEN") {
+    return {
+      schritte: reihe(schritte, 0),
+      jetztDran: e.selbstEingereicht
+        ? {
+            satz: "Der Dozent berichtigt den Antrag und reicht ihn neu ein",
+            bei: "Dozent",
+            unterzeile: "Der Grund steht in seiner E-Mail und unter „Mein Honorar“.",
+          }
+        : {
+            satz: "Abrechnung stornieren und neu anlegen",
+            bei: zustaendig(e.darfAbrechnen, "Verwaltung"),
+            unterzeile: "Nach dem Storno sind die Abende wieder offen und lassen sich neu abrechnen.",
+          },
+    };
+  }
   if (e.status === "OFFEN") {
     return {
       schritte: reihe(schritte, 1),
@@ -655,39 +693,39 @@ export function honorarWeg(e: {
             ziel: e.akteHref ? { text: "Akte öffnen", href: e.akteHref } : undefined,
           }
         : {
-            satz: "Prüfen und zur Auszahlung freigeben",
-            bei: zustaendig(e.darfFreigeben, "Verwaltung"),
-            unterzeile: "Mit der Freigabe geht der Zahlungsbeleg mit IBAN an das DMS. Danach ändert sich der Betrag nicht mehr.",
+            satz: "Prüfen und genehmigen",
+            bei: zustaendig(e.darfGenehmigen, e.genehmiger),
+            unterzeile: "Mit der Genehmigung geht der Zahlungsbeleg samt Anlagen an die Finanzbuchhaltung. Danach ändert sich der Betrag nicht mehr.",
           },
     };
   }
-  if (e.status === "FREIGEGEBEN" && !e.belegImDms && !e.dmsEingerichtet) {
+  if (e.status === "FREIGEGEBEN" && !e.anFibu && !e.fibuEingerichtet) {
     return {
       schritte: reihe(schritte, 2),
       jetztDran: {
-        satz: "Der Zahlungsbeleg wartet auf die DMS-Adresse",
+        satz: "Der Zahlungsbeleg wartet auf die Adresse der Finanzbuchhaltung",
         bei: "Administrator",
-        unterzeile: "Ist sie unter „Einstellungen“ eingetragen, lässt sich der Beleg rechts bei „DMS-Beleg“ nachsenden.",
+        unterzeile: "Ist sie unter „Einstellungen“ beim E-Mail-Versand eingetragen, lässt sich der Beleg hier nachsenden.",
         dringlichkeit: "wait",
       },
     };
   }
   if (e.status === "FREIGEGEBEN") {
-    return e.belegImDms
+    return e.anFibu
       ? {
           schritte: reihe(schritte, 3),
           jetztDran: {
             satz: "Überweisen und danach als ausgezahlt markieren",
             bei: "Buchhaltung",
-            unterzeile: "Der Zahlungsbeleg liegt im DMS.",
+            unterzeile: "Der Zahlungsbeleg ist mit allen Anlagen an die Finanzbuchhaltung gegangen.",
           },
         }
       : {
           schritte: reihe(schritte, 2),
           jetztDran: {
-            satz: "Den Zahlungsbeleg nachsenden — er ist noch nicht im DMS",
-            bei: zustaendig(e.darfFreigeben, "Verwaltung"),
-            unterzeile: "Die Buchhaltung überweist auf Grundlage dieses Belegs. Erneut senden geht rechts bei „DMS-Beleg“.",
+            satz: "Den Zahlungsbeleg nachsenden: Er kam bei der Finanzbuchhaltung nicht an",
+            bei: zustaendig(e.darfNachsenden, e.genehmiger),
+            unterzeile: "Ohne ihn wird nicht überwiesen.",
             dringlichkeit: "critical",
           },
         };
@@ -695,64 +733,196 @@ export function honorarWeg(e: {
   return { schritte: reihe(schritte, 4), jetztDran: null, ende: { art: "abgeschlossen", wort: "Ausgezahlt" } };
 }
 
+/** Derselbe Antrag aus Sicht des Dozenten, unter „Mein Honorar“. */
+export function meinHonorarWeg(
+  e: HonorarDaten & { anFibu: boolean; selbst: boolean; hatBankverbindung: boolean; genehmiger: string },
+): ProzessStand {
+  const schritte = honorarSchritte(e);
+  if (e.status === "ZURUECKGEGEBEN") {
+    return {
+      schritte: reihe(schritte, 0),
+      jetztDran: e.selbst
+        ? { satz: "Bitte den Antrag berichtigen und neu einreichen", bei: "Sie", dringlichkeit: "wait" }
+        : { satz: "Die Verwaltung berichtigt die Abrechnung", bei: "Verwaltung" },
+    };
+  }
+  if (e.status === "OFFEN") {
+    return {
+      schritte: reihe(schritte, 1),
+      jetztDran: e.hatBankverbindung
+        ? { satz: "Der Antrag wartet auf die Genehmigung", bei: e.genehmiger, unterzeile: "Sie bekommen eine E-Mail, sobald entschieden ist." }
+        : {
+            satz: "Bitte Ihre Bankverbindung eintragen",
+            bei: "Sie",
+            unterzeile: "Ohne sie kann niemand überweisen.",
+            dringlichkeit: "wait",
+            ziel: { text: "Zu „Meine Daten“", href: "/meine-daten/ich" },
+          },
+    };
+  }
+  if (e.status === "FREIGEGEBEN") {
+    return {
+      schritte: reihe(schritte, e.anFibu ? 3 : 2),
+      jetztDran: {
+        satz: "Genehmigt, die Überweisung steht an",
+        bei: e.anFibu ? "Buchhaltung" : "Verwaltung",
+        unterzeile: e.anFibu ? "Der Zahlungsbeleg liegt der Buchhaltung vor." : "Der Zahlungsbeleg geht noch an die Buchhaltung.",
+      },
+    };
+  }
+  return { schritte: reihe(schritte, 4), jetztDran: null, ende: { art: "abgeschlossen", wort: "Ausgezahlt" } };
+}
+
+/** „Mein Honorar“ als Ganzes: der erste Handgriff des Dozenten. */
+export function meinHonorarJetzt(e: {
+  hatBankverbindung: boolean;
+  /** Zurückgegebene eigene Anträge, der jüngste zuerst. */
+  zurueckgegeben: readonly { id: string; semester: string }[];
+  /** Semester mit gehaltenen, noch nicht beantragten Einheiten, das jüngste zuerst. */
+  offen: readonly { semesterId: string; semester: string; einheiten: number; betrag: string }[];
+  /** Eigene Anträge, die auf die Genehmigung warten. */
+  wartend: number;
+  genehmigt: number;
+  /** Gab es schon einen Antrag oder eine Abrechnung? */
+  hatAntraege: boolean;
+}): JetztDran {
+  if (e.zurueckgegeben.length > 0) {
+    return {
+      satz: `Antrag vom ${e.zurueckgegeben[0].semester} berichtigen und neu einreichen`,
+      bei: "Sie",
+      unterzeile: "Die Schulleitung hat ihn zurückgegeben. Der Grund steht unten beim Antrag.",
+      dringlichkeit: "wait",
+      ziel: { text: "Antrag ändern", href: `/dozent/honorar/antrag?antrag=${e.zurueckgegeben[0].id}` },
+    };
+  }
+  if (e.offen.length > 0 && !e.hatBankverbindung) {
+    return {
+      satz: "Tragen Sie zuerst Ihre Bankverbindung ein",
+      bei: "Sie",
+      unterzeile: "Danach können Sie Honorar und Fahrtkosten beantragen.",
+      dringlichkeit: "wait",
+      ziel: { text: "Zu „Meine Daten“", href: "/meine-daten/ich" },
+    };
+  }
+  if (e.offen.length > 0) {
+    const [o] = e.offen;
+    return {
+      satz: `Honorar für ${anzahl(o.einheiten, "Einheit", "Einheiten")} beantragen`,
+      bei: "Sie",
+      unterzeile: `${o.semester} · ${o.betrag} Honorar, Fahrtkosten kommen im Antrag dazu.`,
+      ziel: { text: "Jetzt beantragen", href: `/dozent/honorar/antrag?semester=${o.semesterId}` },
+    };
+  }
+  if (e.wartend > 0) {
+    return {
+      satz: e.wartend === 1 ? "Ihr Antrag wartet auf die Genehmigung" : `${e.wartend} Anträge warten auf die Genehmigung`,
+      bei: "Schulleitung",
+      unterzeile: "Sie bekommen eine E-Mail, sobald entschieden ist.",
+    };
+  }
+  if (e.genehmigt > 0) {
+    return { satz: "Genehmigt, die Überweisung steht an", bei: "Buchhaltung" };
+  }
+  return {
+    satz: e.hatAntraege ? "Alles beantragt und ausgezahlt" : "Noch nichts zu beantragen",
+    bei: "Niemand",
+    unterzeile: "Nach Ihrem nächsten Abend geht es hier weiter.",
+  };
+}
+
+type HonorarZaehler = { anzahl: number; ersteId: string | null };
+
 /** Zählt die Abrechnungsliste eines Semesters so zusammen, wie `honorarJetzt` sie braucht. */
 export function honorarStand(
   semesterId: string,
-  zeilen: readonly { offenAbende: number; abrechnungen: readonly { id: string; status: string }[] }[],
-  darfAbrechnen: boolean,
+  zeilen: readonly {
+    dozentId: string;
+    offenAbende: number;
+    /** Ist der Dozent selbst Schulleitung? Dann genehmigt ersatzweise die Verwaltung. */
+    genehmigtSonst: boolean;
+    abrechnungen: readonly { id: string; status: string; erstelltVonId: string | null }[];
+  }[],
+  betrachter: { id: string; darfAbrechnen: boolean; darfGenehmigen: boolean },
 ) {
-  const alle = zeilen.flatMap((z) => z.abrechnungen);
+  const alle = zeilen.flatMap((z) => z.abrechnungen.map((a) => ({ ...a, dozentId: z.dozentId, genehmigtSonst: z.genehmigtSonst })));
+  const zaehle = (liste: typeof alle): HonorarZaehler => ({ anzahl: liste.length, ersteId: liste[0]?.id ?? null });
   const mit = (status: string) => alle.filter((a) => a.status === status);
+  const darfIch = (a: (typeof alle)[number]) =>
+    genehmigungsSperre({
+      akteurId: betrachter.id,
+      darfGenehmigen: betrachter.darfGenehmigen,
+      darfAbrechnen: betrachter.darfAbrechnen,
+      dozentId: a.dozentId,
+      erstelltVonId: a.erstelltVonId,
+      dozentGenehmigtSonst: a.genehmigtSonst,
+    }) === null;
   return {
     semesterId,
     offeneDozenten: zeilen.filter((z) => z.offenAbende > 0).length,
     offeneAbende: zeilen.reduce((summe, z) => summe + z.offenAbende, 0),
-    zurFreigabe: { anzahl: mit("OFFEN").length, ersteId: mit("OFFEN")[0]?.id ?? null },
-    zurAuszahlung: { anzahl: mit("FREIGEGEBEN").length, ersteId: mit("FREIGEGEBEN")[0]?.id ?? null },
+    zurGenehmigung: zaehle(mit("OFFEN").filter(darfIch)),
+    beiAnderen: zaehle(mit("OFFEN").filter((a) => !darfIch(a))),
+    zurAuszahlung: zaehle(mit("FREIGEGEBEN")),
+    zurueckgegeben: mit("ZURUECKGEGEBEN").length,
     abgerechnet: alle.length,
-    darfAbrechnen,
+    darfAbrechnen: betrachter.darfAbrechnen,
   };
 }
 
 /** Honorar eines Semesters als Ganzes: der erste Handgriff, der ansteht. */
 export function honorarJetzt(e: {
   semesterId: string;
-  /** Dozenten mit gehaltenen, noch nicht abgerechneten Abenden. */
+  /** Dozenten mit gehaltenen, noch nicht abgerechneten Einheiten. */
   offeneDozenten: number;
   offeneAbende: number;
-  zurFreigabe: { anzahl: number; ersteId: string | null };
-  zurAuszahlung: { anzahl: number; ersteId: string | null };
+  /** Was der Betrachter selbst genehmigen darf. */
+  zurGenehmigung: HonorarZaehler;
+  /** Offene Anträge, die jemand anders genehmigt. */
+  beiAnderen: HonorarZaehler;
+  zurAuszahlung: HonorarZaehler;
+  zurueckgegeben: number;
   abgerechnet: number;
   darfAbrechnen: boolean;
   /** Auf der Abrechnungsliste selbst führt kein Knopf noch einmal dorthin. */
   aufDerListe?: boolean;
 }): JetztDran {
   const liste = `/verwaltung/honorar/abrechnungen?semester=${e.semesterId}`;
-  const einzeln = (x: { anzahl: number; ersteId: string | null }) =>
-    x.anzahl === 1 && x.ersteId ? `/verwaltung/honorar/abrechnungen/${x.ersteId}` : liste;
-  const bei = zustaendig(e.darfAbrechnen, "Verwaltung");
-  const ziel = (text: string, href: string) => (e.darfAbrechnen && !(e.aufDerListe && href === liste) ? { text, href } : undefined);
-  if (e.zurFreigabe.anzahl > 0) {
+  const einzeln = (x: HonorarZaehler) => (x.anzahl === 1 && x.ersteId ? `/verwaltung/honorar/abrechnungen/${x.ersteId}` : liste);
+  const ziel = (darf: boolean, text: string, href: string) => (darf && !(e.aufDerListe && href === liste) ? { text, href } : undefined);
+  if (e.zurGenehmigung.anzahl > 0) {
     return {
-      satz: `${anzahl(e.zurFreigabe.anzahl, "Abrechnung", "Abrechnungen")} freigeben`,
-      bei,
-      unterzeile: "Mit der Freigabe geht der Zahlungsbeleg an das DMS.",
-      ziel: ziel("Öffnen", einzeln(e.zurFreigabe)),
+      satz: `${anzahl(e.zurGenehmigung.anzahl, "Abrechnung", "Abrechnungen")} genehmigen`,
+      bei: "Sie",
+      unterzeile: "Mit der Genehmigung geht der Zahlungsbeleg samt Anlagen an die Finanzbuchhaltung.",
+      ziel: ziel(true, "Öffnen", einzeln(e.zurGenehmigung)),
     };
   }
   if (e.zurAuszahlung.anzahl > 0) {
     return {
-      satz: `${anzahl(e.zurAuszahlung.anzahl, "freigegebene Abrechnung", "freigegebene Abrechnungen")} überweisen und als ausgezahlt markieren`,
+      satz: `${anzahl(e.zurAuszahlung.anzahl, "genehmigte Abrechnung", "genehmigte Abrechnungen")} überweisen und als ausgezahlt markieren`,
       bei: "Buchhaltung",
-      ziel: ziel("Öffnen", einzeln(e.zurAuszahlung)),
+      ziel: ziel(e.darfAbrechnen, "Öffnen", einzeln(e.zurAuszahlung)),
+    };
+  }
+  if (e.beiAnderen.anzahl > 0) {
+    return {
+      satz: `${anzahl(e.beiAnderen.anzahl, "Abrechnung wartet", "Abrechnungen warten")} auf die Genehmigung`,
+      bei: "Schulleitung",
+      ziel: ziel(e.darfAbrechnen, "Ansehen", einzeln(e.beiAnderen)),
+    };
+  }
+  if (e.zurueckgegeben > 0) {
+    return {
+      satz: `${anzahl(e.zurueckgegeben, "zurückgegebener Antrag wird", "zurückgegebene Anträge werden")} berichtigt`,
+      bei: "Dozent",
     };
   }
   if (e.offeneAbende > 0) {
     return {
-      satz: `${anzahl(e.offeneAbende, "gehaltener Abend ist", "gehaltene Abende sind")} noch nicht abgerechnet`,
-      bei,
-      unterzeile: `Betrifft ${anzahl(e.offeneDozenten, "Dozent", "Dozenten")}. Abgerechnet wird je Dozent, meist am Ende des Semesters.`,
-      ziel: ziel("Zu den Abrechnungen", liste),
+      satz: `${anzahl(e.offeneAbende, "gehaltene Einheit ist", "gehaltene Einheiten sind")} noch nicht beantragt`,
+      bei: "Dozent",
+      unterzeile: `Betrifft ${anzahl(e.offeneDozenten, "Dozent", "Dozenten")}. Beantragen können sie selbst unter „Mein Honorar“, oder Sie rechnen für sie ab.`,
+      ziel: ziel(e.darfAbrechnen, "Zu den Abrechnungen", liste),
     };
   }
   return {
@@ -897,6 +1067,9 @@ export type BetriebsLage = {
   wartend: number;
   dmsFehlt: boolean;
   dmsOffen: number;
+  fibuFehlt: boolean;
+  /** Genehmigte Abrechnungen, deren Zahlungsbeleg die Finanzbuchhaltung nicht hat. */
+  fibuOffen: number;
   anmeldegrenze: boolean;
 };
 
@@ -917,6 +1090,26 @@ export function betriebJetzt(l: BetriebsLage): JetztDran {
       unterzeile: "Zurzeit bekommt niemand die Meldungen des Portals.",
       dringlichkeit: "critical",
       ziel: { text: "Zu den Personen", href: "/verwaltung/personen" },
+    });
+  }
+  if (l.fibuFehlt) {
+    punkte.push({
+      satz: "Die Adresse der Finanzbuchhaltung eintragen",
+      bei: "Sie",
+      unterzeile:
+        l.fibuOffen > 0
+          ? `${anzahl(l.fibuOffen, "genehmigtes Honorar wartet", "genehmigte Honorare warten")} darauf, dass jemand überweist.`
+          : "Ohne sie erfährt niemand, dass ein Honorar zu überweisen ist.",
+      dringlichkeit: l.fibuOffen > 0 ? "critical" : "wait",
+      ziel: { text: "Zum E-Mail-Versand", href: "/verwaltung/einstellungen/mailversand" },
+    });
+  } else if (l.fibuOffen > 0) {
+    punkte.push({
+      satz: `${anzahl(l.fibuOffen, "Zahlungsbeleg", "Zahlungsbelege")} an die Finanzbuchhaltung nachsenden`,
+      bei: "Sie",
+      unterzeile: "Ohne ihn wird nicht überwiesen. Nachsenden geht in der einzelnen Abrechnung.",
+      dringlichkeit: "critical",
+      ziel: { text: "Zu den Abrechnungen", href: "/verwaltung/honorar/abrechnungen" },
     });
   }
   if (l.dmsFehlt) {
@@ -1013,6 +1206,10 @@ export function dozentJetzt(e: {
   naechsterAbend: { beginn: Date; zeile: string } | null;
   /** Gab es schon einen eigenen Abend? Dann ist die Anwesenheit vollständig. */
   hatGehaltene: boolean;
+  /** Eigene Honorar-Anträge, die die Schulleitung zurückgegeben hat. */
+  honorarZurueck?: readonly { id: string; semester: string }[];
+  /** Gehaltene, noch nicht beantragte Einheiten; erst dran, wenn sonst nichts mehr kommt. */
+  honorarOffen?: number;
 }): JetztDran {
   if (e.offen) {
     return {
@@ -1021,6 +1218,15 @@ export function dozentJetzt(e: {
       unterzeile: [e.offen.zeile, e.offen.stand].filter(Boolean).join(" · "),
       dringlichkeit: "wait",
       ziel: { text: "Jetzt erfassen", href: e.offen.ziel },
+    };
+  }
+  if (e.honorarZurueck && e.honorarZurueck.length > 0) {
+    return {
+      satz: "Honorar-Antrag berichtigen und neu einreichen",
+      bei: "Sie",
+      unterzeile: `${e.honorarZurueck[0].semester} · Die Schulleitung hat ihn zurückgegeben, der Grund steht dabei.`,
+      dringlichkeit: "wait",
+      ziel: { text: "Antrag ändern", href: `/dozent/honorar/antrag?antrag=${e.honorarZurueck[0].id}` },
     };
   }
   // Noten erst, wenn der Unterricht vorbei ist — vorher gibt es nichts zu bewerten.
@@ -1038,6 +1244,14 @@ export function dozentJetzt(e: {
       satz: `Nächster Abend: ${tagLang(e.naechsterAbend.beginn)}`,
       bei: "Niemand",
       unterzeile: [e.naechsterAbend.zeile, e.hatGehaltene ? "Die Anwesenheit ist bis hierher vollständig" : null].filter(Boolean).join(" · "),
+    };
+  }
+  if (e.honorarOffen) {
+    return {
+      satz: `Honorar für ${anzahl(e.honorarOffen, "Einheit", "Einheiten")} beantragen`,
+      bei: "Sie",
+      unterzeile: "Ihre Abende sind gehalten und erfasst.",
+      ziel: { text: "Zu „Mein Honorar“", href: "/dozent/honorar" },
     };
   }
   return {
@@ -1227,6 +1441,8 @@ export function ueberleitungWeg(e: {
 export function unterrichtJetzt(e: {
   semesterId: string;
   einheiten: number;
+  /** Dozenten, die ihren Ausfall gemeldet haben, der nächste Abend zuerst: „Daniel Lehrreich am Dienstag, 12. Januar“. */
+  ausfaelle: readonly string[];
   /** Absagen und Verlegungen ohne E-Mail an die Teilnehmer, die eiligste zuerst (`offeneMitteilungen`). */
   mitteilungen: readonly string[];
   /** Gehaltene Einheiten ohne vollständige Anwesenheit; die älteste zuerst. */
@@ -1242,7 +1458,21 @@ export function unterrichtJetzt(e: {
       unterzeile: "Vorgeschlagen sind zehn Dienstage ohne Ferien und Feiertage. Fach und Dozent tragen Sie danach ein.",
     };
   }
-  // Vor allem anderen: Wer nichts davon weiß, steht am Abend vor verschlossener Tür.
+  // Vor allem anderen: Solange niemand entscheidet, glauben die Teilnehmer, dass der Abend stattfindet.
+  if (e.ausfaelle.length > 0) {
+    return {
+      satz: `Entscheiden: ${e.ausfaelle[0]} fällt aus`,
+      bei: "Sie",
+      unterzeile: [
+        "Absagen, verlegen oder an der Einheit jemand anderen eintragen. Die Teilnehmer wissen noch nichts.",
+        e.ausfaelle.length > 1 ? `Danach noch ${anzahl(e.ausfaelle.length - 1, "weitere Meldung", "weitere Meldungen")}.` : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      dringlichkeit: "critical",
+    };
+  }
+  // Wer nichts davon weiß, steht am Abend vor verschlossener Tür.
   if (e.mitteilungen.length > 0) {
     return {
       satz: `E-Mail fehlt noch: ${e.mitteilungen[0]}`,

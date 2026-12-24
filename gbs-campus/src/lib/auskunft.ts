@@ -21,6 +21,8 @@ import { hashToken } from "@/lib/magic-link";
 import { STATUS, STUNDE_MS } from "@/lib/constants";
 import { versandStand, versandWas } from "@/lib/emails-liste";
 import { abrechnungStatusText } from "@/lib/honorar";
+import { fahrtRechnung } from "@/lib/fahrtkosten";
+import { FAHRT_FELDER } from "@/lib/honorar-abrechnung-io";
 import {
   baueAuskunftBloecke,
   mappeAntworten,
@@ -136,7 +138,11 @@ export async function sammleAuskunft(personId: string): Promise<AuskunftDaten | 
         orderBy: { beginn: "asc" },
       },
       honorarAbrechnungen: {
-        include: { semester: { select: { bezeichnung: true } }, posten: { orderBy: { datum: "asc" } } },
+        include: {
+          semester: { select: { bezeichnung: true } },
+          posten: { orderBy: { datum: "asc" } },
+          fahrten: FAHRT_FELDER,
+        },
         orderBy: { erstelltAm: "asc" },
       },
       anmeldungen: {
@@ -290,6 +296,7 @@ export async function sammleAuskunft(personId: string): Promise<AuskunftDaten | 
       semester: u.semester.bezeichnung,
       fach: u.kurseinheit?.titel ?? null,
       abgesagt: u.abgesagtAm !== null,
+      ausfallGemeldetAm: u.ausfallGemeldetAm,
     })),
     honorarAbrechnungen: person.honorarAbrechnungen.map((h) => ({
       semester: h.semester.bezeichnung,
@@ -300,7 +307,19 @@ export async function sammleAuskunft(personId: string): Promise<AuskunftDaten | 
       freigegebenAm: h.freigegebenAm,
       ausgezahltAm: h.ausgezahltAm,
       dmsGesendetAm: h.dmsGesendetAm,
-      vermerk: Boolean(h.notiz && h.notiz.trim().length > 0),
+      fibuGesendetAm: h.fibuGesendetAm,
+      // Die eigene Bemerkung im Wortlaut; ein Vermerk der Schule wird nur benannt.
+      bemerkung: h.erstelltVonId === person.id ? h.notiz?.trim() || null : null,
+      vermerk: h.erstelltVonId !== person.id && Boolean(h.notiz && h.notiz.trim().length > 0),
+      zurueckgegebenAm: h.zurueckgegebenAm,
+      rueckgabeGrund: h.rueckgabeGrund,
+      fahrtkostenCent: h.fahrtkostenCent,
+      fahrten: h.fahrten.map((f) => ({
+        tag: f.tag,
+        text: [f.bezeichnung, f.strecke, fahrtRechnung(f)].filter(Boolean).join(" · "),
+        betragCent: f.betragCent,
+        belege: f.belege.map((b) => (b.inhaltGeloeschtAm ? `${b.dateiname} (Datei gelöscht)` : b.dateiname)),
+      })),
       posten: h.posten.map((p) => ({ datum: p.datum, fach: p.fach, betrag: p.betrag })),
     })),
     gruppen: person.gruppen.map((g) => g.gruppe.name),

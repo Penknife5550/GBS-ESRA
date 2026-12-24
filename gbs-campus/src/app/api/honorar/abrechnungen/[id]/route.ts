@@ -6,10 +6,11 @@ import { statusFuer } from "@/lib/honorar-korrektur";
 import { erfolg, fehler } from "@/lib/api";
 
 /**
- * Storniert eine OFFENE Abrechnung (M11): Sie wird gelöscht, ihre Posten per
- * Cascade mit, die Abende sind wieder offen. Korrekturweg für einen falsch
+ * Storniert eine OFFENE Abrechnung der Schule oder einen zurückgegebenen Antrag
+ * (M11): Sie wird gelöscht, ihre Posten per Cascade mit, die Abende sind wieder
+ * offen. Einen offenen Antrag des Dozenten gibt die Schulleitung zurück. Korrekturweg für einen falsch
  * zugeordneten Abend — erst stornieren, dann im Stundenplan umhängen, dann neu
- * abrechnen. Eine freigegebene oder ausgezahlte Abrechnung ist nicht stornierbar
+ * abrechnen. Eine genehmigte oder ausgezahlte Abrechnung ist nicht stornierbar
  * (409); die Fachlogik liegt in `storniereAbrechnung`.
  */
 export async function DELETE(request: NextRequest, kontext: { params: Promise<{ id: string }> }) {

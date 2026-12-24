@@ -21,6 +21,8 @@ import {
   honorarJetzt,
   honorarStand,
   honorarWeg,
+  meinHonorarJetzt,
+  meinHonorarWeg,
   mailversandWeg,
   notenJetzt,
   saetzeJetzt,
@@ -278,10 +280,12 @@ console.log("\n4. Noten, Zeugnisse, Unterricht");
   pruefe("beim Dozenten endet es dort, ohne Knopf", dozent.bei === "Schulleitung" && dozent.ziel === undefined);
   kasten("Noten ohne Schüler", notenJetzt({ faecher: [], zeugnisse: "/z" }));
 
-  const u = { semesterId: "s1", einheiten: 32, mitteilungen: [] as string[], offen: [] as string[], ohneZuordnung: 0, naechsterAbend: "Di, 12. Januar" as string | null };
+  const u = { semesterId: "s1", einheiten: 32, ausfaelle: [] as string[], mitteilungen: [] as string[], offen: [] as string[], ohneZuordnung: 0, naechsterAbend: "Di, 12. Januar" as string | null };
   pruefe("Unterricht: ohne Abende zuerst anlegen", /^Legen Sie die Unterrichtsabende an/.test(kasten("Plan leer", unterrichtJetzt({ ...u, einheiten: 0 })).satz));
   const ungesagt = kasten("Plan ungesagt", unterrichtJetzt({ ...u, mitteilungen: ["Unterricht am Dienstag, 12. Januar fällt aus", "x"], offen: ["Di., 22.12. Bibelkunde"] }));
   pruefe("eine Absage ohne E-Mail kommt vor allem anderen", /^E-Mail fehlt noch: Unterricht am .* fällt aus$/.test(ungesagt.satz) && /noch 1 weitere Änderung\./.test(ungesagt.unterzeile ?? ""), ungesagt);
+  const krank = kasten("Plan Ausfall", unterrichtJetzt({ ...u, ausfaelle: ["Dienstag, 12. Januar (Daniel Lehrreich)", "x"], mitteilungen: ["y"] }));
+  pruefe("ein ausfallender Dozent geht sogar der E-Mail vor", /^Entscheiden: .*Daniel Lehrreich.* fällt aus$/.test(krank.satz) && /noch 1 weitere Meldung\./.test(krank.unterzeile ?? ""), krank);
   const zwei = kasten("Plan offen", unterrichtJetzt({ ...u, offen: ["Di., 22.12. Bibelkunde", "Di., 22.12. Kirchengeschichte"], ohneZuordnung: 3 }));
   pruefe("offene Anwesenheit nennt die älteste und zählt den Rest", /Bibelkunde$/.test(zwei.satz) && /noch 1 weitere Einheit\./.test(zwei.unterzeile ?? ""), zwei);
   pruefe("dann fehlende Zuordnungen", /Fach oder Dozent$/.test(kasten("Plan Lücke", unterrichtJetzt({ ...u, ohneZuordnung: 1 })).satz));
@@ -320,35 +324,66 @@ console.log("\n6. Honorar");
 {
   const basis = {
     status: "OFFEN" as const,
-    erstelltAm: tag("2026-12-01"),
+    eingereichtAm: tag("2026-12-01"),
     freigegebenAm: null,
     ausgezahltAm: null,
-    belegImDms: false,
-    dmsEingerichtet: true,
+    anFibu: false,
+    fibuEingerichtet: true,
     hatBankverbindung: true,
-    darfFreigeben: true,
+    darfGenehmigen: true,
+    genehmiger: "Schulleitung",
+    darfNachsenden: true,
+    selbstEingereicht: true,
+    darfAbrechnen: true,
     akteHref: "/verwaltung/personen/d1",
   };
-  pruefe("abgerechnet: freigeben", weg("Honorar offen", honorarWeg(basis)).jetztDran?.bei === "Sie");
+  pruefe("eingereicht: genehmigen", weg("Honorar offen", honorarWeg(basis)).jetztDran?.bei === "Sie");
   pruefe("ohne Bankverbindung ist der Dozent dran", weg("Honorar ohne IBAN", honorarWeg({ ...basis, hatBankverbindung: false })).jetztDran?.bei === "Dozent");
-  pruefe("ohne das Recht: Verwaltung", weg("Honorar ohne Recht", honorarWeg({ ...basis, darfFreigeben: false })).jetztDran?.bei === "Verwaltung");
+  pruefe("ohne das Recht: Schulleitung", weg("Honorar ohne Recht", honorarWeg({ ...basis, darfGenehmigen: false })).jetztDran?.bei === "Schulleitung");
+  pruefe("das Honorar der Schulleitung genehmigt die Verwaltung", weg("Honorar der Schulleitung", honorarWeg({ ...basis, darfGenehmigen: false, genehmiger: "Verwaltung" })).jetztDran?.bei === "Verwaltung");
+  const zurueck = { ...basis, status: "ZURUECKGEGEBEN" as const };
+  pruefe("zurückgegeben: Der Dozent berichtigt, Schritt 1", schrittKurzform(weg("Honorar zurück", honorarWeg(zurueck))) === "Schritt 1 von 4 · Eingereicht" && honorarWeg(zurueck).jetztDran?.bei === "Dozent");
+  pruefe("von der Verwaltung angelegt und zurückgegeben: stornieren", weg("Honorar zurück, Verwaltung", honorarWeg({ ...zurueck, selbstEingereicht: false })).jetztDran?.bei === "Sie");
   const frei = { ...basis, status: "FREIGEGEBEN" as const, freigegebenAm: tag("2026-12-02") };
-  pruefe("freigegeben ohne Beleg im DMS: dringend", weg("Honorar ohne Beleg", honorarWeg(frei)).jetztDran?.dringlichkeit === "critical");
-  pruefe("freigegeben ohne DMS-Adresse: Administrator statt „nachsenden“", weg("Honorar ohne DMS", honorarWeg({ ...frei, dmsEingerichtet: false })).jetztDran?.bei === "Administrator");
-  pruefe("freigegeben mit Beleg: überweisen", weg("Honorar überweisen", honorarWeg({ ...frei, belegImDms: true })).jetztDran?.bei === "Buchhaltung");
-  pruefe("ausgezahlt: zu Ende", weg("Honorar fertig", honorarWeg({ ...frei, status: "AUSGEZAHLT", ausgezahltAm: JETZT, belegImDms: true })).ende?.wort === "Ausgezahlt");
+  pruefe("genehmigt, aber der Beleg ist nicht bei der Buchhaltung: dringend", weg("Honorar ohne Beleg", honorarWeg(frei)).jetztDran?.dringlichkeit === "critical");
+  pruefe("genehmigt ohne Adresse der Buchhaltung: Administrator statt „nachsenden“", weg("Honorar ohne FiBu", honorarWeg({ ...frei, fibuEingerichtet: false })).jetztDran?.bei === "Administrator");
+  pruefe("genehmigt mit Beleg: überweisen", weg("Honorar überweisen", honorarWeg({ ...frei, anFibu: true })).jetztDran?.bei === "Buchhaltung");
+  pruefe("ausgezahlt: zu Ende", weg("Honorar fertig", honorarWeg({ ...frei, status: "AUSGEZAHLT", ausgezahltAm: JETZT, anFibu: true })).ende?.wort === "Ausgezahlt");
 
   const zeilen = [
-    { offenAbende: 3, abrechnungen: [{ id: "a1", status: "OFFEN" }] },
-    { offenAbende: 0, abrechnungen: [{ id: "a2", status: "FREIGEGEBEN" }, { id: "a3", status: "AUSGEZAHLT" }] },
+    { dozentId: "d1", genehmigtSonst: false, offenAbende: 3, abrechnungen: [{ id: "a1", status: "OFFEN", erstelltVonId: "d1" }] },
+    { dozentId: "d2", genehmigtSonst: false, offenAbende: 0, abrechnungen: [{ id: "a2", status: "FREIGEGEBEN", erstelltVonId: "d2" }, { id: "a3", status: "AUSGEZAHLT", erstelltVonId: null }] },
   ];
-  const stand = honorarStand("s1", zeilen, true);
-  pruefe("die Liste wird richtig gezählt", stand.offeneDozenten === 1 && stand.offeneAbende === 3 && stand.zurFreigabe.ersteId === "a1" && stand.abgerechnet === 3, stand);
-  pruefe("Freigabe vor Auszahlung vor Abrechnen; eine einzelne öffnet direkt", kasten("Honorar Liste", honorarJetzt(stand)).ziel?.href === "/verwaltung/honorar/abrechnungen/a1");
-  const nurAbende = honorarStand("s1", [{ offenAbende: 3, abrechnungen: [] }], true);
+  const leitung = { id: "l1", darfAbrechnen: true, darfGenehmigen: true };
+  const verwaltung = { id: "v1", darfAbrechnen: true, darfGenehmigen: false };
+  const stand = honorarStand("s1", zeilen, leitung);
+  pruefe("die Liste wird richtig gezählt", stand.offeneDozenten === 1 && stand.offeneAbende === 3 && stand.zurGenehmigung.ersteId === "a1" && stand.abgerechnet === 3, stand);
+  pruefe("Genehmigen vor Auszahlung vor Abrechnen; eine einzelne öffnet direkt", kasten("Honorar Liste", honorarJetzt(stand)).ziel?.href === "/verwaltung/honorar/abrechnungen/a1");
+  const fuerVerwaltung = honorarStand("s1", zeilen, verwaltung);
+  pruefe("die Verwaltung sieht den Antrag bei anderen, nicht bei sich", fuerVerwaltung.zurGenehmigung.anzahl === 0 && fuerVerwaltung.beiAnderen.anzahl === 1, fuerVerwaltung);
+  const leitungUnterrichtet = honorarStand("s1", [{ ...zeilen[0], dozentId: "l1", genehmigtSonst: true, abrechnungen: [{ id: "a4", status: "OFFEN", erstelltVonId: "l1" }] }], leitung);
+  pruefe("die Schulleitung bekommt ihr eigenes Honorar nicht zum Genehmigen", leitungUnterrichtet.zurGenehmigung.anzahl === 0 && leitungUnterrichtet.beiAnderen.anzahl === 1, leitungUnterrichtet);
+  const nurAbende = honorarStand("s1", [{ ...zeilen[0], abrechnungen: [] }], leitung);
   pruefe("auf der Liste selbst führt kein Knopf auf die Liste", kasten("Honorar auf Liste", honorarJetzt({ ...nurAbende, aufDerListe: true })).ziel === undefined);
   pruefe("ohne Recht kein Knopf", kasten("Honorar nur lesen", honorarJetzt({ ...nurAbende, darfAbrechnen: false })).ziel === undefined);
-  kasten("Honorar leer", honorarJetzt(honorarStand("s1", [], true)));
+  kasten("Honorar leer", honorarJetzt(honorarStand("s1", [], leitung)));
+
+  // Derselbe Antrag beim Dozenten
+  const mein = { status: "OFFEN" as const, eingereichtAm: tag("2026-12-01"), freigegebenAm: null as Date | null, ausgezahltAm: null as Date | null, anFibu: false, selbst: true, hatBankverbindung: true, genehmiger: "Schulleitung" };
+  pruefe("Dozent, eingereicht: liegt bei der Schulleitung", weg("Mein Honorar offen", meinHonorarWeg(mein)).jetztDran?.bei === "Schulleitung");
+  pruefe("Dozent, zurückgegeben: er ist dran", weg("Mein Honorar zurück", meinHonorarWeg({ ...mein, status: "ZURUECKGEGEBEN" })).jetztDran?.bei === "Sie");
+  pruefe("Dozent, von der Verwaltung angelegt und zurückgegeben: die Verwaltung", weg("Mein Honorar zurück, Verwaltung", meinHonorarWeg({ ...mein, status: "ZURUECKGEGEBEN", selbst: false })).jetztDran?.bei === "Verwaltung");
+  pruefe("Dozent, ohne Bankverbindung: führt zu „Meine Daten“", weg("Mein Honorar ohne IBAN", meinHonorarWeg({ ...mein, hatBankverbindung: false })).jetztDran?.ziel?.href === "/meine-daten/ich");
+  weg("Mein Honorar genehmigt", meinHonorarWeg({ ...mein, status: "FREIGEGEBEN", freigegebenAm: tag("2026-12-02") }));
+  weg("Mein Honorar bei FiBu", meinHonorarWeg({ ...mein, status: "FREIGEGEBEN", freigegebenAm: tag("2026-12-02"), anFibu: true }));
+  pruefe("Dozent, ausgezahlt: zu Ende", weg("Mein Honorar fertig", meinHonorarWeg({ ...mein, status: "AUSGEZAHLT", freigegebenAm: tag("2026-12-02"), ausgezahltAm: JETZT, anFibu: true })).ende?.wort === "Ausgezahlt");
+  const mh = { hatBankverbindung: true, zurueckgegeben: [] as { id: string; semester: string }[], offen: [{ semesterId: "s1", semester: "Herbst", einheiten: 1, betrag: "50 €" }], wartend: 1, genehmigt: 0, hatAntraege: true };
+  pruefe("offene Einheiten: beantragen", kasten("Mein Honorar", meinHonorarJetzt(mh)).ziel?.href === "/dozent/honorar/antrag?semester=s1");
+  pruefe("ein zurückgegebener Antrag geht vor", kasten("Mein Honorar zurück", meinHonorarJetzt({ ...mh, zurueckgegeben: [{ id: "a1", semester: "Herbst" }] })).ziel?.href === "/dozent/honorar/antrag?antrag=a1");
+  pruefe("ohne Bankverbindung erst diese", kasten("Mein Honorar IBAN", meinHonorarJetzt({ ...mh, hatBankverbindung: false })).ziel?.href === "/meine-daten/ich");
+  kasten("Mein Honorar wartet", meinHonorarJetzt({ ...mh, offen: [] }));
+  kasten("Mein Honorar genehmigt", meinHonorarJetzt({ ...mh, offen: [], wartend: 0, genehmigt: 1 }));
+  kasten("Mein Honorar fertig", meinHonorarJetzt({ ...mh, offen: [], wartend: 0 }));
 
   const s = { geltend: "50 € je Abend" as string | null, geplant: null as string | null, belegeOffen: 0, dmsEingerichtet: true };
   pruefe("ohne geltenden Satz: genehmigen", kasten("Satz fehlt", saetzeJetzt({ ...s, geltend: null })).bei === "Sie");
@@ -373,8 +408,10 @@ console.log("\n7. Formular, Mailversand, Betrieb");
   pruefe("danach eingerichtet", weg("Mail fertig", mailversandWeg({ ...m, letzterErfolgAm: tag("2026-12-21") })).ende?.wort === "Eingerichtet");
   pruefe("Störung ist dringend, die Werte vom Server nicht", weg("Mail gestört", mailversandWeg({ ...m, art: "STOERUNG" })).jetztDran?.dringlichkeit === "critical" && weg("Mail .env", mailversandWeg({ ...m, art: "ENV" })).jetztDran?.dringlichkeit === undefined);
 
-  const b = { ohneEmpfaenger: false, workerAusgefallen: false, nichtZugestellt: 0, wartend: 0, dmsFehlt: false, dmsOffen: 0, anmeldegrenze: false };
+  const b = { ohneEmpfaenger: false, workerAusgefallen: false, nichtZugestellt: 0, wartend: 0, dmsFehlt: false, dmsOffen: 0, fibuFehlt: false, fibuOffen: 0, anmeldegrenze: false };
   pruefe("Betrieb ruhig: „Alles läuft“", kasten("Betrieb ruhig", betriebJetzt(b)).bei === "Niemand");
+  pruefe("fehlende Adresse der Buchhaltung: dringend erst, wenn Honorar wartet", kasten("Betrieb FiBu fehlt", betriebJetzt({ ...b, fibuFehlt: true })).dringlichkeit === "wait" && kasten("Betrieb FiBu wartet", betriebJetzt({ ...b, fibuFehlt: true, fibuOffen: 2 })).dringlichkeit === "critical");
+  pruefe("mit Adresse heißt es „nachsenden“", /nachsenden$/.test(kasten("Betrieb FiBu offen", betriebJetzt({ ...b, fibuOffen: 1 })).satz));
   const viel = kasten("Betrieb viel", betriebJetzt({ ...b, workerAusgefallen: true, dmsFehlt: true, dmsOffen: 3 }));
   pruefe("das Dringendste zuerst, der Rest gezählt (Belege ohne DMS-Adresse nicht doppelt)", viel.dringlichkeit === "critical" && viel.frist === "Danach wartet noch 1 Punkt: Die DMS-Adresse eintragen", viel);
 }
@@ -385,6 +422,15 @@ console.log("\n8. Dozent und Teilnehmer");
   const d = { offen: null, notenOffen: ["Bibelkunde"], naechsterAbend: abend as typeof abend | null, hatGehaltene: true };
   pruefe("Dozent: offene Anwesenheit zuerst", kasten("Dozent offen", dozentJetzt({ ...d, offen: { tag: "Dienstag, 22.12.", zeile: "Bibelkunde", stand: "noch niemand erfasst", ziel: "#termin-1" } })).ziel?.href === "#termin-1");
   pruefe("Noten erst nach dem letzten Abend", /^Nächster Abend/.test(kasten("Dozent ruhig", dozentJetzt(d)).satz) && /^Noten eintragen/.test(kasten("Dozent Noten", dozentJetzt({ ...d, naechsterAbend: null })).satz));
+  pruefe(
+    "Dozent: ein zurückgegebener Honorar-Antrag kommt nach der Anwesenheit, vor allem anderen",
+    kasten("Dozent Honorar zurück", dozentJetzt({ ...d, honorarZurueck: [{ id: "a1", semester: "Herbst" }] })).ziel?.href === "/dozent/honorar/antrag?antrag=a1",
+  );
+  pruefe(
+    "Dozent: offenes Honorar drängt nicht, solange noch Abende kommen",
+    /^Nächster Abend/.test(dozentJetzt({ ...d, honorarOffen: 3 }).satz) &&
+      kasten("Dozent Honorar offen", dozentJetzt({ ...d, notenOffen: [], naechsterAbend: null, honorarOffen: 3 })).ziel?.href.startsWith("/dozent/honorar") === true,
+  );
   kasten("Dozent leer", dozentJetzt({ ...d, notenOffen: [], naechsterAbend: null, hatGehaltene: false }));
 
   const t = { statusCode: "AKTIV", frage: { satz: "Waren Sie am Dienstag da?", zeile: "19:00 · Bibelkunde", weitere: 1 }, fehlend: ["Bankverbindung"], naechsterAbend: abend as typeof abend | null };
@@ -512,7 +558,7 @@ console.log("\n12. Quelltext: ein Aufbau für alle Seiten");
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 134;
+const ERWARTET = 152;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

@@ -5,6 +5,7 @@ import { hatRecht, ladeAngemeldeten } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { gleichnamigeKurse } from "@/lib/faecher";
 import { mailversandUebersicht } from "@/lib/mail-einstellungen-io";
+import { ladeVerkehrsmittel } from "@/lib/verkehrsmittel-io";
 import { ladeAlleVorlagen } from "@/lib/mail-vorlagen-pflege";
 import { EINSTELLUNGEN_RECHTE } from "@/lib/navigation";
 import { Badge } from "@/components/ui/badges";
@@ -27,8 +28,8 @@ const BEREICH_NAME: Record<string, string> = {
 
 /**
  * Einstellungen wie in den Systemeinstellungen (Oberflächenplan 09/2026): je
- * Bereich eine Gruppe. Jeder sieht nur, was er ändern darf: Mailtexte und Kurse
- * die Schulleitung, Werte und Mailversand die Administration.
+ * Bereich eine Gruppe. Jeder sieht nur, was er ändern darf: Mailtexte, Kurse und
+ * Fahrtkosten die Schulleitung, Werte und Mailversand die Administration.
  *
  * Die Werte zeigen in jeder Zeile, was gilt; geändert wird im Blatt. Sie gelten
  * sofort, jede Änderung steht im Protokoll, und die Grenzen prüft der Server.
@@ -38,7 +39,7 @@ export default async function EinstellungenSeite() {
   if (!benutzer || !EINSTELLUNGEN_RECHTE.some((r) => hatRecht(benutzer, r))) redirect("/anmelden");
 
   const darfWerte = hatRecht(benutzer, RECHT.SYSTEM_EINSTELLUNGEN);
-  const [einstellungen, mailversand, vorlagen, kurse] = await Promise.all([
+  const [einstellungen, mailversand, vorlagen, kurse, verkehrsmittel] = await Promise.all([
     darfWerte ? prisma.einstellung.findMany({ orderBy: [{ bereich: "asc" }, { sortierung: "asc" }] }) : [],
     // Den Mailversand sieht nur, wer ihn einrichten darf (E-28).
     hatRecht(benutzer, RECHT.SYSTEM_MAILVERSAND) ? mailversandUebersicht() : null,
@@ -46,6 +47,7 @@ export default async function EinstellungenSeite() {
     hatRecht(benutzer, RECHT.KURSE_BEARBEITEN)
       ? prisma.kurseinheit.findMany({ where: { aktiv: true }, select: { id: true, titel: true } })
       : null,
+    hatRecht(benutzer, RECHT.HONORAR_SATZ_GENEHMIGEN) ? ladeVerkehrsmittel() : null,
   ]);
 
   const bereiche = [...new Set(einstellungen.map((e) => e.bereich))];
@@ -87,6 +89,30 @@ export default async function EinstellungenSeite() {
                 titel="Kurse"
                 untertitel="Wie sie im Stundenplan und im Zeugnis heißen"
                 rechts={gleichnamig > 0 ? <Badge ton="gelb">{gleichnamig === 1 ? "1 Name doppelt" : `${gleichnamig} Namen doppelt`}</Badge> : undefined}
+              />
+            </Gruppe>
+          </>
+        )}
+        {verkehrsmittel && (
+          <>
+            <Abschnitt titel="Honorar" />
+            <Gruppe>
+              <Zeile
+                href="/verwaltung/einstellungen/fahrtkosten"
+                symbol={<Symbol icon="honorar" ton="blau" />}
+                titel="Fahrtkosten"
+                untertitel={
+                  verkehrsmittel
+                    .filter((v) => v.aktiv)
+                    .map((v) => v.bezeichnung)
+                    .join(", ") || "Noch kein Verkehrsmittel zur Wahl"
+                }
+              />
+              <Zeile
+                href="/verwaltung/honorar/saetze"
+                symbol={<Symbol icon="honorar" ton="blau" />}
+                titel="Honorarsätze"
+                untertitel="Was ein Abend kostet, je Zeitraum"
               />
             </Gruppe>
           </>

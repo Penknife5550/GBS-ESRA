@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { pruefeZugriff } from "@/lib/berechtigung";
+import { hatRecht, pruefeZugriff } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { erstelleAbrechnung } from "@/lib/honorar-abrechnung-io";
 import { statusFuer } from "@/lib/honorar-korrektur";
@@ -16,8 +16,9 @@ const schema = z.object({
 });
 
 /**
- * Erstellt eine Honorar-Abrechnung (friert die offenen gehaltenen Abende des
- * Dozenten im Semester ein). Die Fachlogik liegt in `erstelleAbrechnung`.
+ * Die Verwaltung rechnet für einen Dozenten ab, der es nicht selbst tut (friert die offenen gehaltenen Abende des
+ * Dozenten im Semester ein). Genehmigen muss sie danach die Schulleitung. Die
+ * Fachlogik liegt in `erstelleAbrechnung`.
  * Fachliches Nein: 400 (keine offenen Abende), 409 (zwischenzeitlich abgerechnet
  * oder umgehängt, oder Abende/Summe weichen von der bestätigten Rückfrage ab).
  */
@@ -34,7 +35,7 @@ export async function POST(request: NextRequest) {
     ergebnis = await erstelleAbrechnung(
       geprueft.data.dozentId,
       geprueft.data.semesterId,
-      benutzer.id,
+      { id: benutzer.id, darfGenehmigen: hatRecht(benutzer, RECHT.HONORAR_GENEHMIGEN) },
       request.headers,
       erwarteteAbende !== undefined && erwarteteSumme !== undefined
         ? { abende: erwarteteAbende, summe: erwarteteSumme }

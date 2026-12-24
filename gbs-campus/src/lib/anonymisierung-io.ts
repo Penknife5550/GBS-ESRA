@@ -161,6 +161,32 @@ export async function anonymisierePerson(
       // Und Abmeldungen von einzelnen Abenden: Sie dienten nur der Planung.
       await tx.abendAbmeldung.deleteMany({ where: { teilnahme: { personId } } });
 
+      // Als Dozent: Ausfallmeldungen, Fahrkarten (darauf stehen oft Name und
+      // Kundennummer) und Freitexte seiner Anträge. Beträge, Kilometer und
+      // Beleg-Nr. bleiben als Nachweis, die Belege liegen bei der Finanzbuchhaltung.
+      await tx.unterrichtstermin.updateMany({
+        where: { dozentId: personId, ausfallGemeldetAm: { not: null } },
+        data: { ausfallGemeldetAm: null },
+      });
+      await tx.fahrtBeleg.deleteMany({ where: { dozentId: personId, fahrtId: null } });
+      await tx.fahrtBeleg.updateMany({
+        where: { dozentId: personId, inhaltGeloeschtAm: null },
+        data: { inhalt: null, inhaltGeloeschtAm: jetzt },
+      });
+      await tx.fahrtBeleg.updateMany({ where: { dozentId: personId }, data: { dateiname: ANONYM_PLATZHALTER } });
+      await tx.honorarFahrt.updateMany({
+        where: { abrechnung: { dozentId: personId }, strecke: { not: null } },
+        data: { strecke: ANONYM_PLATZHALTER },
+      });
+      await tx.honorarAbrechnung.updateMany({
+        where: { dozentId: personId, notiz: { not: null } },
+        data: { notiz: ANONYM_PLATZHALTER },
+      });
+      await tx.honorarAbrechnung.updateMany({
+        where: { dozentId: personId, rueckgabeGrund: { not: null } },
+        data: { rueckgabeGrund: ANONYM_PLATZHALTER },
+      });
+
       // Anmelde-Antworten überschreiben (Name, Adresse, IBAN, Art.-9-Angaben) und
       // den Freitext-Ablehnungsgrund leeren. Gelesen IN der Transaktion, nach dem
       // Statuswechsel — so fehlt keine, die kurz vorher entschieden wurde. Die

@@ -28,6 +28,10 @@ import type { SmtpZugang } from "@/lib/mail-konfiguration";
 type NachVorlage = {
   vorlageCode: MailCode;
   werte: Record<string, string>;
+  /** Zu den eingestellten Rollen dazu, wenn in diesem einen Fall jemand anders dran ist. */
+  weitereRollen?: RolleCode[];
+  /** Diese Person nicht anschreiben, weil sie den Vorgang selbst ausgelöst hat. */
+  ohnePersonId?: string;
 };
 
 /**
@@ -66,7 +70,8 @@ export async function sendeAnRollen(auftrag: NachVorlage): Promise<VerteilerErge
   const vorlage = await ladeVorlage(auftrag.vorlageCode);
   if (!vorlage.aktiv) return { ...NIEMAND, ausgeschaltet: true };
   return verteile({
-    rollen: vorlage.rollen,
+    rollen: [...new Set([...vorlage.rollen, ...(auftrag.weitereRollen ?? [])])],
+    ohnePersonId: auftrag.ohnePersonId,
     zusaetzlich: vorlage.kopienAn,
     vorlageCode: auftrag.vorlageCode,
     betreff: fuelleVorlage(vorlage.betreff, auftrag.werte),
@@ -82,6 +87,7 @@ export async function sendeFestenTextAnRollen(auftrag: FesterText): Promise<Vert
 
 async function verteile(auftrag: {
   rollen: RolleCode[];
+  ohnePersonId?: string;
   zusaetzlich: string[];
   vorlageCode: string;
   betreff: string;
@@ -94,6 +100,7 @@ async function verteile(auftrag: {
       where: {
         rollen: { some: { rolleCode: { in: auftrag.rollen } } },
         status: { automatikMails: true },
+        id: auftrag.ohnePersonId ? { not: auftrag.ohnePersonId } : undefined,
       },
       select: { id: true, email: true },
     });

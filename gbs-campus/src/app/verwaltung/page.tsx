@@ -28,6 +28,8 @@ import {
   type ZuletztEreignis,
 } from "@/lib/heute";
 import { ladeOffeneMitteilungen } from "@/lib/abend-aenderung-io";
+import { ladeAusfallMeldungen } from "@/lib/dozent-abend-io";
+import { ladeHonorarAufgaben } from "@/lib/honorar-abrechnung-io";
 import { offeneErfassung } from "@/lib/stundenplan";
 import { terminVergangen } from "@/lib/selbstbestaetigung";
 import { ANMELDUNG_SICHTBAR, PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
@@ -111,6 +113,8 @@ export default async function HeuteSeite() {
     audit: hatRecht(benutzer, RECHT.AUDIT_LESEN),
     eigeneErfassung: hatRecht(benutzer, RECHT.ANWESENHEIT_ERFASSEN_EIGENE),
     infomails: hatRecht(benutzer, RECHT.MAIL_VERTEILER_SENDEN),
+    honorarGenehmigen: hatRecht(benutzer, RECHT.HONORAR_GENEHMIGEN),
+    honorarAbrechnen: hatRecht(benutzer, RECHT.HONORAR_ABRECHNEN),
   };
 
   const aktuelles = await prisma.semester.findFirst({
@@ -121,7 +125,7 @@ export default async function HeuteSeite() {
   // Die Teilnahmen sind dieselbe Menge wie die Teilnehmerliste (aktiv, für das
   // Semester nicht abgemeldet); Einheiten und Anwesenheit liefern Quote und
   // offene Erfassung aus EINER Abfrage je Tabelle.
-  const [teilnahmen, termine, anwesenheiten, schwelle, offeneAnmeldungen, emailFehler, folge, ersteErinnerung, kommende, mitteilungen] =
+  const [teilnahmen, termine, anwesenheiten, schwelle, offeneAnmeldungen, emailFehler, folge, ersteErinnerung, kommende, mitteilungen, ausfaelle, honorar] =
     await Promise.all([
       aktuelles
         ? prisma.teilnahme.findMany({
@@ -195,6 +199,10 @@ export default async function HeuteSeite() {
           })
         : Promise.resolve([]),
       darf.infomails ? ladeOffeneMitteilungen(jetzt) : Promise.resolve([]),
+      darf.semester ? ladeAusfallMeldungen(jetzt) : Promise.resolve([]),
+      darf.honorarGenehmigen || darf.honorarAbrechnen
+        ? ladeHonorarAufgaben({ id: benutzer.id, darfGenehmigen: darf.honorarGenehmigen, darfAbrechnen: darf.honorarAbrechnen })
+        : Promise.resolve(null),
     ]);
 
   // --- Anwesenheit: Quote je Teilnahme (Modell A) und offene Erfassung ------
@@ -252,6 +260,29 @@ export default async function HeuteSeite() {
     });
   }
 
+  // Ein Dozent kann nicht: Bis die Schule entscheidet, rechnen alle mit dem Abend.
+  const ausfall = aufteilen(ausfaelle, HOECHSTENS_JE_ART);
+  for (const a of ausfall.einzeln) {
+    aufgaben.push({
+      schluessel: `ausfall-${a.terminIds[0]}`,
+      icon: "person-entfernen",
+      ton: "rot",
+      titel: `${a.dozentName} fällt am ${tagLang(a.beginn)} aus`,
+      text: `${a.einheiten} · absagen, verlegen oder eine Vertretung eintragen`,
+      knopf: { text: "Entscheiden", href: `/verwaltung/stundenplan?semester=${a.semesterId}` },
+    });
+  }
+  if (ausfall.rest.length > 0) {
+    aufgaben.push({
+      schluessel: "ausfall-rest",
+      icon: "person-entfernen",
+      ton: "rot",
+      titel: anzahl(ausfall.rest.length, "weiterer Ausfall gemeldet", "weitere Ausfälle gemeldet"),
+      text: ausfall.rest.map((a) => `${a.dozentName}, ${tagMonat(a.beginn)}`).join(" · "),
+      knopf: { text: "Stundenplan", href: `/verwaltung/stundenplan?semester=${ausfall.rest[0].semesterId}` },
+    });
+  }
+
   // Abgesagt oder verlegt, aber noch niemandem geschrieben: Sonst steht am Abend jemand vor der Tür.
   const nichtGesagt = aufteilen(mitteilungen, HOECHSTENS_JE_ART);
   for (const m of nichtGesagt.einzeln) {
@@ -290,6 +321,46 @@ export default async function HeuteSeite() {
       bei: darf.entscheiden ? undefined : "Schulleitung",
       knopf: { text: "Ansehen", href: "/verwaltung/anmeldungen" },
     });
+  }
+
+  if (honorar) {
+    const genehmigen = aufteilen(honorar.zurGenehmigung, HOECHSTENS_JE_ART);
+    for (const a of genehmigen.einzeln) {
+      aufgaben.push({
+        schluessel: `honorar-${a.id}`,
+        icon: "honorar",
+        ton: "gelb",
+        titel: `Honorar von ${a.dozentName} genehmigen`,
+        text: `${a.gesamt} · ${a.semester}`,
+        knopf: { text: "Prüfen", href: `/verwaltung/honorar/abrechnungen/${a.id}` },
+      });
+    }
+    if (genehmigen.rest.length > 0) {
+      aufgaben.push({
+        schluessel: "honorar-rest",
+        icon: "honorar",
+        ton: "gelb",
+        titel: anzahl(genehmigen.rest.length, "weiterer Honorar-Antrag wartet", "weitere Honorar-Anträge warten"),
+        text: namensListe(genehmigen.rest.map((a) => a.dozentName)),
+        knopf: { text: "Ansehen", href: "/verwaltung/honorar/abrechnungen" },
+      });
+    }
+    if (honorar.belegFehlt.length > 0) {
+      aufgaben.push({
+        schluessel: "honorar-beleg",
+        icon: "honorar",
+        ton: "rot",
+        titel: `${anzahl(honorar.belegFehlt.length, "Zahlungsbeleg", "Zahlungsbelege")} noch nicht bei der Finanzbuchhaltung`,
+        text: honorar.fibuEingerichtet
+          ? `${namensListe(honorar.belegFehlt.map((a) => a.dozentName))} · bitte nachsenden`
+          : "Es ist keine Adresse der Finanzbuchhaltung eingerichtet (Einstellungen → E-Mail-Versand).",
+        bei: honorar.fibuEingerichtet || darf.system ? undefined : "Administrator",
+        knopf:
+          !honorar.fibuEingerichtet && darf.system
+            ? { text: "Einrichten", href: "/verwaltung/einstellungen/mailversand" }
+            : { text: "Ansehen", href: `/verwaltung/honorar/abrechnungen/${honorar.belegFehlt[0].id}` },
+      });
+    }
   }
 
   const erfassung = aufteilen(offen, HOECHSTENS_JE_ART);

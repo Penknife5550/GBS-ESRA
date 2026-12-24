@@ -36,6 +36,7 @@ export type FehlerDetail = { feld?: string; meldung: string };
 
 type Optionen = {
   methode?: "GET" | "POST" | "PUT" | "DELETE";
+  /** Wird als JSON gesendet; ein `FormData` (Datei-Upload) unverändert. */
   rumpf?: unknown;
   /**
    * Wie lange auf die Antwort gewartet wird; Standard 30 s. Länger nur, wo der
@@ -48,12 +49,14 @@ type Optionen = {
 export async function sendeAnfrage<T>(pfad: string, optionen: Optionen = {}): Promise<AnfrageErgebnis<T>> {
   const { methode = "GET", rumpf, zeitgrenzeMs = ZEITGRENZE_MS } = optionen;
 
+  const istFormular = rumpf instanceof FormData;
   let antwort: Response;
   try {
     antwort = await fetch(pfad, {
       method: methode,
-      headers: rumpf ? { "Content-Type": "application/json" } : undefined,
-      body: rumpf ? JSON.stringify(rumpf) : undefined,
+      // Bei FormData setzt der Browser den Typ selbst, samt Trennzeile.
+      headers: rumpf && !istFormular ? { "Content-Type": "application/json" } : undefined,
+      body: istFormular ? rumpf : rumpf ? JSON.stringify(rumpf) : undefined,
       signal: AbortSignal.timeout(zeitgrenzeMs),
     });
   } catch (fehler) {

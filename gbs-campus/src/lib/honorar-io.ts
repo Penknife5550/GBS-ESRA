@@ -74,8 +74,8 @@ export type HonorarZeile = { dozentId: string; name: string; abende: number; bet
 export type HonorarUebersicht = { aktuellerSatz: number; zeilen: HonorarZeile[]; summe: number };
 
 /** Laedt die Satz-Historie in der von `satzFuer` erwarteten schlanken Form. */
-export async function ladeSatzZeilen(): Promise<SatzZeile[]> {
-  const rows = await prisma.honorarSatz.findMany({
+export async function ladeSatzZeilen(client: Prisma.TransactionClient = prisma): Promise<SatzZeile[]> {
+  const rows = await client.honorarSatz.findMany({
     select: { betrag: true, gueltigAb: true, genehmigtAm: true },
   });
   return rows.map((r) => ({ betrag: r.betrag, gueltigAb: r.gueltigAb, genehmigtAm: r.genehmigtAm }));
@@ -388,5 +388,5 @@ export async function sendeSatzBelegNach(satzId: string, akteurId: string, heade
     });
   }
 
-  return nachversandErgebnis(satz.dmsBelegNr, ausgang);
+  return nachversandErgebnis(satz.dmsBelegNr, ausgang, "DMS");
 }

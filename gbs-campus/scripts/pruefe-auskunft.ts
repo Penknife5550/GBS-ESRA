@@ -181,7 +181,7 @@ const daten: AuskunftDaten = {
       stornoGrundVorhanden: true,
     },
   ],
-  unterrichtsabende: [{ beginn: new Date("2026-10-06T17:00:00Z"), semester: "Herbstsemester 2026", fach: "Dogmatik I", abgesagt: false }, { beginn: new Date("2026-10-13T17:00:00Z"), semester: "Herbstsemester 2026", fach: "Dogmatik I", abgesagt: true }],
+  unterrichtsabende: [{ beginn: new Date("2026-10-06T17:00:00Z"), semester: "Herbstsemester 2026", fach: "Dogmatik I", abgesagt: false, ausfallGemeldetAm: null }, { beginn: new Date("2026-10-13T17:00:00Z"), semester: "Herbstsemester 2026", fach: "Dogmatik I", abgesagt: true, ausfallGemeldetAm: new Date("2026-10-12T10:00:00Z") }],
   honorarAbrechnungen: [
     {
       semester: "Herbstsemester 2026",
@@ -192,7 +192,16 @@ const daten: AuskunftDaten = {
       freigegebenAm: new Date("2026-12-11T10:00:00Z"),
       ausgezahltAm: new Date("2026-12-15T00:00:00Z"),
       dmsGesendetAm: new Date("2026-12-11T10:05:00Z"),
+      fibuGesendetAm: new Date("2026-12-11T10:04:00Z"),
+      bemerkung: "Ab Oktober mit dem Zug",
       vermerk: true,
+      zurueckgegebenAm: null,
+      rueckgabeGrund: null,
+      fahrtkostenCent: 4372,
+      fahrten: [
+        { tag: new Date("2026-10-06T00:00:00Z"), text: "Auto · Musterstadt – Minden · 96,4 km × 0,30 €", betragCent: 2892, belege: [] },
+        { tag: new Date("2026-10-13T00:00:00Z"), text: "Zug · laut Beleg", betragCent: 1480, belege: ["Fahrkarte.pdf"] },
+      ],
       posten: [{ datum: new Date("2026-10-06T17:00:00Z"), fach: "Dogmatik I", betrag: 60 }],
     },
   ],
@@ -308,8 +317,8 @@ pruefe(
   bloecke.some((b) => b.art === "kv" && b.label.includes("29.09.2026") && b.wert.startsWith("Abgemeldet am 28.09.2026")),
 );
 pruefe(
-  "ein abgesagter Unterrichtsabend des Dozenten ist als solcher benannt",
-  bloecke.some((b) => b.art === "kv" && b.label.includes("13.10.2026") && b.wert === "Herbstsemester 2026 · Dogmatik I · abgesagt"),
+  "ein abgesagter Unterrichtsabend des Dozenten ist als solcher benannt, samt seiner Ausfallmeldung",
+  bloecke.some((b) => b.art === "kv" && b.label.includes("13.10.2026") && b.wert === "Herbstsemester 2026 · Dogmatik I · Ausfall gemeldet am 12.10.2026 · abgesagt"),
 );
 pruefe(
   "ein Freitext-Vermerk der Schule zur Anwesenheit wird benannt (gesondert herausgegeben)",
@@ -355,11 +364,25 @@ pruefe(
   bloecke.some((b) => b.art === "kv" && b.label.includes("06.10.2026") && b.wert === "Herbstsemester 2026 · Dogmatik I"),
 );
 pruefe(
+  "Fahrtkosten stehen je Fahrt mit Rechnung, Betrag und Namen der Belege in der Auskunft",
+  kvWerte("Fahrt am 06.10.2026")[0] === "Auto · Musterstadt – Minden · 96,4 km × 0,30 € · 28,92 €" &&
+    kvWerte("Hochgeladene Belege")[0] === "Fahrkarte.pdf" &&
+    kvWerte("Fahrtkosten")[0] === "43,72 €" &&
+    kvWerte("Zusammen")[0] === "103,72 €",
+  [kvWerte("Fahrt am 06.10.2026"), kvWerte("Zusammen")],
+);
+pruefe(
+  "die Übermittlung an die Finanzbuchhaltung und die eigene Bemerkung stehen darin, der Empfänger auch in den Begleitangaben",
+  kvWerte("An die Finanzbuchhaltung übermittelt am")[0] === "11.12.2026" &&
+    kvWerte("Ihre Bemerkung")[0] === "Ab Oktober mit dem Zug" &&
+    /Finanzbuchhaltung/.test(kvWerte("Empfänger")[0] ?? ""),
+);
+pruefe(
   "eine Honorarabrechnung steht mit Stand, Posten und Summe in der Auskunft",
   kvWerte("Stand")[0] === "Ausgezahlt" &&
     kvWerte("06.10.2026 · Dogmatik I")[0] === "60 €" &&
-    kvWerte("Summe (1 Abend)")[0] === "60 €",
-  [kvWerte("Stand"), kvWerte("06.10.2026 · Dogmatik I"), kvWerte("Summe (1 Abend)")],
+    kvWerte("Honorar (1 Abend)")[0] === "60 €",
+  [kvWerte("Stand"), kvWerte("06.10.2026 · Dogmatik I"), kvWerte("Honorar (1 Abend)")],
 );
 pruefe("der Vermerk an einer Honorarabrechnung wird nur benannt", (kvWerte("Vermerk")[0] ?? "").includes("gesondert"));
 pruefe(
@@ -446,7 +469,7 @@ pruefe("nicht abbildbare Zeichen (Emoji) lassen den Erzeuger nicht abstürzen", 
 // ---------------------------------------------------------------------------
 // Soll-Anzahl — beim Ergänzen einer Prüfung mit anheben. `geprueft` steht hier
 // noch auf dem Stand VOR dieser Zeile, deshalb +1.
-const ERWARTET = 59;
+const ERWARTET = 61;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 
