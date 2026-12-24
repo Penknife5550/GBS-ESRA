@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { uebrigeHinweise } from "@/lib/abend-aenderung";
 import { ladeAngemeldeten, hatRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { tagLang } from "@/lib/datum";
@@ -10,7 +11,9 @@ import { knopf } from "@/components/ui/knopf";
 import { Abschnitt, Gruppe, Zeile } from "@/components/ui/liste";
 import { JetztDranKasten } from "@/components/ui/prozessleiste";
 import { StatusPunkt } from "@/components/ui/status-punkt";
+import { Aenderungen } from "@/app/meine-daten/aenderungen";
 import { HandySeite, KARTE } from "@/app/meine-daten/handy-seite";
+import { TeamsLink } from "@/app/meine-daten/links";
 import { ladeDozentUebersicht, type KartenAbend } from "./daten";
 import { StundenplanDozent } from "./stundenplan-dozent";
 
@@ -35,7 +38,8 @@ export default async function DozentSeite() {
     ladeDozentUebersicht(benutzer.id, new Date()),
     darfNoten ? ladeEigeneDozentKurseinheiten(benutzer.id) : Promise.resolve([]),
   ]);
-  const { gruppen, offen, weitereOffen, naechste } = uebersicht;
+  const { gruppen, offen, weitereOffen, naechste, aenderungen } = uebersicht;
+  const hinweise = uebrigeHinweise(naechste.map((e) => e.hinweis), aenderungen);
   const hatGehaltene = gruppen.some((g) => g.abende.some((a) => a.istVergangen));
 
   const notenOffen = [
@@ -68,6 +72,7 @@ export default async function DozentSeite() {
 
   const oben = (
     <div key="oben" className="grid gap-4">
+      <Aenderungen liste={aenderungen} />
       <JetztDranKasten
         dran={dran}
         aktion={
@@ -100,9 +105,10 @@ export default async function DozentSeite() {
             ))}
           </div>
         )}
+        {/* Ist nichts offen, nennt schon der Kasten den nächsten Abend. */}
+        {dran.bei === "Niemand" && naechste.length > 0 && <AbendDetails einheiten={naechste} hinweise={hinweise} className="border-t border-hairline pt-3" />}
       </JetztDranKasten>
-      {/* Ist nichts offen, nennt schon der Kasten den nächsten Abend. */}
-      {dran.bei !== "Niemand" && naechste.length > 0 && <NaechsterAbendKarte einheiten={naechste} />}
+      {dran.bei !== "Niemand" && naechste.length > 0 && <NaechsterAbendKarte einheiten={naechste} hinweise={hinweise} />}
     </div>
   );
 
@@ -156,7 +162,7 @@ function erfassStand(abend: KartenAbend): string {
 }
 
 /** Der nächste eigene Unterrichtstag mit Uhrzeit, Fach, Thema und Teilnehmerzahl. */
-function NaechsterAbendKarte({ einheiten }: { einheiten: KartenAbend[] }) {
+function NaechsterAbendKarte({ einheiten, hinweise }: { einheiten: KartenAbend[]; hinweise: string[] }) {
   const erster = einheiten[0];
   return (
     <section aria-labelledby="naechster-titel" className={`${KARTE} flex items-start gap-4`}>
@@ -171,8 +177,30 @@ function NaechsterAbendKarte({ einheiten }: { einheiten: KartenAbend[] }) {
             {e.thema && <p className="text-sm text-ink">{e.thema}</p>}
           </div>
         ))}
-        <p className="mt-1 text-sm text-ink-2">{`${erster.teilnehmer} Teilnehmer`}</p>
+        <AbendDetails einheiten={einheiten} hinweise={hinweise} className="mt-1" />
       </div>
     </section>
+  );
+}
+
+/** Wie viele kommen, wer sich abgemeldet hat, und der Weg in die Teams-Besprechung. */
+function AbendDetails({ einheiten, hinweise, className = "" }: { einheiten: KartenAbend[]; hinweise: string[]; className?: string }) {
+  const erster = einheiten[0];
+  const abgemeldete = [...new Set(einheiten.flatMap((e) => e.abgemeldete))];
+  const online = einheiten.find((e) => e.onlineLink)?.onlineLink;
+  return (
+    <div className={`text-sm text-ink-2 ${className}`}>
+      <p>{`${erster.teilnehmer} Teilnehmer${abgemeldete.length > 0 ? `, ${abgemeldete.length} abgemeldet: ${abgemeldete.join(", ")}` : ""}`}</p>
+      {hinweise.map((h) => (
+        <p key={h} className="mt-1">
+          {h}
+        </p>
+      ))}
+      {online && (
+        <div className="mt-3">
+          <TeamsLink href={online}>Teams-Besprechung öffnen</TeamsLink>
+        </div>
+      )}
+    </div>
   );
 }

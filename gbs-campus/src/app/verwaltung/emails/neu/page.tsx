@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { hatRecht, ladeMitRecht } from "@/lib/berechtigung";
+import { ladeAenderungsMail } from "@/lib/abend-aenderung-io";
 import { RECHT } from "@/lib/constants";
 import { prisma } from "@/lib/db";
 import { vorauswahl } from "@/lib/gruppen";
@@ -17,19 +18,24 @@ export const dynamic = "force-dynamic";
  * Eine Infomail schreiben. `?an=` wählt schon aus, von wo man kommt („semester“,
  * „interessenten“, eine Gruppe, „person:<id>“, „semester:<id>“, „auswahl“ für die
  * in der Personenliste Angekreuzten); `?wie=` übernimmt Betreff und Text einer
- * früheren Infomail.
+ * früheren Infomail. `?abend=` bringt den Entwurf zu einem abgesagten oder
+ * verlegten Abend mit und nimmt dessen Dozenten dazu.
  */
-export default async function InfomailSchreibenSeite({ searchParams }: { searchParams: Promise<{ an?: string; wie?: string }> }) {
+export default async function InfomailSchreibenSeite({ searchParams }: { searchParams: Promise<{ an?: string; wie?: string; abend?: string }> }) {
   const benutzer = await ladeMitRecht(RECHT.MAIL_VERTEILER_SENDEN);
   if (!benutzer) redirect("/anmelden");
 
-  const { an, wie } = await searchParams;
-  const [daten, { smtp }, vorlage] = await Promise.all([
+  const { an, wie, abend } = await searchParams;
+  const absender = `${benutzer.vorname} ${benutzer.nachname}`;
+  const [daten, { smtp }, vorlage, zumAbend] = await Promise.all([
     ladeAuswahl(),
     ladeMailKonfiguration(),
     wie ? prisma.infomail.findUnique({ where: { id: wie }, select: { betreff: true, text: true } }) : null,
+    abend ? ladeAenderungsMail(abend, absender, new Date()) : null,
   ]);
-  const absender = `${benutzer.vorname} ${benutzer.nachname}`;
+  const entwurf = vorlage ?? zumAbend;
+  // Auch wer an dem Abend unterrichtet hätte, muss es wissen.
+  const vorgewaehlt = [...new Set([...vorauswahl(an, daten), ...(zumAbend?.dozentIds ?? [])])];
 
   return (
     <main>
@@ -44,11 +50,16 @@ export default async function InfomailSchreibenSeite({ searchParams }: { searchP
             Schreiben können Sie schon, senden erst danach. Einrichten lässt er sich unter Einstellungen → E-Mail-Versand (Administration).
           </Hinweis>
         )}
+        {zumAbend && (
+          <Hinweis ton="info" titel="Der Entwurf steht." className="mb-6">
+            Bitte lesen, ergänzen und dann senden. Ausgewählt sind alle Teilnehmer des Semesters{zumAbend.dozentIds.length === 0 ? "" : zumAbend.dozentIds.length === 1 ? " und der Dozent dieses Abends" : " und die Dozenten dieses Abends"}.
+          </Hinweis>
+        )}
         <InfomailEditor
           daten={daten}
-          vorgewaehlt={vorauswahl(an, daten)}
+          vorgewaehlt={vorgewaehlt}
           ausMerkliste={an === "auswahl"}
-          start={{ betreff: vorlage?.betreff ?? "", text: vorlage?.text ?? startText(absender) }}
+          start={{ betreff: entwurf?.betreff ?? "", text: entwurf?.text ?? startText(absender) }}
           ich={{ vorname: benutzer.vorname, nachname: benutzer.nachname, email: benutzer.email }}
           absender={smtp ? `${smtp.absenderName} <${smtp.absenderAdresse}>` : null}
           antwortStandard={smtp ? smtp.antwortAn ?? smtp.absenderAdresse : null}

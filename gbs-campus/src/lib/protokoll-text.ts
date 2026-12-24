@@ -8,6 +8,9 @@
  * aus dem Quelltext hier steht.
  */
 export const AKTION_TEXT: Record<string, string> = {
+  ABEND_ABGESAGT: "Unterrichtsabend abgesagt",
+  ABEND_ABSAGE_ZURUECKGENOMMEN: "Absage zurückgenommen, der Abend findet statt",
+  ABEND_VERLEGT: "Unterrichtsabend verlegt",
   ABGEMELDET: "Abgemeldet",
   ANGEMELDET: "Mit Anmeldelink angemeldet",
   ANGEMELDET_MIT_PASSWORT: "Mit Passwort angemeldet",
@@ -77,11 +80,14 @@ export const AKTION_TEXT: Record<string, string> = {
   SEMESTER_ERINNERUNG_GELAUFEN: "Erinnerungen zur Rückmeldung verschickt",
   SEMESTER_GEAENDERT: "Semester geändert",
   SEMESTER_LAUFEND_GESETZT: "Semester als laufend gesetzt",
+  SEMESTER_ONLINE_LINK_GEAENDERT: "Teams-Link des Semesters geändert",
   SEMESTER_TEILNEHMER_EINZELN_UEBERNOMMEN: "Teilnehmer ins Semester übernommen",
   SEMESTER_TEILNEHMER_UEBERNOMMEN: "Aufgenommene ins Semester übernommen",
   SEMESTER_UEBERLEITUNG_GESTARTET: "Semesterüberleitung gestartet",
   SEMESTER_UEBERLEITUNG_VERSENDET: "Einladungen ins nächste Semester verschickt",
   STATUS_GEWECHSELT: "Status gewechselt",
+  STUNDENPLAN_AUFZEICHNUNG_GEAENDERT: "Link zur Aufzeichnung geändert",
+  STUNDENPLAN_EINHEIT_ANGELEGT: "Unterrichtseinheit angelegt",
   STUNDENPLAN_TERMINE_GENERIERT: "Unterrichtsabende angelegt",
   STUNDENPLAN_TERMIN_GEAENDERT: "Unterrichtseinheit geändert",
   STUNDENPLAN_TERMIN_GELOESCHT: "Unterrichtseinheit gelöscht",

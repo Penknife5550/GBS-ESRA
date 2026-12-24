@@ -271,6 +271,25 @@ console.log("\n6. „Zuletzt“: Protokolleinträge als Sätze");
       .map((z) => z.text)
       .join("|") === "Anmeldung von Bruno Bewerber abgelehnt|Einladung ins Frühlingssemester 2027 gestartet",
   );
+  pruefe(
+    "abgesagte und verlegte Abende mit altem und neuem Tag",
+    zuletztZeilen([
+      { art: "abgesagt", am: JETZT, einheit: berlin(2026, 10, 6, 19, 0) },
+      { art: "verlegt", am: berlin(2026, 9, 1), einheit: berlin(2026, 10, 13, 19, 0), auf: berlin(2026, 12, 8, 19, 0) },
+    ])
+      .map((z) => z.text)
+      .join("|") === "Abend vom 06.10. abgesagt|Abend vom 13.10. auf den 08.12. verlegt",
+  );
+  pruefe(
+    "je Abend nur der letzte Stand: abgesagt und zurückgenommen ist eine Zeile",
+    zuletztZeilen([
+      { art: "abgesagt", am: berlin(2026, 9, 1), einheit: berlin(2026, 10, 6, 19, 0) },
+      { art: "findet-statt", am: berlin(2026, 9, 2), einheit: berlin(2026, 10, 6, 19, 0) },
+      { art: "abgesagt", am: berlin(2026, 8, 30), einheit: berlin(2026, 10, 6, 19, 0) },
+    ])
+      .map((z) => z.text)
+      .join("|") === "Abend vom 06.10. findet doch statt",
+  );
 }
 
 console.log("\n7. Die Lesefassung einer Anmeldung");
@@ -445,7 +464,7 @@ pruefe(
 );
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 65;
+const ERWARTET = 67;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

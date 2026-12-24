@@ -20,6 +20,7 @@ import { abrechnungStatusText, bauePosten, honorarBelegNr, satzFuer } from "@/li
 import { ladeSatzZeilen } from "@/lib/honorar-io";
 import { mitDmsSperre, sendeBelegAnDms } from "@/lib/dms";
 import { ladeAkteurNamen } from "@/lib/personen-namen";
+import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
 import {
   baueAbrechnungBelegBloecke,
   baueAbrechnungDmsMail,
@@ -68,7 +69,7 @@ export async function ladeAbrechnungsUebersicht(semesterId: string): Promise<Doz
   const [saetze, termine, abrechnungen] = await Promise.all([
     ladeSatzZeilen(),
     prisma.unterrichtstermin.findMany({
-      where: { semesterId, dozentId: { not: null }, beginn: { lte: jetzt } },
+      where: { semesterId, dozentId: { not: null }, beginn: { lte: jetzt }, ...TERMIN_FINDET_STATT },
       select: { dozentId: true, beginn: true, abrechnungPosten: { select: { id: true } } },
     }),
     prisma.honorarAbrechnung.findMany({
@@ -150,7 +151,7 @@ export async function erstelleAbrechnung(
   const [saetze, offene] = await Promise.all([
     ladeSatzZeilen(),
     prisma.unterrichtstermin.findMany({
-      where: { dozentId, semesterId, beginn: { lte: jetzt }, abrechnungPosten: { is: null } },
+      where: { dozentId, semesterId, beginn: { lte: jetzt }, abrechnungPosten: { is: null }, ...TERMIN_FINDET_STATT },
       select: { id: true, beginn: true, kurseinheit: { select: { fach: { select: { bezeichnung: true } } } } },
       orderBy: { beginn: "asc" },
     }),
@@ -193,9 +194,10 @@ export async function erstelleAbrechnung(
       // zugeordnet worden sein — dann stünde er hier in der falschen Abrechnung.
       // Ab dem Anlegen hält jeder Posten eine Fremdschlüssel-Sperre auf seinem
       // Termin; die Umhänge-Route sperrt die Terminzeile (FOR UPDATE) und wartet
-      // damit auf uns. Was vorher umgehängt wurde, sieht diese Zählung.
+      // damit auf uns. Was vorher umgehängt wurde, sieht diese Zählung — ebenso
+      // einen Abend, der in der Lücke abgesagt oder verlegt wurde (gleiche Sperre).
       const nochZugeordnet = await tx.unterrichtstermin.count({
-        where: { id: { in: posten.map((p) => p.terminId) }, dozentId },
+        where: { dozentId, ...TERMIN_FINDET_STATT, OR: posten.map((p) => ({ id: p.terminId, beginn: p.datum })) },
       });
       if (nochZugeordnet !== posten.length) throw new ZuordnungGeaendert();
       return angelegt;
@@ -216,7 +218,7 @@ export async function erstelleAbrechnung(
       return {
         ok: false,
         code: "konflikt",
-        meldung: "Die Abrechnung konnte nicht angelegt werden — die Dozentenzuordnung eines Abends wurde zwischenzeitlich geändert. Bitte neu laden.",
+        meldung: "Die Abrechnung konnte nicht angelegt werden — ein Abend wurde zwischenzeitlich geändert (anderer Dozent, abgesagt oder verlegt). Bitte neu laden.",
       };
     }
     // Nur die Unique-Verletzung auf terminId (P2002) heißt „schon abgerechnet"

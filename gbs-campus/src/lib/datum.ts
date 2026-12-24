@@ -89,6 +89,27 @@ export function berlinerTag(am: Date): string {
 }
 
 /**
+ * Der Zeitpunkt zu einem Berliner Kalendertag („JJJJ-MM-TT“) und einer Uhrzeit
+ * („19:00“), unabhängig von der Zeitzone des Servers. null, wenn es Tag oder
+ * Uhrzeit nicht gibt (auch 02:30 in der Nacht der Umstellung auf Sommerzeit).
+ */
+export function berlinerZeitpunkt(tag: string, zeit: string): Date | null {
+  if (!alsTagesdatum(tag) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(zeit)) return null;
+  const alsUtc = Date.parse(`${tag}T${zeit}:00.000Z`);
+  // Berlin ist UTC+2 (Sommer) oder UTC+1 (Winter); der Versatz, der zurückgerechnet passt, ist der richtige.
+  for (const stunden of [2, 1]) {
+    const zeitpunkt = new Date(alsUtc - stunden * 3_600_000);
+    if (berlinerTag(zeitpunkt) === tag && uhrzeit(zeitpunkt) === zeit) return zeitpunkt;
+  }
+  return null;
+}
+
+/** Der Kalendertag `tage` später („2026-12-29“ + 7 → „2027-01-05“). */
+export function tagPlus(tag: string, tage: number): string {
+  return new Date(Date.parse(`${tag}T00:00:00.000Z`) + tage * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
  * Heutiges Datum als „JJJJ-MM-TT" in Europe/Berlin — für Vorbelegungen von
  * Datumsfeldern. Nicht `new Date().toISOString()` verwenden: das rechnet in UTC
  * und liefert in den frühen Morgenstunden (Berliner Zeit) noch den Vortag.

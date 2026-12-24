@@ -20,7 +20,8 @@ import {
   ANWESENHEIT_WERTE,
   anwesenheitName,
   anwesenheitsquote,
-  dienstagstermine,
+  dienstageImSemester,
+  freieDienstage,
   istDozentStatusErlaubt,
   nochNichtDabei,
   offeneErfassung,
@@ -28,8 +29,10 @@ import {
   quoteJeTeilnahme,
   quoteModellA,
   terminZaehlt,
+  vorschlagAbende,
   zaehltAlsTeilgenommen,
 } from "../src/lib/stundenplan";
+import { berlinerZeitpunkt } from "../src/lib/datum";
 
 /** Liest eine Quelldatei (leer, wenn sie fehlt — die Prüfung wird dann rot). */
 function lies(datei: string): string {
@@ -77,20 +80,36 @@ pruefe("Klartext: fehlender Status → —", anwesenheitName(null) === "—");
 console.log("\n3. Dienstagabende eines Semesters");
 // Semesterbeginn als Kalendertag (UTC-Mitternacht), wie @db.Date.
 const start = new Date("2026-09-15");
-const termine = dienstagstermine(start, 10);
+const termine = freieDienstage(start, 10).map((tag) => berlinerZeitpunkt(tag, "19:00") as Date);
 pruefe("es entstehen genau 10 Termine", termine.length === 10, termine.length);
 pruefe("jeder Termin ist ein Dienstag", termine.every((d) => d.getDay() === 2));
 pruefe("jeder Termin liegt um 19:00 Uhr", termine.every((d) => d.getHours() === 19 && d.getMinutes() === 0));
 pruefe("die Termine sind streng aufsteigend", termine.every((d, i) => i === 0 || d.getTime() > termine[i - 1].getTime()));
-// Aufeinanderfolgend eine Kalenderwoche — in Stunden 168 ± 1 (Sommer-/Winterzeit).
 pruefe(
-  "aufeinanderfolgende Termine liegen eine Woche auseinander (zeitzonentolerant)",
-  termine.every((d, i) => {
-    if (i === 0) return true;
-    const stunden = (d.getTime() - termine[i - 1].getTime()) / 3_600_000;
-    return stunden >= 167 && stunden <= 169;
-  }),
+  "zwei Dienstage in den Herbstferien fallen weg, sonst liegt je eine Woche dazwischen",
+  freieDienstage(start, 10).join() ===
+    "2026-09-15,2026-09-22,2026-09-29,2026-10-06,2026-10-13,2026-11-03,2026-11-10,2026-11-17,2026-11-24,2026-12-01",
+  freieDienstage(start, 10),
 );
+{
+  // Die Regel der Schule: 12 Wochen, zwei davon Pause, zehn Abende.
+  const alle = dienstageImSemester(start, new Date("2026-12-01"));
+  pruefe("vom 15.09. bis 01.12.2026 liegen zwölf Dienstage", alle.length === 12, alle.length);
+  pruefe("zwei davon tragen „Herbstferien“", alle.filter((d) => d.frei === "Herbstferien").length === 2, alle.filter((d) => d.frei));
+  const neu = vorschlagAbende(alle, [], "2026-09-01");
+  pruefe("angekreuzt sind genau die zehn freien", neu.length === 10 && neu.every((t) => !alle.find((d) => d.tag === t)?.frei), neu);
+  const lang = dienstageImSemester(start, new Date("2027-01-26"));
+  pruefe("in einem längeren Semester bleibt es bei zehn", vorschlagAbende(lang, [], "2026-09-01").length === 10);
+
+  // Neun Abende finden statt, einer ist abgesagt: Vorgeschlagen wird genau ein kommender Ersatz.
+  const vorhandene = neu.map((tag, i) => ({ tag, findetStatt: i !== 3 }));
+  const ersatz = vorschlagAbende(lang, vorhandene, "2026-10-08");
+  pruefe("für einen abgesagten Abend wird ein Ersatz vorgeschlagen", ersatz.join() === "2026-12-08", ersatz);
+  pruefe("der abgesagte Tag selbst wird nicht noch einmal vorgeschlagen", !ersatz.includes("2026-10-06"));
+  const spaet = vorschlagAbende(lang, vorhandene.slice(0, 5), "2026-11-05");
+  pruefe("sind schon Abende da, gelten nur kommende Tage", spaet.length > 0 && spaet.every((t) => t > "2026-11-05"), spaet);
+  pruefe("finden zehn statt, ist nichts angekreuzt", vorschlagAbende(lang, neu.map((tag) => ({ tag, findetStatt: true })), "2026-09-01").length === 0);
+}
 // Der erste Termin liegt am oder nach dem Semesterbeginn, höchstens knapp eine Woche später.
 {
   const diffTage = (termine[0].getTime() - Date.UTC(2026, 8, 15)) / 86_400_000;
@@ -276,11 +295,12 @@ console.log("\n8. Zeitzone Europe/Berlin — Abende über die Zeitumstellung");
   // Winterzeit ab So., 25.10.2026: Der Abend bleibt 19:00 vor Ort, in UTC
   // wandert er von 17:00 auf 18:00. Eine Umsetzung mit festen 7×24 h läge nach
   // der Umstellung auf 18:00 Ortszeit — und bliebe in der 168±1-Prüfung grün.
-  const herbst = dienstagstermine(new Date("2026-10-13"), 3).map((d) => d.toISOString());
+  const um19 = (tage: string[]) => tage.map((tag) => berlinerZeitpunkt(tag, "19:00")?.toISOString());
+  const herbst = um19(["2026-10-13", "2026-10-20", "2026-10-27"]);
   pruefe("Di. 20.10.2026 (Sommerzeit) liegt auf 17:00 UTC", herbst[1] === "2026-10-20T17:00:00.000Z", herbst);
   pruefe("Di. 27.10.2026 (Winterzeit) liegt auf 18:00 UTC", herbst[2] === "2026-10-27T18:00:00.000Z", herbst);
   // Sommerzeit ab So., 28.03.2027: umgekehrt von 18:00 auf 17:00 UTC.
-  const fruehling = dienstagstermine(new Date("2027-03-23"), 2).map((d) => d.toISOString());
+  const fruehling = um19(["2027-03-23", "2027-03-30"]);
   pruefe(
     "Di. 23.03.2027 (Winterzeit) 18:00 UTC, Di. 30.03.2027 (Sommerzeit) 17:00 UTC",
     fruehling[0] === "2027-03-23T18:00:00.000Z" && fruehling[1] === "2027-03-30T17:00:00.000Z",
@@ -349,7 +369,7 @@ console.log("\n10. Ein Quotenmodell in der Oberfläche, Sprung „Jetzt erfassen
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 60;
+const ERWARTET = 68;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

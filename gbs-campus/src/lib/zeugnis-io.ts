@@ -32,6 +32,7 @@ import { mitDmsSperre, sendeBelegAnDms } from "@/lib/dms";
 import { ladeAkteurNamen } from "@/lib/personen-namen";
 import { EINRICHTUNG, STATUS } from "@/lib/constants";
 import { TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
+import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
 import {
   baueZeugnisSnapshot,
   bescheinigungsFaecher,
@@ -161,7 +162,7 @@ function alsErfassterAbend(a: AbendRoh): ErfassterAbend {
  * entscheidet die DB-freie Regel `bescheinigungsFaecher`. */
 async function ladeBesuchteFaecher(personId: string, semesterId: string): Promise<LeistungZeile[]> {
   const abende = await prisma.anwesenheit.findMany({
-    where: { teilnahme: { personId, semesterId }, termin: { semesterId } },
+    where: { teilnahme: { personId, semesterId }, termin: { semesterId, ...TERMIN_FINDET_STATT } },
     select: ABEND_SELECT,
   });
   return bescheinigungsFaecher(abende.map(alsErfassterAbend));
@@ -173,7 +174,7 @@ async function ladeBesuchteFaecher(personId: string, semesterId: string): Promis
 async function zaehleBesuchteFaecher(semesterId: string, personIds: string[]): Promise<Map<string, number>> {
   if (personIds.length === 0) return new Map();
   const abende = await prisma.anwesenheit.findMany({
-    where: { teilnahme: { semesterId, personId: { in: personIds } }, termin: { semesterId } },
+    where: { teilnahme: { semesterId, personId: { in: personIds } }, termin: { semesterId, ...TERMIN_FINDET_STATT } },
     select: { ...ABEND_SELECT, teilnahme: { select: { personId: true } } },
   });
   const jePerson = new Map<string, ErfassterAbend[]>();
@@ -594,7 +595,7 @@ async function ladeBewertungsstand(
     semesterIds.length === 0
       ? []
       : await prisma.unterrichtstermin.findMany({
-          where: { semesterId: { in: semesterIds }, kurseinheitId: { not: null } },
+          where: { semesterId: { in: semesterIds }, kurseinheitId: { not: null }, ...TERMIN_FINDET_STATT },
           distinct: ["semesterId", "kurseinheitId"],
           select: { semesterId: true, kurseinheitId: true },
         });

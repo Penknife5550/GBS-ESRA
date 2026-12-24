@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
 import { ANWESENHEIT_OPTIONEN } from "@/lib/stundenplan";
-import type { EinheitStand } from "@/lib/abendplan";
 import { unterrichtJetzt } from "@/lib/klarer-weg";
 import { Icon } from "@/components/icons";
 import { Blatt } from "@/components/ui/blatt";
@@ -14,51 +13,21 @@ import { knopf } from "@/components/ui/knopf";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
 import { JetztDranKasten } from "@/components/ui/prozessleiste";
 import { Inhalt, Seitenkopf } from "@/components/ui/seitenkopf";
+import { Menue, type MenuePunkt } from "@/components/ui/menue";
 import { StatusPunkt } from "@/components/ui/status-punkt";
-
-/** Eine Unterrichtseinheit (ein Termin) — so, wie die Seite sie aufbereitet. */
-export type Einheit = {
-  id: string;
-  /** „Di., 15.09.2026, 19:00“ — für Rückfragen und Meldungen. */
-  text: string;
-  /** „Di., 15.09.“ — für den Titel des Blatts. */
-  kurz: string;
-  /** „19:00–20:30“. */
-  zeit: string;
-  fach: string | null;
-  thema: string | null;
-  kurseinheitId: string | null;
-  dozentId: string | null;
-  dozentName: string | null;
-  anwesenheitAnzahl: number;
-  /** Gesetzt, wenn die Einheit schon in einer Honorar-Abrechnung steht. */
-  abrechnung: { id: string; status: string } | null;
-  stand: EinheitStand;
-  /** Noch nicht gehalten. */
-  kommend: boolean;
-  /** Teilnahmen, die an diesem Abend noch nicht dazugehörten — sie stehen nicht in der Erfassung. */
-  nichtDabei: string[];
-};
-
-export type AbendAnzeige = {
-  tag: string;
-  /** „Di, 15. September“. */
-  titel: string;
-  nummer: number;
-  markierung: "heute" | "naechster" | null;
-  /** „Zwei Wochen ohne Unterricht“ vor diesem Abend, sonst null. */
-  pause: string | null;
-  einheiten: Einheit[];
-};
-
-type Teilnehmer = { teilnahmeId: string; name: string };
-type Kurseinheit = { id: string; label: string };
-type Dozent = { id: string; name: string };
+import { AenderungsBlatt, AnlegenBlatt, EinheitNeuBlatt, Feld, OnlineLinkBlatt, type Vorhaben } from "./abend-blaetter";
+import {
+  feldKlasse,
+  type AbendAnzeige,
+  type Dozent,
+  type Einheit,
+  type Kurseinheit,
+  type SemesterRahmen,
+  type Teilnehmer,
+} from "./typen";
 
 // Die Verwaltung setzt alle vier Zustände; Werte und Klartexte aus stundenplan.ts.
 const STATUS_OPTIONEN = [{ wert: "", label: "— nicht erfasst —" }, ...ANWESENHEIT_OPTIONEN];
-
-const feldKlasse = "h-11 w-full rounded-lg border border-ink-2 bg-card px-3.5 text-base sm:text-sm disabled:bg-neutral-soft disabled:text-ink-2 lg:h-10";
 
 /**
  * Hinweis an einer abgerechneten Einheit — dieselbe Grenze wie die Termin-Route
@@ -81,7 +50,7 @@ function abrechnungsHinweis(status: string): string {
  * bleiben im Blatt, damit die Eingabe stehen bleibt.
  */
 export function StundenplanClient({
-  semesterId,
+  rahmen,
   semesterWahl,
   abende,
   teilnehmer,
@@ -92,7 +61,7 @@ export function StundenplanClient({
   mailHref,
   children,
 }: {
-  semesterId: string;
+  rahmen: SemesterRahmen;
   /** Die Semesterwahl im Seitenkopf (Links, serverseitig gezeichnet). */
   semesterWahl: ReactNode;
   abende: AbendAnzeige[];
@@ -111,6 +80,9 @@ export function StundenplanClient({
   const router = useRouter();
   const [meldung, setMeldung] = useState<Meldung | null>(null);
   const [legtAn, setLegtAn] = useState(false);
+  const [vorhaben, setVorhaben] = useState<Vorhaben | null>(null);
+  const [neuAm, setNeuAm] = useState<string | null>(null);
+  const [linkOffen, setLinkOffen] = useState(false);
   const [bearbeiten, setBearbeiten] = useState<string | null>(null);
   const [erfassen, setErfassen] = useState<Einheit | null>(null);
   const [entwuerfe, setEntwuerfe] = useState<Record<string, string>>({});
@@ -139,7 +111,7 @@ export function StundenplanClient({
     sprungErledigt.current = true;
     const id = window.location.hash.startsWith("#termin-") ? window.location.hash.slice("#termin-".length) : null;
     const ziel = id ? abende.flatMap((a) => a.einheiten).find((e) => e.id === id) : undefined;
-    if (!ziel) return;
+    if (!ziel || ziel.abgesagt) return;
     setEntwuerfe({ ...(anwesenheit[ziel.id] ?? {}) });
     setErfassen(ziel);
   }, [abende, anwesenheit]);
@@ -147,26 +119,54 @@ export function StundenplanClient({
   function erledigt(text: string) {
     setMeldung({ art: "ok", text });
     setBearbeiten(null);
+    setVorhaben(null);
+    setNeuAm(null);
+    setLegtAn(false);
+    setLinkOffen(false);
+    window.scrollTo({ top: 0 });
     router.refresh();
   }
 
-  async function abendeAnlegen() {
-    setLegtAn(true);
+  function plane(art: Vorhaben["art"], abend: AbendAnzeige) {
+    setBearbeiten(null);
     setMeldung(null);
-    const antwort = await sendeAnfrage<{ angelegt: number; uebersprungen: number }>(
-      "/api/stundenplan/termine/generieren",
-      { methode: "POST", rumpf: { semesterId } },
-    );
-    setLegtAn(false);
-    if (!antwort.ok) return setMeldung({ art: "fehler", text: antwort.meldung });
-    setMeldung({
-      art: "ok",
-      text:
-        antwort.daten.angelegt === 0
-          ? "Die Abende sind bereits angelegt."
-          : `${antwort.daten.angelegt} Unterrichtsabende angelegt.`,
+    setVorhaben({ art, abend });
+  }
+
+  async function nimmZurueck(abend: AbendAnzeige) {
+    setBearbeiten(null);
+    setMeldung(null);
+    const antwort = await sendeAnfrage("/api/stundenplan/abend", {
+      methode: "POST",
+      rumpf: { art: "zuruecknehmen", terminIds: abend.einheiten.filter((e) => e.abgesagt).map((e) => e.id) },
     });
-    router.refresh();
+    if (!antwort.ok) return setMeldung({ art: "fehler", text: antwort.meldung });
+    erledigt(`Der Abend am ${abend.titel} findet wieder statt. Wurde die Absage schon verschickt, sagen Sie bitte noch einmal Bescheid.`);
+  }
+
+  /** Was sich an einem Abend tun lässt; Seltenes liegt hinter „…“. */
+  function punkte(abend: AbendAnzeige): MenuePunkt[] {
+    const offen = abend.einheiten.some((e) => !e.abgesagt);
+    const ausgefallen = abend.einheiten.some((e) => e.abgesagt);
+    const geaendert = abend.einheiten.find((e) => e.abgesagt || e.verlegt);
+    return [
+      ...(ausgefallen
+        ? [
+            { text: "Nachholen …", icon: "kalender-plus" as const, aktion: () => plane("nachholen", abend) },
+            { text: "Findet doch statt", icon: "zurueck" as const, aktion: () => nimmZurueck(abend) },
+          ]
+        : []),
+      ...(offen
+        ? [
+            { text: "Verlegen …", icon: "wechseln" as const, aktion: () => plane("verlegen", abend), trenner: ausgefallen },
+            { text: "Absagen …", icon: "schliessen" as const, aktion: () => plane("absagen", abend) },
+          ]
+        : []),
+      { text: "Einheit hinzufügen …", icon: "plus", aktion: () => setNeuAm(abend.tag), trenner: true },
+      ...(mailHref && geaendert
+        ? [{ text: "E-Mail dazu an alle", icon: "senden" as const, href: `${mailHref}&abend=${geaendert.id}` }]
+        : []),
+    ];
   }
 
   async function anwesenheitSpeichern() {
@@ -192,27 +192,28 @@ export function StundenplanClient({
   }
 
   const offene = einheiten.filter((e) => e.stand.offen);
-  const ohneZuordnung = einheiten.filter((e) => e.kommend && (!e.dozentId || !e.kurseinheitId));
+  const ohneZuordnung = einheiten.filter((e) => e.kommend && !e.abgesagt && (!e.dozentId || !e.kurseinheitId));
   const dran = unterrichtJetzt({
-    semesterId,
+    semesterId: rahmen.id,
     einheiten: einheiten.length,
     offen: offene.map((e) => [e.kurz, e.fach].filter(Boolean).join(" ")),
     ohneZuordnung: ohneZuordnung.length,
     naechsterAbend: abende.find((a) => a.markierung)?.titel ?? null,
   });
   const anlegen = (art: "primaer" | "sekundaer") => (
-    <button type="button" onClick={abendeAnlegen} disabled={legtAn} className={knopf(art)}>
+    <button type="button" onClick={() => setLegtAn(true)} className={knopf(art)}>
       <Icon name="kalender-plus" className="h-4 w-4" />
-      {legtAn ? "Moment …" : "Abende anlegen"}
+      Abende anlegen
     </button>
   );
 
+  // Wer sich abgemeldet hat, war vermutlich nicht da: Der Sammelknopf lässt ihn aus,
+  // und die Schule entscheidet über „entschuldigt“ oder „gefehlt“.
+  const uebrige = dabei.filter((p) => !entwuerfe[p.teilnahmeId] && !erfassen?.abgemeldet.includes(p.teilnahmeId));
+
   /** Setzt nur, wer noch keinen Eintrag hat; gespeichert wird erst mit „Anwesenheit speichern“. */
   function uebrigeAnwesend() {
-    setEntwuerfe((vorher) => ({
-      ...Object.fromEntries(dabei.map((p) => [p.teilnahmeId, "ANWESEND"])),
-      ...Object.fromEntries(Object.entries(vorher).filter(([, status]) => status)),
-    }));
+    setEntwuerfe((vorher) => ({ ...vorher, ...Object.fromEntries(uebrige.map((p) => [p.teilnahmeId, "ANWESEND"])) }));
   }
 
   const erfasstImEntwurf = dabei.filter((p) => entwuerfe[p.teilnahmeId]).length;
@@ -256,12 +257,25 @@ export function StundenplanClient({
           }
         />
 
+        {abende.length > 0 && (
+          <div className="mb-5 flex items-center gap-3 rounded-xl bg-card px-4 py-2.5 ring-1 ring-hairline sm:px-5">
+            <Icon name="video" className="h-[18px] w-[18px] shrink-0 text-ink-2" />
+            <p className="min-w-0 flex-1 text-sm">
+              <span className="font-semibold text-ink">Teams-Link für alle Abende</span>
+              <span className="block truncate text-ink-2">{rahmen.onlineLink ?? "Noch keiner eingetragen"}</span>
+            </p>
+            <button type="button" onClick={() => setLinkOffen(true)} className={knopf("sekundaer", "klein")}>
+              {rahmen.onlineLink ? "Ändern" : "Eintragen"}
+            </button>
+          </div>
+        )}
+
         {abende.length === 0 ? (
           <LeererZustand icon="kalender" titel="Noch keine Abende angelegt">
             Danach stehen hier alle Abende mit Fach, Dozent und Anwesenheit.
           </LeererZustand>
         ) : (
-          <div className="overflow-hidden rounded-xl bg-card px-4 ring-1 ring-hairline sm:px-5 [&>section:last-child]:border-b-0">
+          <div className="rounded-xl bg-card px-4 ring-1 ring-hairline sm:px-5 [&>section:first-child]:rounded-t-xl [&>section:last-child]:rounded-b-xl [&>section:last-child]:border-b-0">
             {abende.map((abend) => (
               <Fragment key={abend.tag}>
                 {abend.pause && (
@@ -271,14 +285,17 @@ export function StundenplanClient({
                 )}
                 <section
                   aria-labelledby={`abend-${abend.tag}`}
-                  className={`grid gap-x-2 gap-y-1 border-b border-hairline py-3 lg:grid-cols-[150px_minmax(0,1fr)] ${
+                  className={`grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 border-b border-hairline py-3 lg:grid-cols-[150px_minmax(0,1fr)_auto] ${
                     abend.markierung
                       ? "-mx-4 bg-action-soft px-4 sm:-mx-5 sm:px-5"
                       : ""
                   }`}
                 >
-                  <div className="flex items-baseline gap-3 lg:block lg:pt-2.5">
-                    <h2 id={`abend-${abend.tag}`} className="text-sm font-semibold text-ink">
+                  <div className="flex min-h-11 flex-wrap items-center gap-x-3 lg:block lg:min-h-0 lg:pt-2.5">
+                    <h2
+                      id={`abend-${abend.tag}`}
+                      className={`text-sm font-semibold ${abend.nummer === null ? "text-ink-2 line-through" : "text-ink"}`}
+                    >
                       {abend.titel}
                     </h2>
                     {abend.markierung ? (
@@ -286,10 +303,13 @@ export function StundenplanClient({
                         {abend.markierung === "heute" ? "Heute" : "Nächster Abend"}
                       </StatusPunkt>
                     ) : (
-                      <p className="text-sm text-ink-2">{`Abend ${abend.nummer}`}</p>
+                      <p className="text-sm text-ink-2">{abend.nummer === null ? "Fällt aus" : `Abend ${abend.nummer}`}</p>
                     )}
                   </div>
-                  <ul className="divide-y divide-dashed divide-hairline">
+                  <div className="lg:col-start-3 lg:row-start-1 lg:pt-1">
+                    <Menue label={`${abend.titel}: absagen, verlegen und mehr`} punkte={punkte(abend)} />
+                  </div>
+                  <ul className="col-span-2 divide-y divide-dashed divide-hairline lg:col-span-1 lg:col-start-2 lg:row-start-1">
                     {abend.einheiten.map((e) => (
                       <EinheitZeile
                         key={e.id}
@@ -318,12 +338,30 @@ export function StundenplanClient({
           offen={bearbeiten === e.id}
           onSchliessen={() => setBearbeiten((jetzt) => (jetzt === e.id ? null : jetzt))}
           onErfassen={() => oeffneErfassen(e)}
+          onAendern={(art) => {
+            const abend = abende.find((a) => a.einheiten.includes(e));
+            if (abend) plane(art, abend);
+          }}
           onErledigt={erledigt}
+          abgemeldete={teilnehmer.filter((p) => e.abgemeldet.includes(p.teilnahmeId)).map((p) => p.name)}
+          semesterLink={rahmen.onlineLink}
           kurseinheiten={kurseinheiten}
           dozenten={dozenten}
           darfHonorar={darfHonorar}
         />
       ))}
+
+      <AenderungsBlatt vorhaben={vorhaben} onSchliessen={() => setVorhaben(null)} onErledigt={erledigt} rahmen={rahmen} mailHref={mailHref} />
+      <AnlegenBlatt offen={legtAn} onSchliessen={() => setLegtAn(false)} onErledigt={erledigt} rahmen={rahmen} />
+      <EinheitNeuBlatt
+        tag={neuAm}
+        onSchliessen={() => setNeuAm(null)}
+        onErledigt={erledigt}
+        rahmen={rahmen}
+        kurseinheiten={kurseinheiten}
+        dozenten={dozenten}
+      />
+      <OnlineLinkBlatt offen={linkOffen} onSchliessen={() => setLinkOffen(false)} onErledigt={erledigt} rahmen={rahmen} />
 
       <Blatt
         offen={erfassen !== null}
@@ -358,9 +396,9 @@ export function StundenplanClient({
                     .join(" · ")}
                 </p>
                 {/* Der Normalfall in einem Griff: die meisten waren da, danach nur die Fehlenden ändern. */}
-                {erfasstImEntwurf < dabei.length && (
+                {uebrige.length > 0 && (
                   <button type="button" onClick={uebrigeAnwesend} disabled={speichert} className={knopf("sekundaer", "klein")}>
-                    {erfasstImEntwurf === 0 ? "Alle auf „anwesend“" : "Übrige auf „anwesend“"}
+                    {uebrige.length === dabei.length ? "Alle auf „anwesend“" : "Übrige auf „anwesend“"}
                   </button>
                 )}
               </div>
@@ -369,8 +407,9 @@ export function StundenplanClient({
                   const feldId = `${feldPraefix}-${p.teilnahmeId}`;
                   return (
                     <li key={p.teilnahmeId} className="flex items-center gap-3 px-4 py-2">
-                      <label htmlFor={feldId} className="min-w-0 flex-1 truncate text-sm">
-                        {p.name}
+                      <label htmlFor={feldId} className="min-w-0 flex-1 text-sm">
+                        <span className="block truncate">{p.name}</span>
+                        {erfassen.abgemeldet.includes(p.teilnahmeId) && <span className="block text-ink-2">hat sich abgemeldet</span>}
                       </label>
                       <select
                         id={feldId}
@@ -434,6 +473,7 @@ function EinheitZeile({ e, onOeffnen, onErfassen }: { e: Einheit; onOeffnen: () 
           )}
           {e.thema && <span className="text-ink-2">{` · ${e.thema}`}</span>}
         </button>
+        {(e.verlegt || e.hinweis) && <p className="text-sm text-ink-2">{[e.verlegt, e.hinweis].filter(Boolean).join(" · ")}</p>}
       </div>
       {/* Am Handy eine Zeile: links der Dozent, rechts der Stand. Am Rechner zwei Spalten. */}
       <div className="col-span-3 col-start-1 row-start-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 lg:contents">
@@ -465,13 +505,16 @@ function EinheitZeile({ e, onOeffnen, onErfassen }: { e: Einheit; onOeffnen: () 
   );
 }
 
-/** Bearbeiten einer Einheit: Fach, Dozent, Thema — und der Weg zur Anwesenheit und zum Löschen. */
+/** Bearbeiten einer Einheit: Fach, Dozent, Thema, Links — und der Weg zur Anwesenheit, zum Absagen und zum Löschen. */
 function EinheitBlatt({
   e,
   offen,
   onSchliessen,
   onErfassen,
+  onAendern,
   onErledigt,
+  abgemeldete,
+  semesterLink,
   kurseinheiten,
   dozenten,
   darfHonorar,
@@ -480,7 +523,11 @@ function EinheitBlatt({
   offen: boolean;
   onSchliessen: () => void;
   onErfassen: () => void;
+  onAendern: (art: Vorhaben["art"]) => void;
   onErledigt: (text: string) => void;
+  /** Namen derer, die sich für diesen Abend abgemeldet haben. */
+  abgemeldete: string[];
+  semesterLink: string | null;
   kurseinheiten: Kurseinheit[];
   dozenten: Dozent[];
   darfHonorar: boolean;
@@ -488,6 +535,8 @@ function EinheitBlatt({
   const [fach, setFach] = useState(e.kurseinheitId ?? "");
   const [dozent, setDozent] = useState(e.dozentId ?? "");
   const [thema, setThema] = useState(e.thema ?? "");
+  const [online, setOnline] = useState(e.onlineLink ?? "");
+  const [aufzeichnung, setAufzeichnung] = useState(e.aufzeichnungLink ?? "");
   const [laeuft, setLaeuft] = useState(false);
   const [meldung, setMeldung] = useState<Meldung | null>(null);
   const id = useId();
@@ -498,10 +547,13 @@ function EinheitBlatt({
     setFach(e.kurseinheitId ?? "");
     setDozent(e.dozentId ?? "");
     setThema(e.thema ?? "");
+    setOnline(e.onlineLink ?? "");
+    setAufzeichnung(e.aufzeichnungLink ?? "");
     setMeldung(null);
-  }, [offen, e.kurseinheitId, e.dozentId, e.thema]);
+  }, [offen, e.kurseinheitId, e.dozentId, e.thema, e.onlineLink, e.aufzeichnungLink]);
 
-  const geaendert = fach !== (e.kurseinheitId ?? "") || dozent !== (e.dozentId ?? "") || thema.trim() !== (e.thema ?? "");
+  const linksGeaendert = online.trim() !== (e.onlineLink ?? "") || aufzeichnung.trim() !== (e.aufzeichnungLink ?? "");
+  const geaendert = fach !== (e.kurseinheitId ?? "") || dozent !== (e.dozentId ?? "") || thema.trim() !== (e.thema ?? "") || linksGeaendert;
 
   async function speichern(ereignis: FormEvent) {
     ereignis.preventDefault();
@@ -510,7 +562,12 @@ function EinheitBlatt({
     setMeldung(null);
     const antwort = await sendeAnfrage(`/api/stundenplan/termine/${e.id}`, {
       methode: "PUT",
-      rumpf: { kurseinheitId: fach || null, dozentId: dozent || null, thema: thema.trim() || null },
+      rumpf: {
+        kurseinheitId: fach || null,
+        dozentId: dozent || null,
+        thema: thema.trim() || null,
+        ...(linksGeaendert ? { onlineLink: online.trim() || null, aufzeichnungLink: aufzeichnung.trim() || null } : {}),
+      },
     });
     setLaeuft(false);
     if (!antwort.ok) return setMeldung({ art: "fehler", text: antwort.meldung });
@@ -523,7 +580,8 @@ function EinheitBlatt({
       e.anwesenheitAnzahl === 0
         ? "Für diese Einheit ist noch keine Anwesenheit erfasst."
         : `Dabei ${e.anwesenheitAnzahl === 1 ? "wird 1 erfasste Anwesenheit" : `werden ${e.anwesenheitAnzahl} erfasste Anwesenheiten`} mit gelöscht.`;
-    if (!window.confirm(`Die Einheit am ${e.text} löschen?\n\n${anwesenheiten} Das lässt sich nicht rückgängig machen.`)) {
+    const statt = e.abgesagt ? "" : " Fällt sie nur aus, sagen Sie sie besser ab: Dann sehen alle, was los ist.";
+    if (!window.confirm(`Die Einheit am ${e.text} löschen?\n\n${anwesenheiten}${statt} Das lässt sich nicht rückgängig machen.`)) {
       return;
     }
     setLaeuft(true);
@@ -557,14 +615,30 @@ function EinheitBlatt({
       <form id={`${id}-form`} onSubmit={speichern} className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-3 rounded-xl bg-neutral-soft px-4 py-3">
           <div className="min-w-0 flex-1">
-            <p className="text-sm text-ink-2">Anwesenheit</p>
+            <p className="text-sm text-ink-2">{e.abgesagt ? "Unterricht" : "Anwesenheit"}</p>
             <StatusPunkt ton={e.stand.ton} className="whitespace-nowrap">
               {e.stand.text}
             </StatusPunkt>
+            {abgemeldete.length > 0 && !e.abgesagt && <p className="mt-1.5 text-sm text-ink">{`Abgemeldet: ${abgemeldete.join("; ")}`}</p>}
           </div>
-          <button type="button" onClick={onErfassen} className={knopf("sekundaer", "klein")}>
-            Anwesenheit erfassen
-          </button>
+          {e.abgesagt ? (
+            <button type="button" onClick={() => onAendern("nachholen")} className={knopf("sekundaer", "klein")}>
+              Nachholen
+            </button>
+          ) : e.kommend ? (
+            <span className="flex gap-2">
+              <button type="button" onClick={() => onAendern("verlegen")} className={knopf("sekundaer", "klein")}>
+                Verlegen
+              </button>
+              <button type="button" onClick={() => onAendern("absagen")} className={knopf("sekundaer", "klein")}>
+                Absagen
+              </button>
+            </span>
+          ) : (
+            <button type="button" onClick={onErfassen} className={knopf("sekundaer", "klein")}>
+              Anwesenheit erfassen
+            </button>
+          )}
         </div>
 
         <div>
@@ -631,6 +705,36 @@ function EinheitBlatt({
             className={`mt-1.5 ${feldKlasse}`}
           />
         </div>
+
+        <Feld
+          id={`${id}-online`}
+          label="Eigener Teams-Link (freiwillig)"
+          hilfe={semesterLink ? "Leer lassen, dann gilt der Link für alle Abende." : "Nur nötig, wenn dieser Abend eine eigene Besprechung hat."}
+        >
+          <input
+            id={`${id}-online`}
+            type="url"
+            value={online}
+            placeholder="https://teams.microsoft.com/…"
+            onChange={(ereignis) => setOnline(ereignis.target.value)}
+            aria-describedby={`${id}-online-hilfe`}
+            className={feldKlasse}
+          />
+        </Feld>
+
+        {(!e.kommend || e.aufzeichnungLink) && (
+          <Feld id={`${id}-aufzeichnung`} label="Link zur Aufzeichnung" hilfe="Aus Teams kopieren. Teilnehmer sehen dann „Aufzeichnung ansehen“ an diesem Abend.">
+            <input
+              id={`${id}-aufzeichnung`}
+              type="url"
+              value={aufzeichnung}
+              placeholder="https://…"
+              onChange={(ereignis) => setAufzeichnung(ereignis.target.value)}
+              aria-describedby={`${id}-aufzeichnung-hilfe`}
+              className={feldKlasse}
+            />
+          </Feld>
+        )}
 
         <MeldungsBox meldung={meldung} />
       </form>

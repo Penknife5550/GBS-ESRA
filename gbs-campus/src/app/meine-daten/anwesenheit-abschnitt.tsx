@@ -11,6 +11,8 @@ import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
 import { JetztDranKasten } from "@/components/ui/prozessleiste";
 import { StatusPunkt, type StatusTon } from "@/components/ui/status-punkt";
 import { abendeJetzt } from "@/lib/klarer-weg";
+import { AbmeldeKnopf } from "./abmelde-knopf";
+import { TeamsLink } from "./links";
 
 export type AbendEinheit = {
   id: string;
@@ -23,12 +25,21 @@ export type AbendEinheit = {
   status: string | null;
   /** Ist er false, hat die Schule den Abend erfasst — für den Teilnehmer nur zum Nachlesen. */
   darfBestaetigen: boolean;
+  faelltAus: boolean;
+  /** „verlegt vom …“ und der Hinweis der Schule, "" wenn sich nichts geändert hat. */
+  aenderung: string;
+  aufzeichnungLink: string | null;
+  abgemeldet: boolean;
 };
 export type AbendTag = {
   schluessel: string;
   /** „Dienstag, 22. September“ */
   titel: string;
   einheiten: AbendEinheit[];
+  /** Abmelden für den Abend; null, wenn er begonnen hat oder ausfällt. */
+  abmelden: { terminId: string; abgemeldet: boolean } | null;
+  /** Nur beim nächsten Abend. */
+  onlineLink: string | null;
 };
 export type AnwesenheitGruppe = {
   semesterBezeichnung: string;
@@ -60,7 +71,7 @@ function grossAnfang(text: string): string {
  * Alle Abende des Teilnehmers mit Stand und Selbstbestätigung (Seite „Abende“).
  * Über jedem Semester die Quote (Modell A) als Ampel, darunter je Dienstag die
  * Einheiten: gehaltene mit Status, offene mit „Anwesend · Nachgearbeitet“,
- * kommende als „geplant“.
+ * kommende als „geplant“ mit „Ich kann nicht kommen“, abgesagte als „fällt aus“.
  */
 export function AnwesenheitAbschnitt({
   gruppen,
@@ -132,8 +143,17 @@ export function AnwesenheitAbschnitt({
                 {tag.einheiten.map((einheit) => {
                   const aktuell = status[einheit.id] ?? null;
                   const zeigeKnoepfe = darfBearbeiten && einheit.darfBestaetigen;
-                  const herkunft = !einheit.istVergangen || !aktuell ? null : einheit.darfBestaetigen ? "selbst bestätigt" : "von der Schule erfasst";
-                  const unterzeile = [einheit.thema, herkunft].filter(Boolean).join(" · ");
+                  const herkunft =
+                    einheit.faelltAus || !einheit.istVergangen
+                      ? null
+                      : aktuell
+                        ? einheit.darfBestaetigen
+                          ? "selbst bestätigt"
+                          : "von der Schule erfasst"
+                        : einheit.abgemeldet
+                          ? "Sie hatten sich abgemeldet"
+                          : null;
+                  const unterzeile = [einheit.thema, einheit.aenderung, herkunft].filter(Boolean).join(" · ");
                   return (
                     <div key={einheit.id} id={`einheit-${einheit.id}`} className="flex min-h-12 scroll-mt-24 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
                       <div className="min-w-0 flex-1 basis-44">
@@ -142,7 +162,14 @@ export function AnwesenheitAbschnitt({
                         </p>
                         {unterzeile && <p className="text-sm text-ink-2">{unterzeile}</p>}
                       </div>
-                      {!einheit.istVergangen ? (
+                      {einheit.aufzeichnungLink && (
+                        <TeamsLink href={einheit.aufzeichnungLink} klein>
+                          Aufzeichnung ansehen
+                        </TeamsLink>
+                      )}
+                      {einheit.faelltAus ? (
+                        <StatusPunkt ton="rot">fällt aus</StatusPunkt>
+                      ) : !einheit.istVergangen ? (
                         <span className="shrink-0 text-sm text-ink-2">geplant</span>
                       ) : zeigeKnoepfe ? (
                         <div
@@ -178,6 +205,16 @@ export function AnwesenheitAbschnitt({
                     </div>
                   );
                 })}
+                {(tag.onlineLink || (tag.abmelden && darfBearbeiten)) && (
+                  <div className="flex flex-wrap items-start gap-2 px-4 py-2.5">
+                    {tag.onlineLink && (
+                      <TeamsLink href={tag.onlineLink} klein>
+                        Online teilnehmen
+                      </TeamsLink>
+                    )}
+                    {tag.abmelden && darfBearbeiten && <AbmeldeKnopf {...tag.abmelden} tag={tag.titel} klein />}
+                  </div>
+                )}
               </Gruppe>
             </div>
           ))}

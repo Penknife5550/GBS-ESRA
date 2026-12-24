@@ -1237,7 +1237,7 @@ export function unterrichtJetzt(e: {
     return {
       satz: "Legen Sie die Unterrichtsabende an",
       bei: "Sie",
-      unterzeile: "Angelegt werden die zehn Dienstagabende ab Semesterbeginn. Fach und Dozent tragen Sie danach ein.",
+      unterzeile: "Vorgeschlagen sind zehn Dienstage ohne Ferien und Feiertage. Fach und Dozent tragen Sie danach ein.",
     };
   }
   if (e.offen.length > 0) {

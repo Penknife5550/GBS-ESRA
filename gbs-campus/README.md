@@ -95,7 +95,7 @@ dieser Umgebung, die feststehenden Entscheidungen und was als Nächstes gebaut w
   (2026-H … 2029-F) legt der Seed nur in eine **leere** Semestertabelle; danach gehören Semesterdaten dem
   Betrieb und überleben jeden Neustart.
 - **Stundenplan & Anwesenheit (Release 0.2, M3)** — `/verwaltung/stundenplan`: die Unterrichtsabende
-  eines Semesters (die zehn Dienstagabende ab Semesterbeginn per Knopf), jeder optional einer
+  eines Semesters (Dienstage ab Semesterbeginn, Ferien ausgelassen, vor dem Anlegen anzukreuzen), jeder optional einer
   Kurseinheit zugeordnet. **Anwesenheit** je Teilnahme × Termin (anwesend / entschuldigt / gefehlt /
   nachgearbeitet) und die **Quote**: anwesend und nachgearbeitet zählen als teilgenommen, unter der
   Schwelle (`ANWESENHEIT_MINDEST_PROZENT`, Standard 80 %) wird sie markiert. DB-freie Kernlogik in
@@ -174,10 +174,10 @@ frisch erzeugter `ENCRYPTION_KEY` macht bereits verschlüsselte Felder unlesbar.
 | `npm run db:deploy` | Migrationen einspielen (Produktion) |
 | `npm run db:seed` | Grunddaten setzen — idempotent, mehrfach ausführbar. Semester nur bei leerer Tabelle, Einwilligungstexte nur anlegen (bei Abweichung WARNUNG; bei einer neuen Fassung setzt er `aktivBis` der älteren), Statusschalter, Rechte und Kursraster werden nachgezogen (Kursnamen nicht: die gehören der Schulleitung) |
 | `npm run db:studio` | Prisma Studio |
-| `npm run pruefen` | **1962 Prüfungen in 26 DB-freien Skripten** (Stand 24.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
+| `npm run pruefen` | **2046 Prüfungen in 27 DB-freien Skripten** (Stand 24.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
 | `npm test` | dasselbe wie `npm run pruefen` |
-| `bash scripts/durchstich.sh` | **910 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
-| `npm run pruefen:db` | 19 + 18 + 83 + 30 + 36 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript, Mailtexte, Gruppen und Infomails), **braucht** eine örtliche Datenbank |
+| `bash scripts/durchstich.sh` | **918 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
+| `npm run pruefen:db` | 19 + 18 + 83 + 30 + 36 + 45 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript, Mailtexte, Gruppen und Infomails, Abende absagen und verlegen), **braucht** eine örtliche Datenbank |
 
 Die Soll-Zahlen je Skript stehen in [`UEBERGABE.md`](UEBERGABE.md) unter „Prüfzahlen“; jedes Skript prüft
 seine eigene (`ERWARTET`), der Durchstich `SOLL` am Skriptende. Neue Prüfskripte in `scripts/pruefe-alle.ts`
@@ -516,6 +516,29 @@ Verwaltung). Gruppen pflegt, wer Personen bearbeiten darf (`PERSON_BEARBEITEN_AL
   während eine Infomail noch wartet, bekommt sie nicht mehr: Die Zeile steht dann auf `AUSGELASSEN` („Nicht gesendet“).
 - **Anonymisieren** löscht die Mitgliedschaften und den eigenen Text und ersetzt den Namen in Texten an andere
   (`textMuster`).
+
+### Der Dienstagabend: absagen, verlegen, abmelden, Links
+
+- **Absagen** setzt `Unterrichtstermin.abgesagtAm`; der Abend bleibt stehen, damit alle sehen, dass er ausfällt. Er zählt
+  nirgends mehr. Dafür filtert jede Abfrage, die rechnet oder Aufgaben stellt, mit `TERMIN_FINDET_STATT`
+  (`src/lib/termin-filter.ts`). Wer eine neue Terminabfrage schreibt, muss sich entscheiden: Filter oder Eintrag in der
+  Ausnahmeliste von `scripts/pruefe-abend-aenderung.ts`; sonst wird der Lauf rot.
+- **Verlegen und Nachholen** sind dasselbe: neuer Tag, neue Uhrzeit, `verlegtVon` merkt sich den ersten Termin. Mehrere
+  Einheiten eines Abends behalten ihren Abstand. Liegt der neue Tag nach dem Semesterende, verlängert sich das Semester
+  bis dahin (höchstens `NACHHOLFRIST_TAGE`); das Blatt sagt es vorher. Abmeldungen für den alten Tag verfallen.
+- **Gesperrt** ist beides, sobald ein Honorar für den Abend abgerechnet ist (`FOR UPDATE`, wie beim Dozentenwechsel); die
+  Abrechnung prüft ihrerseits noch einmal, dass kein Abend inzwischen abgesagt oder verlegt wurde. Verlegen geht außerdem
+  nicht mehr, wenn Anwesenheit erfasst ist. Absagen geht dann noch („es war doch niemand da“); zurückgenommen gilt die
+  erfasste Anwesenheit wieder.
+- **Die E-Mail** schreibt niemand von selbst: Nach dem Ändern führt der Knopf zu „E-Mail schreiben“ mit fertigem Betreff
+  und Text (`/verwaltung/emails/neu?an=semester:…&abend=…`). Betreff und Text entstehen in `aenderungsMail`.
+- **Abmelden** (`abend_abmeldungen`, `POST /api/meine-daten/abmeldung`) kennt kein Feld für einen Grund und weist eines ab.
+  Es ist eine Ansage, keine Anwesenheit: Der Dozent findet Abgemeldete beim Erfassen auf „Fehlt“ vor und kann es ändern.
+  Abmeldungen stehen nicht im Protokoll (das ist unlöschbar) und verschwinden nach `AUFRAEUMEN_ABMELDUNG_TAGE`.
+- **Links** (`Semester.onlineLink`, `Unterrichtstermin.onlineLink`, `aufzeichnungLink`) sind nur `https`-Adressen. Das
+  Protokoll hält fest, ob es einen gibt, nie den Link: Er ist ein Zugang.
+- **Ferien** (`src/lib/ferien.ts`) sind eine Liste im Code, für NRW bis Sommer 2030, und nur ein Vorschlag beim Anlegen.
+  Danach neue Jahre ergänzen; die Oberfläche sagt, wenn die Liste nicht reicht.
 
 ### Später dazugekommen: ab wann die Abende zählen
 

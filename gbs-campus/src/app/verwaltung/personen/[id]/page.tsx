@@ -15,6 +15,7 @@ import { gehoertDazu } from "@/lib/gruppen";
 import { ladeGruppenDerPerson } from "@/lib/gruppen-io";
 import { ladeEigeneLeistungen, ladePersonNoten } from "@/lib/leistung-io";
 import { ladeEigeneUnterrichtstermine, type EigeneTerminGruppe } from "@/lib/stundenplan-io";
+import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
 import { ladeZeugnisseDerPerson } from "@/lib/zeugnis-io";
 import { stornoRueckfrage, zeugnisStatusName } from "@/lib/zeugnis";
 import { ZeugnisStorno } from "../../zeugnisse/zeugnis-storno";
@@ -179,7 +180,7 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
       // Quote kommen unverändert aus `ladeEigeneUnterrichtstermine`.
       semesterIds.length > 0
         ? prisma.unterrichtstermin.findMany({
-            where: { semesterId: { in: semesterIds }, beginn: { lte: jetzt } },
+            where: { semesterId: { in: semesterIds }, beginn: { lte: jetzt }, ...TERMIN_FINDET_STATT },
             select: {
               id: true,
               beginn: true,

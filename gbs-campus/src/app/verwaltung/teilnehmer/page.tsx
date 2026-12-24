@@ -15,6 +15,7 @@ import {
   type UebernahmeKandidat,
 } from "@/lib/teilnehmerliste";
 import { TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
+import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
 import { Gruppe } from "@/components/ui/liste";
 import { LeererZustand } from "@/components/ui/hinweis";
 import { LadeHinweis } from "@/components/ui/lade-hinweis";
@@ -62,7 +63,7 @@ export default async function TeilnehmerSeite({ searchParams }: { searchParams: 
     semester && darfSemesterVerwalten ? teileNochNichtZugeordnete(prisma, semester) : Promise.resolve(NIEMAND_OFFEN),
     semester ? zaehleAbgemeldete(semester.id) : Promise.resolve(0),
     semester
-      ? prisma.unterrichtstermin.findMany({ where: { semesterId: semester.id }, select: { id: true, beginn: true } })
+      ? prisma.unterrichtstermin.findMany({ where: { semesterId: semester.id, ...TERMIN_FINDET_STATT }, select: { id: true, beginn: true } })
       : Promise.resolve([]),
     zahl("ANWESENHEIT_MINDEST_PROZENT"),
   ]);

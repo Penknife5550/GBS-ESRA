@@ -32,6 +32,7 @@ const SKRIPTE = [
   "pruefe-beitrag.ts",
   "pruefe-faecher.ts",
   "pruefe-stundenplan.ts",
+  "pruefe-abend-aenderung.ts",
   "pruefe-quote-schueler.ts",
   "pruefe-leistung.ts",
   "pruefe-zeugnis.ts",
@@ -53,7 +54,7 @@ const SKRIPTE = [
 ];
 
 /** Brauchen eine Datenbank — laufen über `npm run pruefen:db`, nicht hier. */
-const MIT_DATENBANK = ["pruefe-einstellungen.ts", "pruefe-auskunft-db.ts", "pruefe-mailversand-db.ts", "pruefe-mail-vorlagen-db.ts", "pruefe-infomails-db.ts"];
+const MIT_DATENBANK = ["pruefe-einstellungen.ts", "pruefe-auskunft-db.ts", "pruefe-mailversand-db.ts", "pruefe-mail-vorlagen-db.ts", "pruefe-infomails-db.ts", "pruefe-abend-aenderung-db.ts"];
 
 const ZEITZONE = "Europe/Berlin";
 const ORDNER = "scripts";

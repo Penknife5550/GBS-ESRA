@@ -2,7 +2,8 @@
  * GBS Campus — Stundenplan & Anwesenheit: Datenbank-Operationen
  *
  * Der IO-Teil zu `stundenplan.ts` (dort die DB-freie Kernlogik): die
- * Dienstagabende eines Semesters anlegen und die Anwesenheit erfassen. Die
+ * Dienstagabende eines Semesters anlegen und die Anwesenheit erfassen. Absagen,
+ * verlegen und einzelne Einheiten: `abend-aenderung-io.ts`. Die
  * Quoten-Übersicht der Stundenplanseite rechnet DB-frei (`quoteJeTeilnahme`) aus
  * den Daten, die die Seite ohnehin lädt.
  */
@@ -11,11 +12,14 @@ import { Anwesenheitsstatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { protokolliere } from "@/lib/audit";
 import { TAG_MS } from "@/lib/constants";
-import { berlinerTag } from "@/lib/datum";
+import { berlinerTag, berlinerZeitpunkt } from "@/lib/datum";
 import { zahl } from "@/lib/einstellungen";
-import { alsHeutigerTag } from "@/lib/semester";
+import { alsHeutigerTag, alsTagText } from "@/lib/semester";
 import {
-  dienstagstermine,
+  ABEND_BEGINN,
+  ABEND_ENDE,
+  ABENDE_JE_SEMESTER,
+  freieDienstage,
   istDozentStatusErlaubt,
   quoteAusVergangenen,
   terminText,
@@ -24,52 +28,76 @@ import {
 } from "@/lib/stundenplan";
 import { darfSelbstSetzen, istSelbstStatusErlaubt, terminVergangen, type SelbstStatus } from "@/lib/selbstbestaetigung";
 import { PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
+import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
 
-export type GenerierErgebnis = { fehler: "semester_fehlt" } | { angelegt: number; uebersprungen: number };
+export type GenerierErgebnis =
+  | { fehler: "semester_fehlt" | "ausserhalb" | "zeit_ungueltig" }
+  | { angelegt: number; uebersprungen: number };
 
 /**
- * Legt die `anzahl` Dienstagabende eines Semesters an (ab dem Semesterbeginn,
- * wöchentlich). Idempotent: bereits vorhandene Abende (gleicher Zeitpunkt) werden
- * übersprungen — ein zweiter Aufruf legt nichts doppelt an und rührt bestehende
- * Anwesenheiten nicht an.
+ * Legt Abende eines Semesters an — entweder an den angekreuzten Tagen (`tage`,
+ * Blatt „Abende anlegen“) oder, ohne Auswahl, an den nächsten `anzahl` freien
+ * Dienstagen ab Semesterbeginn (Ferien und Feiertage ausgelassen).
+ *
+ * Idempotent: Hat ein Tag schon einen Abend — auch einen abgesagten oder zu
+ * anderer Uhrzeit —, wird er übersprungen; ein zweiter Aufruf legt nichts doppelt
+ * an und rührt bestehende Anwesenheiten nicht an. Die Semesterzeile ist dabei
+ * gesperrt, damit zwei gleichzeitige Klicks nacheinander laufen.
  */
-export async function generiereDienstagstermine(
-  semesterId: string,
-  anzahl: number,
-  akteurId: string,
-  headers: Headers,
-): Promise<GenerierErgebnis> {
-  const semester = await prisma.semester.findUnique({
-    where: { id: semesterId },
-    select: { id: true, code: true, start: true },
+export async function legeAbendeAn({
+  semesterId,
+  tage,
+  anzahl = ABENDE_JE_SEMESTER,
+  von = ABEND_BEGINN,
+  bis = ABEND_ENDE,
+  akteurId,
+  headers,
+}: {
+  semesterId: string;
+  tage?: string[];
+  anzahl?: number;
+  von?: string;
+  bis?: string | null;
+  akteurId: string;
+  headers: Headers;
+}): Promise<GenerierErgebnis> {
+  type Fehler = Extract<GenerierErgebnis, { fehler: string }>;
+  const ergebnis = await prisma.$transaction(async (tx): Promise<Fehler | { code: string; angelegt: number; uebersprungen: number }> => {
+    const semester = (
+      await tx.$queryRaw<{ code: string; start: Date; ende: Date }[]>`
+        SELECT "code", "start", "ende" FROM "semester" WHERE "id" = ${semesterId} FOR NO KEY UPDATE`
+    )[0];
+    if (!semester) return { fehler: "semester_fehlt" };
+
+    const gewuenscht = tage ? [...new Set(tage)].sort() : freieDienstage(semester.start, anzahl);
+    if (tage && gewuenscht.some((t) => t < alsTagText(semester.start) || t > alsTagText(semester.ende))) {
+      return { fehler: "ausserhalb" };
+    }
+    const zeiten = gewuenscht.map((tag) => ({ tag, beginn: berlinerZeitpunkt(tag, von), ende: bis ? berlinerZeitpunkt(tag, bis) : null }));
+    if (zeiten.some((z) => !z.beginn || (bis && (!z.ende || z.ende <= z.beginn)))) return { fehler: "zeit_ungueltig" };
+
+    const vorhanden = await tx.unterrichtstermin.findMany({ where: { semesterId }, select: { beginn: true } });
+    const belegt = new Set(vorhanden.map((t) => berlinerTag(t.beginn)));
+    const neu = zeiten.filter((z) => !belegt.has(z.tag));
+    if (neu.length > 0) {
+      await tx.unterrichtstermin.createMany({
+        data: neu.map((z, i) => ({ semesterId, beginn: z.beginn as Date, ende: z.ende, reihenfolge: vorhanden.length + i })),
+      });
+    }
+    return { code: semester.code, angelegt: neu.length, uebersprungen: gewuenscht.length - neu.length };
   });
-  if (!semester) return { fehler: "semester_fehlt" };
-
-  const gewuenscht = dienstagstermine(semester.start, anzahl);
-  const vorhanden = new Set(
-    (await prisma.unterrichtstermin.findMany({ where: { semesterId }, select: { beginn: true } })).map((t) =>
-      t.beginn.getTime(),
-    ),
-  );
-  const neu = gewuenscht.filter((d) => !vorhanden.has(d.getTime()));
-
-  if (neu.length > 0) {
-    const bisher = vorhanden.size;
-    await prisma.unterrichtstermin.createMany({
-      data: neu.map((beginn, i) => ({ semesterId, beginn, reihenfolge: bisher + i })),
-    });
-  }
+  if ("fehler" in ergebnis) return ergebnis;
 
   await protokolliere({
     aktion: "STUNDENPLAN_TERMINE_GENERIERT",
     objektTyp: "Semester",
     objektId: semesterId,
     akteurId,
-    nachher: { code: semester.code, angelegt: neu.length },
+    nachher: { code: ergebnis.code, angelegt: ergebnis.angelegt },
     headers,
   });
 
-  return { angelegt: neu.length, uebersprungen: gewuenscht.length - neu.length };
+  return { angelegt: ergebnis.angelegt, uebersprungen: ergebnis.uebersprungen };
 }
 
 /**
@@ -83,7 +111,7 @@ export async function generiereDienstagstermine(
  */
 export async function dabeiAbBeiEintritt(tx: Prisma.TransactionClient, semesterId: string, jetzt: Date): Promise<Date | null> {
   const letzter = await tx.unterrichtstermin.findFirst({
-    where: { semesterId, beginn: { lte: jetzt } },
+    where: { semesterId, beginn: { lte: jetzt }, ...TERMIN_FINDET_STATT },
     orderBy: { beginn: "desc" },
     select: { beginn: true },
   });
@@ -93,7 +121,7 @@ export async function dabeiAbBeiEintritt(tx: Prisma.TransactionClient, semesterI
 }
 
 export type AnwesenheitEintrag = { teilnahmeId: string; status: Anwesenheitsstatus };
-export type ErfassErgebnis = { fehler: "termin_fehlt" } | { gesetzt: number };
+export type ErfassErgebnis = { fehler: "termin_fehlt" | "abgesagt" } | { gesetzt: number };
 
 /**
  * Schreibt die Anwesenheit mehrerer Teilnehmer an EINEM Termin — der gemeinsame
@@ -172,9 +200,10 @@ export async function erfasseAnwesenheit({
 }): Promise<ErfassErgebnis> {
   const termin = await prisma.unterrichtstermin.findUnique({
     where: { id: terminId },
-    select: { id: true, semesterId: true },
+    select: { id: true, semesterId: true, abgesagtAm: true },
   });
   if (!termin) return { fehler: "termin_fehlt" };
+  if (termin.abgesagtAm) return { fehler: "abgesagt" };
 
   const ergebnis = await schreibeAnwesenheiten(terminId, termin.semesterId, eintraege, akteurId);
   if ("fehler" in ergebnis) return ergebnis;
@@ -237,9 +266,10 @@ export async function ladeEigeneUnterrichtstermine(personId: string, jetzt: Date
   const semesterIds = teilnahmen.map((t) => t.semesterId);
   const teilnahmeIds = teilnahmen.map((t) => t.id);
 
-  // Auch die künftigen Abende: Sie sind Teil des Nenners von Modell A.
+  // Auch die künftigen Abende: Sie sind Teil des Nenners von Modell A. Abgesagte
+  // sind es nicht — wer nicht kommen konnte, weil nichts war, hat nichts versäumt.
   const termine = await prisma.unterrichtstermin.findMany({
-    where: { semesterId: { in: semesterIds } },
+    where: { semesterId: { in: semesterIds }, ...TERMIN_FINDET_STATT },
     orderBy: { beginn: "asc" },
     select: { id: true, semesterId: true, beginn: true, kurseinheit: { select: { titel: true } } },
   });
@@ -296,7 +326,7 @@ export async function ladeEigeneUnterrichtstermine(personId: string, jetzt: Date
 }
 
 export type SelbstBestaetigErgebnis =
-  | { fehler: "status_ungueltig" | "termin_fehlt" | "nicht_eingeschrieben" | "zukunft" | "fremd_erfasst" }
+  | { fehler: "status_ungueltig" | "termin_fehlt" | "nicht_eingeschrieben" | "abgesagt" | "zukunft" | "fremd_erfasst" }
   | { ok: true; status: SelbstStatus };
 
 /**
@@ -316,9 +346,10 @@ export async function bestaetigeEigeneAnwesenheit(
 
   const termin = await prisma.unterrichtstermin.findUnique({
     where: { id: terminId },
-    select: { id: true, semesterId: true, beginn: true },
+    select: { id: true, semesterId: true, beginn: true, abgesagtAm: true },
   });
   if (!termin) return { fehler: "termin_fehlt" };
+  if (termin.abgesagtAm) return { fehler: "abgesagt" };
   if (!terminVergangen(termin.beginn, new Date())) return { fehler: "zukunft" };
 
   const teilnahme = await prisma.teilnahme.findUnique({
@@ -407,6 +438,7 @@ export type DozentTermin = {
 };
 
 export type DozentSemesterGruppe = {
+  semesterId: string;
   semesterBezeichnung: string;
   /** Aktive Teilnehmer des Semesters — die Zeilen der Erfassungs-Matrix. */
   teilnehmer: { teilnahmeId: string; name: string; dabeiAb: Date | null }[];
@@ -425,7 +457,7 @@ export type DozentSemesterGruppe = {
  */
 export async function ladeEigeneDozentTermine(dozentId: string, jetzt: Date): Promise<DozentSemesterGruppe[]> {
   const termine = await prisma.unterrichtstermin.findMany({
-    where: { dozentId },
+    where: { dozentId, ...TERMIN_FINDET_STATT },
     orderBy: [{ semester: { start: "desc" } }, { beginn: "asc" }],
     select: {
       id: true,
@@ -478,6 +510,7 @@ export async function ladeEigeneDozentTermine(dozentId: string, jetzt: Date): Pr
   return semesterIds.map((sid) => {
     const semesterTermine = termine.filter((t) => t.semesterId === sid);
     return {
+      semesterId: sid,
       semesterBezeichnung: semesterTermine[0].semester.bezeichnung,
       teilnehmer: teilnehmerRoh
         .filter((t) => t.semesterId === sid)
@@ -495,7 +528,7 @@ export async function ladeEigeneDozentTermine(dozentId: string, jetzt: Date): Pr
 }
 
 export type DozentErfassErgebnis =
-  | { fehler: "termin_fehlt" | "fremd" | "zukunft" | "status_ungueltig" }
+  | { fehler: "termin_fehlt" | "fremd" | "abgesagt" | "zukunft" | "status_ungueltig" }
   | { gesetzt: number };
 
 /**
@@ -526,10 +559,11 @@ export async function erfasseAlsDozent({
 }): Promise<DozentErfassErgebnis> {
   const termin = await prisma.unterrichtstermin.findUnique({
     where: { id: terminId },
-    select: { id: true, semesterId: true, dozentId: true, beginn: true },
+    select: { id: true, semesterId: true, dozentId: true, beginn: true, abgesagtAm: true },
   });
   if (!termin) return { fehler: "termin_fehlt" };
   if (termin.dozentId !== dozentId) return { fehler: "fremd" };
+  if (termin.abgesagtAm) return { fehler: "abgesagt" };
   if (!terminVergangen(termin.beginn, new Date())) return { fehler: "zukunft" };
   if (!eintraege.every((e) => istDozentStatusErlaubt(e.status))) return { fehler: "status_ungueltig" };
 

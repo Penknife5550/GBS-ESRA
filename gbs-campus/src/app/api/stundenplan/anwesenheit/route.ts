@@ -34,7 +34,11 @@ export async function POST(request: NextRequest) {
     akteurId: benutzer.id,
     headers: request.headers,
   });
-  if ("fehler" in ergebnis) return fehler("Diesen Termin gibt es nicht.", 404);
+  if ("fehler" in ergebnis) {
+    return ergebnis.fehler === "abgesagt"
+      ? fehler("Dieser Abend ist abgesagt.", 409)
+      : fehler("Diesen Termin gibt es nicht.", 404);
+  }
 
   return erfolg(ergebnis);
 }

@@ -120,6 +120,7 @@ export async function sammleAuskunft(personId: string): Promise<AuskunftDaten | 
       teilnahmen: {
         include: {
           semester: true,
+          abmeldungen: { include: { termin: { select: { beginn: true } } } },
           anwesenheiten: { include: { termin: { include: { kurseinheit: { select: { titel: true } } } } } },
           leistungen: {
             include: { kurseinheit: { select: { titel: true, sortierung: true, fach: { select: { bezeichnung: true } } } } },
@@ -248,7 +249,12 @@ export async function sammleAuskunft(personId: string): Promise<AuskunftDaten | 
         // dieselbe Unterscheidung wie `darfSelbstSetzen` in selbstbestaetigung.ts.
         selbstBestaetigt: a.erfasstVonId === person.id,
         vermerk: Boolean(a.notiz && a.notiz.trim().length > 0),
+        abgesagt: a.termin.abgesagtAm !== null,
       }))
+      .sort((x, y) => x.beginn.getTime() - y.beginn.getTime()),
+    abendAbmeldungen: person.teilnahmen
+      .flatMap((t) => t.abmeldungen)
+      .map((a) => ({ beginn: a.termin.beginn, am: a.erstelltAm }))
       .sort((x, y) => x.beginn.getTime() - y.beginn.getTime()),
     leistungen: person.teilnahmen.flatMap((t) =>
       t.leistungen
@@ -283,6 +289,7 @@ export async function sammleAuskunft(personId: string): Promise<AuskunftDaten | 
       beginn: u.beginn,
       semester: u.semester.bezeichnung,
       fach: u.kurseinheit?.titel ?? null,
+      abgesagt: u.abgesagtAm !== null,
     })),
     honorarAbrechnungen: person.honorarAbrechnungen.map((h) => ({
       semester: h.semester.bezeichnung,

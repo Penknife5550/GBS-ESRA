@@ -7,7 +7,9 @@
  * die Quote (Modell A) kommen unverändert aus dem geprüften Lader.
  */
 
+import { berlinerTag } from "@/lib/datum";
 import { prisma } from "@/lib/db";
+import { einheitVorbei } from "@/lib/heute";
 import { ladeEigeneUnterrichtstermine } from "@/lib/stundenplan-io";
 import { terminVergangen } from "@/lib/selbstbestaetigung";
 import { TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
@@ -24,6 +26,18 @@ export type MeinAbend = {
   status: string | null;
   /** Darf die Person diesen Abend selbst bestätigen oder ändern? Nein, sobald die Schule erfasst hat. */
   darfBestaetigen: boolean;
+  /** Zu Ende — bis dahin führt der Teams-Link noch in die laufende Besprechung. */
+  istZuEnde: boolean;
+  /** Abgesagt: Der Abend zählt nicht und lässt sich nicht bestätigen. */
+  abgesagtAm: Date | null;
+  verlegtVon: Date | null;
+  /** Der Satz der Schule zu Absage oder Verlegung. */
+  aenderungHinweis: string | null;
+  /** Der eigene Link des Abends, sonst der des Semesters. */
+  onlineLink: string | null;
+  aufzeichnungLink: string | null;
+  /** Hat sich für diesen Abend abgemeldet. */
+  abgemeldet: boolean;
 };
 
 export type MeinSemester = {
@@ -47,13 +61,16 @@ export async function ladeMeineSemester(personId: string, jetzt: Date): Promise<
       semesterId: true,
       teilnahmeform: true,
       dabeiAb: true,
-      semester: { select: { bezeichnung: true, istAktuell: true } },
+      semester: { select: { bezeichnung: true, istAktuell: true, onlineLink: true } },
+      abmeldungen: { select: { terminId: true } },
     },
   });
   if (teilnahmen.length === 0) return [];
 
   const [gruppen, termine] = await Promise.all([
     ladeEigeneUnterrichtstermine(personId, jetzt),
+    // Auch abgesagte Abende: Hier soll stehen, dass sie ausfallen. Gezählt werden
+    // sie nicht — Status und Quote kommen aus dem Lader oben.
     prisma.unterrichtstermin.findMany({
       where: { semesterId: { in: teilnahmen.map((t) => t.semesterId) } },
       orderBy: { beginn: "asc" },
@@ -63,6 +80,11 @@ export async function ladeMeineSemester(personId: string, jetzt: Date): Promise<
         beginn: true,
         ende: true,
         thema: true,
+        abgesagtAm: true,
+        verlegtVon: true,
+        aenderungHinweis: true,
+        onlineLink: true,
+        aufzeichnungLink: true,
         kurseinheit: { select: { fach: { select: { bezeichnung: true } } } },
       },
     }),
@@ -92,16 +114,34 @@ export async function ladeMeineSemester(personId: string, jetzt: Date): Promise<
           // Fehlt der Abend im geprüften Lader (etwa gerade erst angelegt), wird
           // er nicht zur Bestätigung angeboten.
           darfBestaetigen: istVergangen && (eintrag?.darfBestaetigen ?? false),
+          istZuEnde: einheitVorbei(termin.beginn, termin.ende, jetzt),
+          abgesagtAm: termin.abgesagtAm,
+          verlegtVon: termin.verlegtVon,
+          aenderungHinweis: termin.aenderungHinweis,
+          onlineLink: termin.onlineLink ?? t.semester.onlineLink,
+          aufzeichnungLink: termin.aufzeichnungLink,
+          abgemeldet: t.abmeldungen.some((a) => a.terminId === termin.id),
         };
       }),
   }));
+}
+
+/** Alle Einheiten des nächsten Unterrichtstags; ein laufender Abend bleibt es bis zu seinem Ende. */
+export function naechsterTag(semester: MeinSemester[]): MeinAbend[] {
+  const kommende = semester
+    .flatMap((s) => s.abende)
+    .filter((a) => !a.istZuEnde && !a.abgesagtAm)
+    .sort((a, b) => a.beginn.getTime() - b.beginn.getTime());
+  if (kommende.length === 0) return [];
+  const tag = berlinerTag(kommende[0].beginn);
+  return kommende.filter((a) => berlinerTag(a.beginn) === tag);
 }
 
 /** Das Semester, um das es gerade geht: das laufende, sonst das mit dem nächsten Abend, sonst das neueste. */
 export function aktuellesSemester(semester: MeinSemester[]): MeinSemester | null {
   return (
     semester.find((s) => s.istAktuell) ??
-    semester.find((s) => s.abende.some((a) => !a.istVergangen)) ??
+    semester.find((s) => s.abende.some((a) => !a.istVergangen && !a.abgesagtAm)) ??
     semester[0] ??
     null
   );

@@ -139,9 +139,10 @@ const daten: AuskunftDaten = {
     },
   ],
   anwesenheiten: [
-    { beginn: new Date("2026-09-15T17:00:00Z"), fach: "AT-Bibelkunde", status: "NACHGEARBEITET", selbstBestaetigt: true, vermerk: false },
-    { beginn: new Date("2026-09-22T17:00:00Z"), fach: null, status: "GEFEHLT", selbstBestaetigt: false, vermerk: false },
+    { beginn: new Date("2026-09-15T17:00:00Z"), fach: "AT-Bibelkunde", status: "NACHGEARBEITET", selbstBestaetigt: true, vermerk: false, abgesagt: false },
+    { beginn: new Date("2026-09-22T17:00:00Z"), fach: null, status: "GEFEHLT", selbstBestaetigt: false, vermerk: false, abgesagt: true },
   ],
+  abendAbmeldungen: [{ beginn: new Date("2026-09-29T17:00:00Z"), am: new Date("2026-09-28T09:12:00Z") }],
   leistungen: [
     { semester: "Herbstsemester 2026", fach: "Bibelkunde", titel: "AT-Bibelkunde", ergebnis: "BESTANDEN", punkte: 12, note: "2" },
   ],
@@ -180,7 +181,7 @@ const daten: AuskunftDaten = {
       stornoGrundVorhanden: true,
     },
   ],
-  unterrichtsabende: [{ beginn: new Date("2026-10-06T17:00:00Z"), semester: "Herbstsemester 2026", fach: "Dogmatik I" }],
+  unterrichtsabende: [{ beginn: new Date("2026-10-06T17:00:00Z"), semester: "Herbstsemester 2026", fach: "Dogmatik I", abgesagt: false }, { beginn: new Date("2026-10-13T17:00:00Z"), semester: "Herbstsemester 2026", fach: "Dogmatik I", abgesagt: true }],
   honorarAbrechnungen: [
     {
       semester: "Herbstsemester 2026",
@@ -299,6 +300,18 @@ pruefe(
   anwesenheitText(daten.anwesenheiten[1]),
 );
 pruefe(
+  "an einem abgesagten Abend steht dabei, dass er nicht zählt — sonst nicht",
+  anwesenheitText(daten.anwesenheiten[1]).includes("Abend abgesagt, zählt nicht") && !anwesenheitText(daten.anwesenheiten[0]).includes("abgesagt"),
+);
+pruefe(
+  "eine Abmeldung für einen Abend steht mit Zeitpunkt in der Auskunft",
+  bloecke.some((b) => b.art === "kv" && b.label.includes("29.09.2026") && b.wert.startsWith("Sie haben sich am 28.09.2026") && b.wert.endsWith("für diesen Abend abgemeldet")),
+);
+pruefe(
+  "ein abgesagter Unterrichtsabend des Dozenten ist als solcher benannt",
+  bloecke.some((b) => b.art === "kv" && b.label.includes("13.10.2026") && b.wert === "Herbstsemester 2026 · Dogmatik I · abgesagt"),
+);
+pruefe(
   "ein Freitext-Vermerk der Schule zur Anwesenheit wird benannt (gesondert herausgegeben)",
   anwesenheitText({ ...daten.anwesenheiten[1], vermerk: true }).includes("gesondert"),
 );
@@ -375,6 +388,7 @@ const leer = baueAuskunftBloecke({
   ...daten,
   teilnahmen: [],
   anwesenheiten: [],
+  abendAbmeldungen: [],
   leistungen: [],
   zeugnisse: [],
   unterrichtsabende: [],
@@ -432,7 +446,7 @@ pruefe("nicht abbildbare Zeichen (Emoji) lassen den Erzeuger nicht abstürzen", 
 // ---------------------------------------------------------------------------
 // Soll-Anzahl — beim Ergänzen einer Prüfung mit anheben. `geprueft` steht hier
 // noch auf dem Stand VOR dieser Zeile, deshalb +1.
-const ERWARTET = 56;
+const ERWARTET = 59;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

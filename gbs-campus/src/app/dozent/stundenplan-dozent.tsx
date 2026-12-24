@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useEffect, useState, type ReactNode } from "react";
+import { startTransition, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { sendeAnfrage } from "@/lib/api-client";
 import { ANWESENHEIT, ANWESENHEIT_OPTIONEN, anwesenheitName, istDozentStatusErlaubt } from "@/lib/stundenplan";
@@ -27,6 +27,12 @@ export type ErfassAbend = {
   gesamt: number;
   /** Teilnahmen, die an diesem Abend noch nicht dazugehörten — sie stehen nicht in der Erfassung. */
   nichtDabei: string[];
+  /** Abgesagt — nur zum Lesen. */
+  faelltAus: boolean;
+  /** Teilnahmen, die sich für diesen Abend abgemeldet haben. */
+  abgemeldet: string[];
+  /** Link zur Aufzeichnung in Teams. */
+  aufzeichnungLink: string | null;
 };
 
 export type ErfassGruppe = {
@@ -57,6 +63,11 @@ function dabeiAm(gruppe: ErfassGruppe, abend: ErfassAbend) {
   return gruppe.teilnehmer.filter((t) => !abend.nichtDabei.includes(t.teilnahmeId));
 }
 
+/** Womit „Alle als anwesend markieren“ eine leere Zeile füllt: Wer sich abgemeldet hat, fehlt. */
+function vorbelegung(abend: ErfassAbend, teilnahmeId: string): string {
+  return abend.abgemeldet.includes(teilnahmeId) ? FEHLT : DA;
+}
+
 function grossAnfang(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -83,6 +94,8 @@ export function StundenplanDozent({
   // verwirft nichts (ein versehentliches Wischen kostet keine Eingaben); die
   // Liste zeigt dann „nicht gesichert“.
   const [overlay, setOverlay] = useState<Record<string, Record<string, string>>>({});
+  // Geänderte Links zur Aufzeichnung (terminId → Eingabe), ebenso ungespeichert.
+  const [links, setLinks] = useState<Record<string, string>>({});
   // Abende, bei denen „Alle als anwesend markieren“ ausgeschaltet wurde.
   const [ohneVorbelegung, setOhneVorbelegung] = useState<Record<string, boolean>>({});
   const [laeuft, setLaeuft] = useState(false);
@@ -131,11 +144,15 @@ export function StundenplanDozent({
     return () => document.removeEventListener("click", klick);
   }, []);
 
-  function ungesichert(gruppe: ErfassGruppe, terminId: string): boolean {
+  const linkGeaendert = (abend: ErfassAbend) => (links[abend.id] ?? abend.aufzeichnungLink ?? "").trim() !== (abend.aufzeichnungLink ?? "");
+
+  function ungesichert(gruppe: ErfassGruppe, abend: ErfassAbend): boolean {
+    if (linkGeaendert(abend)) return true;
+    const terminId = abend.id;
     const gespeichert = gruppe.anwesenheit[terminId] ?? {};
     return Object.entries(overlay[terminId] ?? {}).some(([teilnahmeId, wert]) => wert !== gespeichert[teilnahmeId]);
   }
-  const hatUngesichertes = gruppen.some((g) => g.abende.some((a) => ungesichert(g, a.id)));
+  const hatUngesichertes = gruppen.some((g) => g.abende.some((a) => ungesichert(g, a)));
 
   // Ungesicherte Eingaben nicht still verwerfen: Neuladen und Schließen des Tabs
   // fragen nach (wie bei der Notenmatrix).
@@ -167,33 +184,63 @@ export function StundenplanDozent({
     const eingaben = overlay[abend.id] ?? {};
     const vorbelegen = !ohneVorbelegung[abend.id];
     // Gesendet wird nur, was sich ändert: berührte Zeilen und — solange der
-    // Schalter an ist — alle ohne Eintrag als anwesend. Unveränderte Einträge
+    // Schalter an ist — alle ohne Eintrag als anwesend (Abgemeldete als gefehlt). Unveränderte Einträge
     // (etwa Selbsteinträge) bleiben samt ihrer Herkunft stehen.
     const eintraege = dabeiAm(gruppe, abend).flatMap((t) => {
-      const neu = eingaben[t.teilnahmeId] ?? (!gespeichert[t.teilnahmeId] && vorbelegen ? DA : undefined);
+      const neu = eingaben[t.teilnahmeId] ?? (!gespeichert[t.teilnahmeId] && vorbelegen ? vorbelegung(abend, t.teilnahmeId) : undefined);
       return neu && neu !== gespeichert[t.teilnahmeId] ? [{ teilnahmeId: t.teilnahmeId, status: neu }] : [];
     });
-    if (eintraege.length === 0) {
+    const mitLink = linkGeaendert(abend);
+    if (eintraege.length === 0 && !mitLink) {
       setBlattMeldung({ art: "fehler", text: "Es gibt keine Änderung zum Speichern." });
       return;
     }
     setLaeuft(true);
     setBlattMeldung(null);
-    const antwort = await sendeAnfrage<{ gesetzt: number }>("/api/dozent/anwesenheit", {
-      methode: "POST",
-      rumpf: { terminId: abend.id, eintraege },
-    });
-    setLaeuft(false);
-    if (!antwort.ok) {
-      setBlattMeldung({ art: "fehler", text: antwort.meldung });
-      return;
+    // Zuerst der Link: Ist er falsch kopiert, bleibt das Blatt mit allem stehen.
+    if (mitLink) {
+      const link = await sendeAnfrage(`/api/dozent/termine/${abend.id}/aufzeichnung`, {
+        methode: "PUT",
+        rumpf: { link: links[abend.id].trim() || null },
+      });
+      if (!link.ok) {
+        setLaeuft(false);
+        setBlattMeldung({ art: "fehler", text: link.meldung });
+        return;
+      }
     }
-    const n = antwort.daten.gesetzt;
-    setMeldung({ art: "ok", text: `Anwesenheit vom ${abend.tag} gespeichert (${n} ${n === 1 ? "Eintrag" : "Einträge"}).` });
+    let n = 0;
+    if (eintraege.length > 0) {
+      const antwort = await sendeAnfrage<{ gesetzt: number }>("/api/dozent/anwesenheit", {
+        methode: "POST",
+        rumpf: { terminId: abend.id, eintraege },
+      });
+      if (!antwort.ok) {
+        setLaeuft(false);
+        setBlattMeldung({ art: "fehler", text: antwort.meldung });
+        return;
+      }
+      n = antwort.daten.gesetzt;
+    }
+    setLaeuft(false);
+    setMeldung({
+      art: "ok",
+      text: [
+        n > 0 ? `Anwesenheit vom ${abend.tag} gespeichert (${n} ${n === 1 ? "Eintrag" : "Einträge"}).` : null,
+        mitLink ? (links[abend.id].trim() ? "Die Teilnehmer sehen jetzt den Link zur Aufzeichnung." : "Der Link zur Aufzeichnung ist entfernt.") : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    });
     setOffen(false);
     // Eingaben leeren und Server-Stand neu laden gemeinsam als Transition: Die
     // Liste hält den alten Stand, bis die frischen Zahlen da sind.
     startTransition(() => {
+      setLinks((l) => {
+        const rest = { ...l };
+        delete rest[abend.id];
+        return rest;
+      });
       setOverlay((o) => {
         const rest = { ...o };
         delete rest[abend.id];
@@ -218,15 +265,19 @@ export function StundenplanDozent({
           <Abschnitt titel={gruppen.length === 1 ? "Alle Abende" : gruppe.titel} />
           <Gruppe>
             {gruppe.abende.map((abend) => {
-              const kannErfassen = darfErfassen && abend.istVergangen;
+              const kannErfassen = darfErfassen && abend.istVergangen && !abend.faelltAus;
               const inhalt = (
                 <>
                   <span className="min-w-0 flex-1 truncate text-base text-ink lg:text-sm">
                     {abend.tag} · {abend.kurzThema ?? abend.fach ?? "Unterricht"}
                   </span>
-                  {!abend.istVergangen ? (
-                    <span className="shrink-0 text-sm text-ink-2">geplant</span>
-                  ) : ungesichert(gruppe, abend.id) ? (
+                  {abend.faelltAus ? (
+                    <StatusPunkt ton="rot">fällt aus</StatusPunkt>
+                  ) : !abend.istVergangen ? (
+                    <span className="shrink-0 text-sm text-ink-2">
+                      {abend.abgemeldet.length > 0 ? `geplant · ${abend.abgemeldet.length} abgemeldet` : "geplant"}
+                    </span>
+                  ) : ungesichert(gruppe, abend) ? (
                     <StatusPunkt ton="gelb">nicht gesichert</StatusPunkt>
                   ) : abend.gesamt === 0 ? (
                     <StatusPunkt ton="grau">keine Teilnehmer</StatusPunkt>
@@ -270,6 +321,11 @@ export function StundenplanDozent({
           laeuft={laeuft}
           meldung={blattMeldung}
           onSetzen={(teilnahmeId, wert) => setze(aktiv.abend.id, teilnahmeId, wert)}
+          link={links[aktiv.abend.id] ?? aktiv.abend.aufzeichnungLink ?? ""}
+          onLink={(wert) => {
+            setBlattMeldung(null);
+            setLinks((l) => ({ ...l, [aktiv.abend.id]: wert }));
+          }}
           onVorbelegen={(an) => setOhneVorbelegung((o) => ({ ...o, [aktiv.abend.id]: !an }))}
           onSichern={() => speichern(aktiv.gruppe, aktiv.abend)}
           onSchliessen={() => setOffen(false)}
@@ -289,6 +345,8 @@ function ErfassBlatt({
   meldung,
   onSetzen,
   onVorbelegen,
+  link,
+  onLink,
   onSichern,
   onSchliessen,
 }: {
@@ -301,15 +359,24 @@ function ErfassBlatt({
   meldung: Meldung | null;
   onSetzen: (teilnahmeId: string, wert: string) => void;
   onVorbelegen: (an: boolean) => void;
+  link: string;
+  onLink: (wert: string) => void;
   onSichern: () => void;
   onSchliessen: () => void;
 }) {
+  // Die Meldung steht unter der langen Liste — sie muss von selbst ins Bild kommen.
+  const meldungRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (meldung) meldungRef.current?.scrollIntoView({ block: "nearest" });
+  }, [meldung]);
   const gespeichert = gruppe.anwesenheit[abend.id] ?? {};
   const dabei = dabeiAm(gruppe, abend);
   const selbst = new Set(gruppe.selbst[abend.id] ?? []);
-  const ohneEintrag = dabei.filter((t) => !gespeichert[t.teilnahmeId]).length;
+  const leere = dabei.filter((t) => !gespeichert[t.teilnahmeId]);
+  const ohneEintrag = leere.length;
+  const mitAbgemeldeten = leere.some((t) => abend.abgemeldet.includes(t.teilnahmeId));
   const wirksam = (teilnahmeId: string): string | null =>
-    eingaben[teilnahmeId] ?? gespeichert[teilnahmeId] ?? (vorbelegen ? DA : null);
+    eingaben[teilnahmeId] ?? gespeichert[teilnahmeId] ?? (vorbelegen ? vorbelegung(abend, teilnahmeId) : null);
 
   const zaehle = (wert: string | null) => dabei.filter((t) => wirksam(t.teilnahmeId) === wert).length;
   const da = zaehle(DA);
@@ -355,7 +422,9 @@ function ErfassBlatt({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block text-base font-medium text-ink">Alle als anwesend markieren</span>
-                    <span className="block text-sm text-ink-2">Danach nur noch die Fehlenden antippen</span>
+                    <span className="block text-sm text-ink-2">
+                      {mitAbgemeldeten ? "Wer sich abgemeldet hat, steht schon auf „Fehlt“" : "Danach nur noch die Fehlenden antippen"}
+                    </span>
                   </span>
                   <span
                     aria-hidden="true"
@@ -381,6 +450,7 @@ function ErfassBlatt({
               {dabei.map((t) => {
                 const status = wirksam(t.teilnahmeId);
                 const vermerk = [
+                  abend.abgemeldet.includes(t.teilnahmeId) ? "hat sich abgemeldet" : null,
                   selbst.has(t.teilnahmeId) ? "hat sich selbst eingetragen" : null,
                   status && status !== DA && status !== FEHLT ? anwesenheitName(status) : null,
                   status === null ? "noch offen" : null,
@@ -428,7 +498,27 @@ function ErfassBlatt({
               })}
             </Gruppe>
 
-            <MeldungsBox meldung={meldung} className="mt-3" />
+            <div className="mt-5 rounded-xl bg-card px-4 py-3 ring-1 ring-hairline">
+              <label htmlFor={`aufzeichnung-${abend.id}`} className="block text-base font-medium text-ink">
+                Link zur Aufzeichnung (freiwillig)
+              </label>
+              <input
+                id={`aufzeichnung-${abend.id}`}
+                type="url"
+                value={link}
+                placeholder="https://…"
+                onChange={(e) => onLink(e.target.value)}
+                aria-describedby={`aufzeichnung-${abend.id}-hilfe`}
+                className="mt-1.5 h-11 w-full rounded-lg border border-ink-2 bg-card px-3.5 text-base sm:text-sm lg:h-10"
+              />
+              <p id={`aufzeichnung-${abend.id}-hilfe`} className="mt-1.5 text-sm text-ink-2">
+                Aus Teams kopieren. Wer gefehlt hat, kann den Abend damit nacharbeiten.
+              </p>
+            </div>
+
+            <div ref={meldungRef}>
+              <MeldungsBox meldung={meldung} className="mt-3" />
+            </div>
           </>
         )}
       </div>
