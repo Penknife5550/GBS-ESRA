@@ -20,6 +20,7 @@ import {
   pruefeFelddefinition,
   pruefeVeroeffentlichung,
 } from "../src/lib/formular";
+import { pruefeAbschnitt } from "../src/app/anmeldung/schritte";
 import {
   behalteVorhandeneZuordnungen,
   bereinigeOptionenUndZuordnung,
@@ -187,6 +188,28 @@ pruefe(
   "Umlaut vor dem @ wird am Feld „email“ abgewiesen, mit Nennung des Zeichens",
   !umlautEmail.ok && umlautEmail.fehler.some((f) => f.feldCode === "email" && f.meldung.includes("„ü“")),
   umlautEmail,
+);
+// Der Browser prüft je Schritt; mit einer eigenen, nachsichtigeren Regel fiel die
+// Adresse erst beim Absenden auf, sieben Schritte später.
+const imSchritt = (email: string) =>
+  pruefeAbschnitt(
+    {
+      titel: "Person",
+      beschreibung: null,
+      felder: [{ code: "email", typ: "EMAIL", label: "E-Mail", hilfetext: null, platzhalter: null, pflicht: true, optionen: null, istArt9: false, personFeld: "EMAIL" }],
+    },
+    { email },
+    new Set(),
+    false,
+    [],
+  ).email;
+pruefe(
+  "dieselbe Meldung kommt schon vor „Weiter“, gültige Adressen gehen durch",
+  !umlautEmail.ok &&
+    imSchritt("peter+schüler@beispiel.de") === umlautEmail.fehler.find((f) => f.feldCode === "email")?.meldung &&
+    imSchritt("peter+schueler@beispiel.de") === undefined &&
+    imSchritt("info@gemeinde-löhne.de") === undefined,
+  imSchritt("peter+schüler@beispiel.de"),
 );
 
 const unmoeglichesDatum = pruefeAntworten(
@@ -520,7 +543,7 @@ pruefe(
 // nicht — ohne diese Zeile faellt das niemandem auf, weil ein nicht gelaufener
 // Test nun einmal nicht fehlschlaegt. Beim Ergaenzen einer Pruefung gehoert die
 // Zahl mit angehoben.
-const ERWARTET = 66;
+const ERWARTET = 67;
 // `geprueft` steht beim Auswerten der Bedingung noch auf dem Stand VOR dieser
 // Zeile — `pruefe` zaehlt erst im Rumpf hoch. Deshalb hier ausdruecklich um eins
 // vorgegriffen, damit sich die Pruefung selbst mitzaehlt.

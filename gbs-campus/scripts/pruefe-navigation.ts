@@ -17,6 +17,7 @@ import { kalenderTeile, tagKurz, tagLang, uhrzeit } from "../src/lib/datum";
 import {
   DOZENT_NAV,
   EIGENE_DATEN_PFAD,
+  MEINE_DATEN,
   MEIN_UNTERRICHT,
   TEILNEHMER_NAV,
   VERWALTUNG_HAUPT,
@@ -136,6 +137,13 @@ pruefe(
 );
 
 console.log("\n4. Verdrahtung");
+// Mails und Hinweise schicken die Leute zu „Meine Daten“ — dann muss das Menü auch so heißen (Testrückmeldung, T2).
+pruefe(
+  "der Bereich mit den eigenen Daten heißt in jedem Menü „Meine Daten“",
+  [MEINE_DATEN, ...DOZENT_NAV, ...TEILNEHMER_NAV].filter((p) => p.pfad === EIGENE_DATEN_PFAD).map((p) => p.titel).join() ===
+    "Meine Daten,Meine Daten,Meine Daten",
+);
+
 const allePunkte = [...VERWALTUNG_HAUPT, ...VERWALTUNG_WEITERE, MEIN_UNTERRICHT, ...DOZENT_NAV, ...TEILNEHMER_NAV];
 const ohneSeite = allePunkte.filter((p) => !existsSync(join(WURZEL, "src/app", p.pfad, "page.tsx"))).map((p) => p.pfad);
 pruefe("jeder Punkt der Leisten führt auf eine Seite, die es gibt", ohneSeite.length === 0, ohneSeite);
@@ -205,7 +213,7 @@ pruefe(
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 44;
+const ERWARTET = 45;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

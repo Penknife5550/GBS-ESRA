@@ -8,13 +8,13 @@
  *
  * Maßgeblich bleibt die Prüfung auf dem Server (`pruefeAntworten` in
  * lib/formular.ts, die nicht in den Browser darf). Diese hier sagt nur früher
- * und am richtigen Feld, was fehlt — mit denselben Mustern für E-Mail, Telefon
- * und IBAN, damit sie nie strenger ist als der Server.
+ * und am richtigen Feld, was fehlt — mit denselben Regeln für E-Mail, Telefon
+ * und IBAN, damit sie weder strenger noch nachsichtiger ist als der Server.
  */
 
 import { hatEingabe } from "@/lib/anmeldung-antworten";
 import { alsTagesdatum, datum } from "@/lib/datum";
-import { istIbanGueltig } from "@/lib/pruefwerte";
+import { istIbanGueltig, pruefeEmailAdresse } from "@/lib/pruefwerte";
 import type { EinwilligungsAngebot, OeffentlicherAbschnitt, OeffentlichesFeld } from "./oeffentliches-formular";
 
 /** Ein Abschnitt, der erst nach der Art.-9-Einwilligung erscheint. */
@@ -41,8 +41,7 @@ export function wirdAbgefragt(feld: OeffentlichesFeld, art9Erteilt: boolean): bo
   return feld.typ !== "HINWEIS" && (!feld.istArt9 || art9Erteilt);
 }
 
-// Dieselben Muster wie pruefeFeld in lib/formular.ts.
-const EMAIL_MUSTER = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+// Dasselbe Muster wie pruefeFeld in lib/formular.ts.
 const TELEFON_MUSTER = /^[0-9+\-\s()/]{5,30}$/;
 
 function meldungFuer(feld: OeffentlichesFeld, wert: unknown): string | null {
@@ -53,8 +52,9 @@ function meldungFuer(feld: OeffentlichesFeld, wert: unknown): string | null {
     return "Bitte füllen Sie dieses Feld aus.";
   }
   const text = typeof wert === "string" ? wert.trim() : "";
-  if (feld.typ === "EMAIL" && !EMAIL_MUSTER.test(text.toLowerCase())) {
-    return "Bitte geben Sie eine gültige E-Mail-Adresse an.";
+  if (feld.typ === "EMAIL") {
+    const adresse = pruefeEmailAdresse(text);
+    if (!adresse.ok) return adresse.meldung;
   }
   if (feld.typ === "TELEFON" && !TELEFON_MUSTER.test(text)) return "Bitte geben Sie eine gültige Telefonnummer an.";
   if (feld.typ === "IBAN" && !istIbanGueltig(text.replace(/\s+/g, "").toUpperCase())) {

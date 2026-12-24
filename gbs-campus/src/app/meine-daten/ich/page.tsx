@@ -14,8 +14,8 @@ export const metadata = { title: "Meine Daten" };
 export const dynamic = "force-dynamic";
 
 /**
- * „Ich“ — die eigenen Daten (Ziel von „Meine Daten“ im Profil und von „Ich“ in
- * der Leiste unten). Für alle Konten: Teilnehmer, Dozenten und Verwaltung.
+ * „Meine Daten“ — so heißt der Bereich überall: im Kopf, in der Leiste unten, im
+ * Profil und in den Mails (Testrückmeldung vom 23.12.2026, T2). Für alle Konten: Teilnehmer, Dozenten und Verwaltung.
  *
  * Änderbar ist nur, was den Kontakt betrifft (Recht PERSON_BEARBEITEN_EIGENE).
  * Geburtsdatum, Gemeinde, Teilnahmeform und Status stehen nur zum Nachlesen da:
@@ -68,7 +68,7 @@ export default async function IchSeite() {
     : null;
 
   return (
-    <HandySeite titel="Ich">
+    <HandySeite titel="Meine Daten">
       <IchListe
         daten={{
           kopf: {

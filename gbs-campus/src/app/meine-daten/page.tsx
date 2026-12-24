@@ -25,10 +25,10 @@ export const dynamic = "force-dynamic";
  * Die Übersicht des Teilnehmers: zuerst der Kasten „Jetzt dran“ — meist die
  * Frage „Waren Sie am Dienstag da?“ mit zwei Knöpfen —, darunter die Anwesenheit als Ring mit einem Satz, der nächste Abend, Noten und
  * Zeugnisse. Alle Abende mit Selbstbestätigung stehen unter „Abende“, Kontakt,
- * Bank, E-Mail und Passwort unter „Ich“.
+ * Bank, E-Mail und Passwort unter „Meine Daten“.
  *
  * Konten ohne eigene Ausbildung (Verwaltung, Dozenten) haben hier nichts zu
- * sehen — für sie ist „Ich“ die Seite mit den eigenen Daten.
+ * sehen — für sie ist „Meine Daten“ die Seite mit den eigenen Daten.
  */
 export default async function UebersichtSeite() {
   const benutzer = await ladeAngemeldeten();
