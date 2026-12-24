@@ -6,11 +6,14 @@
 
 ## Wo das Projekt steht
 
-> **Neu (24.12.2026): Infomails und Gruppen** — an einen Kurs, alle Schüler, Interessenten oder eine eigene Gruppe
+> **Neu (24.12.2026): Der Dienstagabend** — Abende absagen, verlegen und nachholen, „Ich kann nicht kommen“, Teams-Links;
+> seit dem 24.12.2026 auf `main`. Neun Korrekturen dazu und die Erinnerung „E-Mail fehlt noch“ liegen auf dem Branch
+> `claude/dazzling-dirac-of6kbd`.
+>
+> **24.12.2026: Infomails und Gruppen** — an einen Kurs, alle Schüler, Interessenten oder eine eigene Gruppe
 > schreiben, der Text steht danach in jeder Akte und im Gesamtprotokoll. Dazu Mailtexte je Vorgang in den Einstellungen
 > anpassbar, Absage-Mail bei Ablehnung, Kursnamen änderbar, „Angenommen“ wird von selbst „Aktiv“, frühere Abende zählen bei später Dazugekommenen nicht. Davor: Oberfläche
-> wie im CREDO HR-Portal mit dem „klaren Weg“ und die Testrückmeldung der Schulleitung. Seit dem 24.12.2026 auf `main`; zwei
-> Nachbesserungen zur Testrückmeldung liegen auf dem Branch `claude/dazzling-dirac-of6kbd`.
+> wie im CREDO HR-Portal mit dem „klaren Weg“ und die Testrückmeldung der Schulleitung. Seit dem 24.12.2026 auf `main`.
 >
 > **19.12.2026: Das Portal ist in Betrieb** (laut Projektverantwortlichem). Den Mailversand richtet der
 > Admin unter Einstellungen → E-Mail-Versand ein; die `.env` ist dafür nur noch Rückfall
@@ -30,8 +33,8 @@ ergeben, darunter drei, die den Betrieb komplett lahmlegen konnten, und zwei zur
 kamen vier verbindliche Fachentscheidungen (Anonymisierung auch der Zeugnis-Snapshots; „bin raus“ meldet die Teilnahme ab, nicht die Person; ABSOLVENT ist kein Endzustand; die Gemeindezugehörigkeit bleibt in
 Export und Oberfläche).
 
-**Verifiziert (24.12.2026, Branch `claude/dazzling-dirac-of6kbd`):** 2046 Prüfungen der Fachlogik in 27 Skripten,
-Durchstich 918/918 gegen das gebaute Image, DB-Prüfungen 19 + 18 + 83 + 30 + 36 + 45.
+**Verifiziert (24.12.2026, Branch `claude/dazzling-dirac-of6kbd`):** 2081 Prüfungen der Fachlogik in 27 Skripten,
+Durchstich 922/922 gegen das gebaute Image, DB-Prüfungen 19 + 18 + 83 + 30 + 36 + 70.
 
 **Verifiziert (27.09.2026, spät):** **1341 Prüfungen der Fachlogik in 20 Skripten** grün, Produktionsbuild
 grün, alle 25 Migrationen fehlerfrei, zuletzt mit Docker gegen PostgreSQL 16 (frische Datenbank und

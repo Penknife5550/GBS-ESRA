@@ -423,7 +423,7 @@ function ErfassBlatt({
                   <span className="min-w-0 flex-1">
                     <span className="block text-base font-medium text-ink">Alle als anwesend markieren</span>
                     <span className="block text-sm text-ink-2">
-                      {mitAbgemeldeten ? "Wer sich abgemeldet hat, steht schon auf „Fehlt“" : "Danach nur noch die Fehlenden antippen"}
+                      {mitAbgemeldeten ? "Wer abgemeldet ist, steht schon auf „Fehlt“" : "Danach nur noch die Fehlenden antippen"}
                     </span>
                   </span>
                   <span
@@ -450,7 +450,7 @@ function ErfassBlatt({
               {dabei.map((t) => {
                 const status = wirksam(t.teilnahmeId);
                 const vermerk = [
-                  abend.abgemeldet.includes(t.teilnahmeId) ? "hat sich abgemeldet" : null,
+                  abend.abgemeldet.includes(t.teilnahmeId) ? "ist abgemeldet" : null,
                   selbst.has(t.teilnahmeId) ? "hat sich selbst eingetragen" : null,
                   status && status !== DA && status !== FEHLT ? anwesenheitName(status) : null,
                   status === null ? "noch offen" : null,

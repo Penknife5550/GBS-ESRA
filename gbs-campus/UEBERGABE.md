@@ -13,11 +13,35 @@ Fachliche Fragen beantwortet [`../1_Bauplan.html`](../1_Bauplan.html), technisch
 
 ---
 
-## Neuester Stand (24.12.2026, abends): Der Dienstagabend
+## Neuester Stand (24.12.2026, spätabends): Der Dienstagabend, nachgebessert
+
+Beim zweiten Durchgehen des Codes fanden sich neun Fehler rund um geänderte Abende. Alle sind behoben. Dazu kommt auf Wunsch des
+Projektverantwortlichen die Erinnerung an eine nicht verschickte E-Mail (E-47 im Bauplan). Auf dem Branch
+`claude/dazzling-dirac-of6kbd`; Merge und Deploy stehen aus.
+
+| Was | Jetzt |
+|---|---|
+| Zweite Verlegung | Portal und E-Mail nennen den Tag, mit dem alle rechnen, nicht mehr nur den allerersten |
+| Nur eine Einheit geändert | Portal und E-Mail nennen das Fach und was wie geplant stattfindet |
+| Nachholen | Schlägt keinen abgesagten Tag mehr vor. Hängt schon Anwesenheit am ausgefallenen Abend, fragt das Portal, löscht sie und holt nach |
+| Verlegen einzelner Einheiten | Der Beginn folgt der ersten angekreuzten Einheit |
+| Überschneidung | Zwei Einheiten zur selben Zeit gehen nicht mehr, auch nicht mit verschiedenem Beginn. Das Ende einer Einheit lässt sich dafür ändern (Einheit → „Ende“) |
+| Abmeldungen | Bleiben bei einer neuen Uhrzeit. Bei einem neuen Tag sagt das Blatt, wie viele entfallen, die E-Mail auch |
+| Jemanden abmelden | Unterricht → „…“ am Abend oder in der Einheit: für alle, die anrufen |
+| Noten | Fallen alle Abende eines Fachs aus, bleiben schon eingetragene Noten sichtbar und änderbar |
+| E-Mail fehlt noch | „Heute“ und Unterricht erinnern an jede Absage oder Verlegung ohne E-Mail, bis sie an alle Teilnehmer geht oder jemand „Keine E-Mail nötig“ drückt |
+
+Aufbau und Regeln im [README](README.md), „Der Dienstagabend“. **Eine Migration** (`20261224140000_abende_mitteilung`), nur
+ergänzend. Schon geänderte Abende gelten danach als mitgeteilt; erinnert wird erst an neue Änderungen.
+
+**Geprüft:** `npm run pruefen` **2081 in 27 Skripten**, `pruefen:db` 19 + 18 + 83 + 30 + 36 + 70, Image-Build, Durchstich
+**922/922**. Dazu im Browser durchgespielt, 1280 und 390 px. Nicht geprüft: echte Teams-Links und ein echter Mailserver.
+
+## Stand 24.12.2026, abends: Der Dienstagabend
 
 Auftrag des Projektverantwortlichen vom 24.12.: absagen, verlegen, nachholen, Ferien überspringen, „Ich kann nicht
-kommen“ und Teams-Links (E-41 bis E-46 im Bauplan, davon E-45 und E-46 offen). Auf dem Branch
-`claude/dazzling-dirac-of6kbd`; Merge und Deploy stehen aus.
+kommen“ und Teams-Links (E-41 bis E-46 im Bauplan, davon E-45 und E-46 offen). Seit dem 24.12.2026 auf `main`
+([Pull Request #5](https://github.com/Penknife5550/GBS-ESRA/pull/5)).
 
 | Was | Wo |
 |---|---|
@@ -87,7 +111,7 @@ Dazu im Browser durchgespielt, 1280 und 390 px, als Schulleitung, Verwaltung, Ad
 - Reine Textmails, keine Anhänge.
 - „Verschickt“ heißt, der Mailserver hat angenommen. Rückläufer landen im Postfach der Schule, das Portal liest sie nicht.
 - Automatische Mails stehen ohne Text in der Akte (Anmeldelinks), nur mit Betreff und Zeitpunkt.
-- [`../12_Datenmodell.html`](../12_Datenmodell.html) zeigt den Stand mit 26 Migrationen; inzwischen sind es 30. Neu erzeugen.
+- [`../12_Datenmodell.html`](../12_Datenmodell.html) zeigt den Stand mit 26 Migrationen; inzwischen sind es 31. Neu erzeugen.
 
 ## Stand 24.12.2026, vormittags: Mailtexte in den Einstellungen und fünf Entscheidungen
 
@@ -524,7 +548,7 @@ rotes Prüfskript bricht ihn also ab.
 bash scripts/durchstich.sh > /tmp/durchstich.log 2>&1; echo "Exit: $?"
 ```
 
-Soll: **918 Prüfungen, 0 fehlgeschlagen** (seit 24.12.2026; davor 910, 899, 885, 884, 880, 850, 787 und 766). Abschnitt 52 braucht
+Soll: **922 Prüfungen, 0 fehlgeschlagen** (seit 24.12.2026; davor 918, 910, 899, 885, 884, 880, 850, 787 und 766). Abschnitt 52 braucht
 zusätzlich das Image `axllent/mailpit:v1.35.1` und freie Ports 2525, 18025 und 3103. Voraussetzungen: die Dev-Datenbank auf Port 5434 **ohne eigene
 Zeitzone** (sie rechnet in UTC wie die Produktion; Abschnitt 0 prüft das zusammen mit der Container-Zeitzone
 und legt alle Daten relativ zum heutigen Berliner Kalendertag an) und das Image `gbs-campus-test:local`.
@@ -1044,12 +1068,12 @@ ins Image wandert).
 | quote-schueler | 53 | mailversand | 168 |
 | leistung | 67 | navigation | 45 |
 | zeugnis | 195 | heute | 67 |
-| selbstbestaetigung | 15 | klarer-weg | 133 |
+| selbstbestaetigung | 15 | klarer-weg | 134 |
 | mail-vorlagen | 58 | infomails | 52 |
-| abend-aenderung | 71 | | |
-| | | **`npm run pruefen` gesamt** | **2046 in 27 Skripten** |
-| | | `npm run pruefen:db` (einstellungen + auskunft-db + mailversand-db + mail-vorlagen-db + infomails-db + abend-aenderung-db) | 19 + 18 + 83 + 30 + 36 + 45 |
-| | | `bash scripts/durchstich.sh` | **918** |
+| abend-aenderung | 105 | | |
+| | | **`npm run pruefen` gesamt** | **2081 in 27 Skripten** |
+| | | `npm run pruefen:db` (einstellungen + auskunft-db + mailversand-db + mail-vorlagen-db + infomails-db + abend-aenderung-db) | 19 + 18 + 83 + 30 + 36 + 70 |
+| | | `bash scripts/durchstich.sh` | **922** |
 
 `pruefe-stundenplan.ts` muss in Europe/Berlin laufen (Abschnitt 8 prüft feste UTC-Zeitpunkte über die
 Zeitumstellung) und wird in UTC absichtlich rot; `pruefe-alle.ts` setzt die Zeitzone je Skript selbst. Jedes
@@ -1182,10 +1206,10 @@ eine eigene Soll-Zahl. Seit Code-Review 4 führt schon `docker build --target bu
 docker build -t gbs-campus-test:local . > /tmp/build.log 2>&1 && bash scripts/durchstich.sh
 ```
 
-Soll (Stand 24.12.2026): **918 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
+Soll (Stand 24.12.2026): **922 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
 (`docker start gbs-campus-db-dev`, ohne eigene Zeitzone, also UTC) und legt sich darin eine eigene Datenbank
 `gbs_durchstich` an. Für den Mailversand (Abschnitt 52) startet er Mailpit (`axllent/mailpit:v1.35.1`). Auch
-er zählt gegen eine Soll-Zahl (`SOLL=918` am Skriptende) — beim Ergänzen einer
+er zählt gegen eine Soll-Zahl (`SOLL=922` am Skriptende) — beim Ergänzen einer
 Prüfung mit anheben. Seit M19 ist er kalenderunabhängig und läuft an jedem Tag gleich.
 
 Drei Prüfungen sind maschinenabhängig und können auf einer belasteten Maschine ausschlagen: die

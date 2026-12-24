@@ -15,10 +15,17 @@ import { Prisma } from "@prisma/client";
 import {
   abrechnungsSperre,
   aenderungsMail,
+  belegtText,
+  eintraegeFrage,
   type MailEinheit,
+  merkeBekannt,
+  type MitgeteilterStand,
+  offeneMitteilungen,
+  type OffeneMitteilung,
   pruefeTag,
   SCHON_ERFASST,
   tagDeutsch,
+  ueberschneidet,
   verschiebe,
 } from "@/lib/abend-aenderung";
 import { protokolliere } from "@/lib/audit";
@@ -28,6 +35,7 @@ import { prisma } from "@/lib/db";
 import { alsTagText } from "@/lib/semester";
 import { terminVergangen } from "@/lib/selbstbestaetigung";
 import { terminZaehlt } from "@/lib/stundenplan";
+import { PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
 import { TERMIN_FINDET_STATT } from "@/lib/termin-filter";
 
 /** Fachliches Nein mit fertigem Satz; die Route antwortet mit `status`. */
@@ -37,7 +45,6 @@ export type AenderungErgebnis = { nein: Nein } | { geaendert: number; semesterEn
 const nein = (status: Nein["status"], meldung: string, feld?: string): { nein: Nein } => ({ nein: { status, meldung, feld } });
 
 const EINHEIT_FEHLT = "Diesen Abend gibt es nicht mehr. Bitte laden Sie die Seite neu.";
-const BELEGT = "Zu dieser Zeit liegt in diesem Semester schon eine andere Einheit.";
 
 type Tx = Prisma.TransactionClient;
 
@@ -67,7 +74,10 @@ async function sperreEinheiten(tx: Tx, terminIds: string[]) {
       beginn: true,
       ende: true,
       verlegtVon: true,
+      zuletztVon: true,
       abgesagtAm: true,
+      bekanntBeginn: true,
+      bekanntAbgesagt: true,
       abrechnungPosten: { select: { abrechnung: { select: { status: true } } } },
       _count: { select: { anwesenheiten: true } },
     },
@@ -80,14 +90,49 @@ async function sperreEinheiten(tx: Tx, terminIds: string[]) {
   return { einheiten };
 }
 
-/** Liegt zu genau dieser Zeit schon eine andere Einheit des Semesters, die stattfindet? */
-async function istBelegt(tx: Tx, semesterId: string, zeiten: Date[], ausser: string[]): Promise<boolean> {
-  return (
-    (await tx.unterrichtstermin.count({
-      where: { semesterId, beginn: { in: zeiten }, id: { notIn: ausser }, ...TERMIN_FINDET_STATT },
-    })) > 0
-  );
+/** Meldung, wenn eine der `zeiten` in eine andere stattfindende Einheit des Semesters fällt, sonst null. */
+async function belegtVon(
+  tx: Tx,
+  semesterId: string,
+  zeiten: { beginn: Date; ende: Date | null }[],
+  ausser: string[],
+): Promise<string | null> {
+  const beginne = zeiten.map((z) => z.beginn.getTime());
+  // Eine Einheit geht nie über Mitternacht — ein Tag davor und danach genügt.
+  const rundum = await tx.unterrichtstermin.findMany({
+    where: {
+      semesterId,
+      beginn: { gt: new Date(Math.min(...beginne) - TAG_MS), lt: new Date(Math.max(...beginne) + TAG_MS) },
+      id: { notIn: ausser },
+      ...TERMIN_FINDET_STATT,
+    },
+    orderBy: { beginn: "asc" },
+    select: { beginn: true, ende: true, kurseinheit: { select: { fach: { select: { bezeichnung: true } } } } },
+  });
+  const andere = rundum.find((r) => zeiten.some((z) => ueberschneidet(r, z)));
+  return andere ? belegtText({ ...andere, fach: andere.kurseinheit?.fach.bezeichnung ?? null }) : null;
 }
+
+/**
+ * Neues Ende einer Einheit am selben Tag, geprüft: nach dem Beginn und nicht in
+ * die nächste Einheit hinein. Das Ende ist frei von allem, was am Datum hängt
+ * (Honorar, Anwesenheit); den Beginn ändert nur `verlegeAbend`.
+ */
+export async function pruefeEnde(tx: Tx, terminId: string, bis: string): Promise<{ nein: Nein } | { ende: Date }> {
+  const termin = await tx.unterrichtstermin.findUnique({ where: { id: terminId }, select: { semesterId: true, beginn: true, abgesagtAm: true } });
+  if (!termin) return nein(404, "Diesen Termin gibt es nicht.");
+  const ende = berlinerZeitpunkt(berlinerTag(termin.beginn), bis);
+  if (!ende || ende <= termin.beginn) return nein(400, "Das Ende muss nach dem Beginn liegen.", "bis");
+  const belegt = termin.abgesagtAm ? null : await belegtVon(tx, termin.semesterId, [{ beginn: termin.beginn, ende }], [terminId]);
+  return belegt ? nein(409, belegt, "bis") : { ende };
+}
+
+/** Gibt es jemanden, dem man eine Änderung mitteilen müsste? Beim Planen eines leeren Semesters nicht. */
+async function hatTeilnehmer(tx: Tx, semesterId: string): Promise<boolean> {
+  return (await tx.teilnahme.count({ where: { semesterId, ...TEILNAHME_ZAEHLT, person: PERSON_ZAEHLT_AKTIV } })) > 0;
+}
+
+const NICHTS_OFFEN = { bekanntBeginn: null, bekanntAbgesagt: false };
 
 // ---------------------------------------------------------------------------
 // Absagen und zurücknehmen
@@ -111,10 +156,19 @@ export async function sageAbendAb(e: {
       const sperre = abrechnungsSperre(einheit.abrechnungPosten?.abrechnung.status ?? null);
       if (sperre) return nein(409, sperre);
     }
-    const ids = gesperrt.einheiten.map((x) => x.id);
-    await tx.unterrichtstermin.updateMany({ where: { id: { in: ids } }, data: { aenderungHinweis: e.hinweis } });
-    await tx.unterrichtstermin.updateMany({ where: { id: { in: ids }, abgesagtAm: null }, data: { abgesagtAm: new Date() } });
-    return { ids, tag: berlinerTag(gesperrt.einheiten[0].beginn) };
+    const { einheiten } = gesperrt;
+    const offen = await hatTeilnehmer(tx, einheiten[0].semesterId);
+    for (const x of einheiten) {
+      await tx.unterrichtstermin.update({
+        where: { id: x.id },
+        data: {
+          abgesagtAm: x.abgesagtAm ?? new Date(),
+          aenderungHinweis: e.hinweis,
+          ...(offen ? merkeBekannt(x, { beginn: x.beginn, abgesagt: true }) : NICHTS_OFFEN),
+        },
+      });
+    }
+    return { ids: einheiten.map((x) => x.id), tag: berlinerTag(einheiten[0].beginn) };
   });
   if ("nein" in ergebnis) return ergebnis;
 
@@ -138,8 +192,19 @@ export async function nimmAbsageZurueck(e: { terminIds: string[]; akteurId: stri
     const abgesagte = gesperrt.einheiten.filter((x) => x.abgesagtAm);
     if (abgesagte.length === 0) return nein(409, "Dieser Abend ist nicht abgesagt.");
     const ids = abgesagte.map((x) => x.id);
-    if (await istBelegt(tx, abgesagte[0].semesterId, abgesagte.map((x) => x.beginn), ids)) return nein(409, BELEGT);
-    await tx.unterrichtstermin.updateMany({ where: { id: { in: ids } }, data: { abgesagtAm: null, aenderungHinweis: null } });
+    const belegt = await belegtVon(tx, abgesagte[0].semesterId, abgesagte, ids);
+    if (belegt) return nein(409, belegt);
+    const offen = await hatTeilnehmer(tx, abgesagte[0].semesterId);
+    for (const x of abgesagte) {
+      await tx.unterrichtstermin.update({
+        where: { id: x.id },
+        data: {
+          abgesagtAm: null,
+          aenderungHinweis: null,
+          ...(offen ? merkeBekannt(x, { beginn: x.beginn, abgesagt: false }) : NICHTS_OFFEN),
+        },
+      });
+    }
     return { ids, tag: berlinerTag(abgesagte[0].beginn) };
   });
   if ("nein" in ergebnis) return ergebnis;
@@ -162,14 +227,20 @@ export async function nimmAbsageZurueck(e: { terminIds: string[]; akteurId: stri
 /**
  * Verlegt einen Abend auf einen anderen Tag oder eine andere Uhrzeit; ein
  * abgesagter findet damit wieder statt (nachholen). Abmeldungen galten dem alten
- * Termin und werden gelöscht. Liegt der neue Tag nach dem Semesterende, wird das
- * Semester bis dahin verlängert (die Oberfläche kündigt es an).
+ * Tag: Sie bleiben bei einer neuen Uhrzeit und entfallen bei einem neuen Tag (das
+ * Blatt und die E-Mail sagen es). Liegt der neue Tag nach dem Semesterende, wird
+ * das Semester bis dahin verlängert (die Oberfläche kündigt es an).
+ *
+ * Hängt an einem abgesagten Abend schon Anwesenheit, hat ihn trotzdem niemand
+ * besucht: Mit `eintraegeLoeschen` verschwinden diese Einträge, sonst wird
+ * nachgefragt. An einem Abend, der stattgefunden hat, geht es nie.
  */
 export async function verlegeAbend(e: {
   terminIds: string[];
   tag: string;
   beginn: string;
   hinweis: string | null;
+  eintraegeLoeschen?: boolean;
   akteurId: string;
   headers: Headers;
 }): Promise<AenderungErgebnis> {
@@ -188,28 +259,47 @@ export async function verlegeAbend(e: {
       const sperre = abrechnungsSperre(einheit.abrechnungPosten?.abrechnung.status ?? null);
       if (sperre) return nein(409, sperre);
     }
-    if (einheiten.some((x) => x._count.anwesenheiten > 0)) return nein(409, SCHON_ERFASST);
+    if (einheiten.some((x) => !x.abgesagtAm && x._count.anwesenheiten > 0)) return nein(409, SCHON_ERFASST);
+    const eintraege = einheiten.reduce((summe, x) => summe + x._count.anwesenheiten, 0);
+    if (eintraege > 0 && !e.eintraegeLoeschen) return nein(409, `${eintraegeFrage(eintraege)} Bitte bestätigen Sie das.`, "eintraege");
 
     const pruefung = pruefeTag(e.tag, semester);
     if ("fehler" in pruefung) return nein(400, pruefung.fehler, "tag");
 
     const neu = verschiebe(einheiten, zeitpunkt);
     if (neu.some((n) => berlinerTag(n.beginn) !== e.tag)) return nein(400, "Bitte eine frühere Uhrzeit wählen: Der Abend ginge über Mitternacht.", "beginn");
-    const unveraendert = neu.every((n, i) => n.beginn.getTime() === einheiten[i].beginn.getTime() && !einheiten[i].abgesagtAm);
-    if (unveraendert) return nein(400, "Der Abend liegt schon auf diesem Termin.", "tag");
+    if (neu[0].beginn.getTime() === einheiten[0].beginn.getTime()) {
+      return einheiten.some((x) => x.abgesagtAm)
+        ? nein(400, "Das ist der abgesagte Termin selbst. Soll der Abend dann doch stattfinden, wählen Sie „Findet doch statt“.", "tag")
+        : nein(400, "Der Abend liegt schon auf diesem Termin.", "tag");
+    }
     const ids = einheiten.map((x) => x.id);
-    if (await istBelegt(tx, semesterId, neu.map((n) => n.beginn), ids)) return nein(409, BELEGT, "tag");
+    const belegt = await belegtVon(tx, semesterId, neu, ids);
+    if (belegt) return nein(409, belegt, "tag");
 
-    for (const n of neu) {
+    const offen = await hatTeilnehmer(tx, semesterId);
+    for (const [i, n] of neu.entries()) {
+      const bekannt = merkeBekannt(einheiten[i], { beginn: n.beginn, abgesagt: false });
       await tx.unterrichtstermin.update({
         where: { id: n.id },
-        data: { beginn: n.beginn, ende: n.ende, verlegtVon: n.verlegtVon, abgesagtAm: null, aenderungHinweis: e.hinweis },
+        data: {
+          beginn: n.beginn,
+          ende: n.ende,
+          verlegtVon: n.verlegtVon,
+          // Zurück auf den Termin, den alle kennen: Das Dazwischen hat niemand mitgeteilt bekommen.
+          zuletztVon: bekannt.bekanntBeginn ? n.zuletztVon : null,
+          abgesagtAm: null,
+          aenderungHinweis: e.hinweis,
+          ...(offen ? bekannt : NICHTS_OFFEN),
+        },
       });
     }
-    await tx.abendAbmeldung.deleteMany({ where: { terminId: { in: ids } } });
+    if (eintraege > 0) await tx.anwesenheit.deleteMany({ where: { terminId: { in: ids } } });
+    if (berlinerTag(einheiten[0].beginn) !== e.tag) await tx.abendAbmeldung.deleteMany({ where: { terminId: { in: ids } } });
     if (pruefung.verlaengert) await verlaengere(tx, semesterId, e.tag);
     return {
       ids,
+      eintraege,
       vorher: einheiten[0].beginn,
       nachher: neu[0].beginn,
       semesterVorher: semester.ende,
@@ -224,7 +314,12 @@ export async function verlegeAbend(e: {
     objektId: ergebnis.ids[0],
     akteurId: e.akteurId,
     vorher: { beginn: ergebnis.vorher },
-    nachher: { beginn: ergebnis.nachher, einheiten: ergebnis.ids.length, mitHinweis: e.hinweis !== null },
+    nachher: {
+      beginn: ergebnis.nachher,
+      einheiten: ergebnis.ids.length,
+      mitHinweis: e.hinweis !== null,
+      ...(ergebnis.eintraege > 0 ? { geloeschteAnwesenheiten: ergebnis.eintraege } : {}),
+    },
     headers: e.headers,
   });
   await protokolliereVerlaengerung(semesterId, ergebnis.semesterVorher, ergebnis.semesterEndeNeu, e);
@@ -254,61 +349,122 @@ async function protokolliereVerlaengerung(
 }
 
 // ---------------------------------------------------------------------------
-// Die vorbereitete E-Mail
+// Die vorbereitete E-Mail und die Erinnerung daran
 // ---------------------------------------------------------------------------
 
-/**
- * Betreff, Text und die betroffenen Dozenten zu einem abgesagten oder verlegten
- * Abend — für `/verwaltung/emails/neu?abend=…`. null, wenn es nichts zu sagen gibt.
- */
-export async function ladeAenderungsMail(
-  terminId: string,
-  absender: string,
-  jetzt: Date,
-): Promise<{ betreff: string; text: string; dozentIds: string[] } | null> {
-  if (!UUID.test(terminId)) return null;
-  const termin = await prisma.unterrichtstermin.findUnique({
-    where: { id: terminId },
-    select: { semesterId: true, beginn: true, abgesagtAm: true, verlegtVon: true },
-  });
-  if (!termin || (!termin.abgesagtAm && !termin.verlegtVon)) return null;
+const MAIL_SELECT = {
+  id: true,
+  beginn: true,
+  ende: true,
+  abgesagtAm: true,
+  verlegtVon: true,
+  zuletztVon: true,
+  bekanntBeginn: true,
+  bekanntAbgesagt: true,
+  aenderungHinweis: true,
+  dozentId: true,
+  kurseinheit: { select: { fach: { select: { bezeichnung: true } } } },
+} satisfies Prisma.UnterrichtsterminSelect;
 
-  const alle = await prisma.unterrichtstermin.findMany({
-    // Alle Abende: Die abgesagten sind der Anlass, die übrigen stehen daneben.
-    where: { semesterId: termin.semesterId },
-    orderBy: { beginn: "asc" },
-    select: {
-      beginn: true,
-      ende: true,
-      verlegtVon: true,
-      abgesagtAm: true,
-      aenderungHinweis: true,
-      dozentId: true,
-      kurseinheit: { select: { fach: { select: { bezeichnung: true } } } },
-    },
+type MailZeile = Prisma.UnterrichtsterminGetPayload<{ select: typeof MAIL_SELECT }>;
+
+function alsMailEinheit({ kurseinheit, ...t }: MailZeile): MailEinheit & { dozentId: string | null } {
+  return { ...t, fach: kurseinheit?.fach.bezeichnung ?? null };
+}
+
+/** Alle Einheiten eines Semesters, auch die abgesagten: Sie sind der Anlass, die übrigen stehen daneben. */
+async function ladeMailEinheiten(semesterId: string) {
+  const zeilen = await prisma.unterrichtstermin.findMany({ where: { semesterId }, orderBy: { beginn: "asc" }, select: MAIL_SELECT });
+  return zeilen.map(alsMailEinheit);
+}
+
+export type AenderungsEntwurf = {
+  betreff: string;
+  text: string;
+  /** Wer an dem Abend unterrichtet, muss es auch wissen. */
+  dozentIds: string[];
+  /** Geht mit dem Senden zurück an den Server und schließt die Erinnerung (`schliesseMitteilung`). */
+  stand: MitgeteilterStand[];
+  /** Fehlt die E-Mail noch? Nein heißt: Sie wird noch einmal geschickt. */
+  offen: boolean;
+};
+
+/**
+ * Betreff, Text und die betroffenen Dozenten zu einem geänderten Abend — für
+ * `/verwaltung/emails/neu?abend=…`. null, wenn es nichts zu sagen gibt.
+ */
+export async function ladeAenderungsMail(terminId: string, absender: string, jetzt: Date): Promise<AenderungsEntwurf | null> {
+  if (!UUID.test(terminId)) return null;
+  const termin = await prisma.unterrichtstermin.findUnique({ where: { id: terminId }, select: { semesterId: true } });
+  if (!termin) return null;
+  const alle = await ladeMailEinheiten(termin.semesterId);
+  const mail = aenderungsMail({ alle, terminId, absender, jetzt });
+  if (!mail) return null;
+  const betroffen = alle.filter((t) => mail.betroffen.includes(t.id));
+  return {
+    betreff: mail.betreff,
+    text: mail.text,
+    stand: mail.stand,
+    dozentIds: [...new Set(betroffen.flatMap((t) => t.dozentId ?? []))],
+    offen: betroffen.some((t) => t.bekanntBeginn !== null),
+  };
+}
+
+/**
+ * Absagen und Verlegungen, von denen die Teilnehmer noch nichts per E-Mail wissen —
+ * über alle Semester, das nächstliegende zuerst. Für die Aufgabe auf „Heute“.
+ */
+export async function ladeOffeneMitteilungen(jetzt: Date): Promise<(OffeneMitteilung & { semesterId: string })[]> {
+  const semester = await prisma.semester.findMany({
+    where: { termine: { some: { bekanntBeginn: { not: null }, OR: [{ beginn: { gt: jetzt } }, { bekanntBeginn: { gt: jetzt } }] } } },
+    orderBy: { start: "asc" },
+    select: { id: true },
   });
-  const tag = berlinerTag(termin.beginn);
-  const amTag = alle.filter((t) => berlinerTag(t.beginn) === tag);
-  const gehoertDazu = (t: (typeof alle)[number]) =>
-    termin.abgesagtAm
-      ? t.abgesagtAm !== null
-      : t.abgesagtAm === null && t.verlegtVon !== null && berlinerTag(t.verlegtVon) === berlinerTag(termin.verlegtVon as Date);
-  const form = (t: (typeof alle)[number]): MailEinheit => ({
-    beginn: t.beginn,
-    ende: t.ende,
-    fach: t.kurseinheit?.fach.bezeichnung ?? null,
-    verlegtVon: t.verlegtVon,
-    abgesagt: t.abgesagtAm !== null,
-    hinweis: t.aenderungHinweis,
+  const je = await Promise.all(
+    semester.map(async ({ id }) => offeneMitteilungen(await ladeMailEinheiten(id), jetzt).map((o) => ({ ...o, semesterId: id }))),
+  );
+  return je.flat();
+}
+
+/**
+ * Vermerkt, dass die Teilnehmer den genannten Stand kennen. Hat ihn inzwischen
+ * jemand geändert, bleibt die Erinnerung: Die E-Mail nannte dann einen alten.
+ */
+export async function schliesseMitteilung(tx: Tx, stand: readonly MitgeteilterStand[]): Promise<string[]> {
+  const geschlossen: string[] = [];
+  for (const s of stand) {
+    const { count } = await tx.unterrichtstermin.updateMany({
+      where: { id: s.id, beginn: new Date(s.beginn), abgesagtAm: s.abgesagt ? { not: null } : null, bekanntBeginn: { not: null } },
+      data: NICHTS_OFFEN,
+    });
+    if (count > 0) geschlossen.push(s.id);
+  }
+  return geschlossen;
+}
+
+/** „Keine E-Mail nötig“: Es wissen schon alle, etwa weil es am Abend davor gesagt wurde. */
+export async function mitteilungNichtNoetig(e: { stand: MitgeteilterStand[]; akteurId: string; headers: Headers }): Promise<{ geschlossen: number }> {
+  const geschlossen = await prisma.$transaction((tx) => schliesseMitteilung(tx, e.stand));
+  if (geschlossen.length > 0) {
+    await protokolliere({
+      aktion: "ABEND_MITTEILUNG_NICHT_NOETIG",
+      objektTyp: "Unterrichtstermin",
+      objektId: geschlossen[0],
+      akteurId: e.akteurId,
+      nachher: { einheiten: geschlossen.length },
+      headers: e.headers,
+    });
+  }
+  return { geschlossen: geschlossen.length };
+}
+
+/** Gehen Betreff und Text an alle, die sie angehen? Sonst wüsste es ein Teil der Teilnehmer weiter nicht. */
+export async function erreichtAlleTeilnehmer(tx: Tx, terminId: string, personIds: ReadonlySet<string>): Promise<boolean> {
+  const teilnahmen = await tx.teilnahme.findMany({
+    where: { semester: { termine: { some: { id: terminId } } }, ...TEILNAHME_ZAEHLT, person: PERSON_ZAEHLT_AKTIV },
+    select: { personId: true },
   });
-  const betroffen = amTag.filter(gehoertDazu);
-  const mail = aenderungsMail({
-    betroffen: betroffen.map(form),
-    bleiben: amTag.filter((t) => !gehoertDazu(t) && !t.abgesagtAm).map(form),
-    naechsterAbend: alle.find((t) => !t.abgesagtAm && t.beginn > jetzt && berlinerTag(t.beginn) > tag)?.beginn ?? null,
-    absender,
-  });
-  return mail && { ...mail, dozentIds: [...new Set(betroffen.flatMap((t) => t.dozentId ?? []))] };
+  return teilnahmen.every((t) => personIds.has(t.personId));
 }
 
 // ---------------------------------------------------------------------------
@@ -337,7 +493,8 @@ export async function legeEinheitAn(e: {
     if (!semester) return nein(404, "Dieses Semester gibt es nicht.");
     const pruefung = pruefeTag(e.tag, semester);
     if ("fehler" in pruefung) return nein(400, pruefung.fehler, "tag");
-    if (await istBelegt(tx, e.semesterId, [beginn], [])) return nein(409, BELEGT, "von");
+    const belegt = await belegtVon(tx, e.semesterId, [{ beginn, ende }], []);
+    if (belegt) return nein(409, belegt, "von");
 
     const angelegt = await tx.unterrichtstermin.create({
       data: {
@@ -381,18 +538,50 @@ export async function legeEinheitAn(e: {
  * soll aber nach einer Frist verschwinden (Aufräumlauf). Wann sie kam, steht bis
  * dahin in `erstelltAm`.
  */
-export async function setzeAbmeldung(personId: string, terminId: string, kommt: boolean, jetzt: Date): Promise<{ nein: Nein } | { abgemeldet: boolean }> {
+export async function setzeAbmeldung(personId: string, terminId: string, kommt: boolean, jetzt: Date): Promise<AbmeldungErgebnis> {
+  return aendereAbmeldung(terminId, kommt, jetzt, {
+    teilnahme: (semesterId) => prisma.teilnahme.findUnique({ where: { personId_semesterId: { personId, semesterId } }, select: ABMELDE_SELECT }),
+    fremd: "Dieser Abend gehört nicht zu einem Ihrer Semester.",
+    abgesagt: "Dieser Abend fällt aus. Sie brauchen sich nicht abzumelden.",
+    begonnen: "Der Abend hat schon begonnen. Bitte wenden Sie sich an die Schule.",
+  });
+}
+
+/**
+ * Dasselbe durch die Schule, wenn jemand anruft statt sich im Portal abzumelden.
+ * Es entsteht dieselbe Abmeldung: Der Teilnehmer sieht sie und kann sie zurücknehmen.
+ */
+export async function setzeAbmeldungDurchSchule(teilnahmeId: string, terminId: string, kommt: boolean, jetzt: Date): Promise<AbmeldungErgebnis> {
+  return aendereAbmeldung(terminId, kommt, jetzt, {
+    teilnahme: (semesterId) =>
+      prisma.teilnahme.findFirst({ where: { id: teilnahmeId, semesterId, person: PERSON_ZAEHLT_AKTIV }, select: ABMELDE_SELECT }),
+    fremd: "Diese Person gehört an dem Abend nicht zum Semester.",
+    abgesagt: "Dieser Abend fällt aus, eine Abmeldung ist nicht nötig.",
+    begonnen: "Der Abend hat schon begonnen. Bitte erfassen Sie die Anwesenheit.",
+  });
+}
+
+export type AbmeldungErgebnis = { nein: Nein } | { abgemeldet: boolean };
+
+const ABMELDE_SELECT = { id: true, abgemeldetAm: true, dabeiAb: true } satisfies Prisma.TeilnahmeSelect;
+
+async function aendereAbmeldung(
+  terminId: string,
+  kommt: boolean,
+  jetzt: Date,
+  wer: {
+    teilnahme: (semesterId: string) => Promise<Prisma.TeilnahmeGetPayload<{ select: typeof ABMELDE_SELECT }> | null>;
+    fremd: string;
+    abgesagt: string;
+    begonnen: string;
+  },
+): Promise<AbmeldungErgebnis> {
   const termin = await prisma.unterrichtstermin.findUnique({ where: { id: terminId }, select: { semesterId: true, beginn: true, abgesagtAm: true } });
   if (!termin) return nein(404, "Diesen Abend gibt es nicht.");
-  if (termin.abgesagtAm) return nein(409, "Dieser Abend fällt aus. Sie brauchen sich nicht abzumelden.");
+  if (termin.abgesagtAm) return nein(409, wer.abgesagt);
 
-  const teilnahme = await prisma.teilnahme.findUnique({
-    where: { personId_semesterId: { personId, semesterId: termin.semesterId } },
-    select: { id: true, abgemeldetAm: true, dabeiAb: true },
-  });
-  if (!teilnahme || teilnahme.abgemeldetAm || !terminZaehlt(termin.beginn, teilnahme.dabeiAb)) {
-    return nein(404, "Dieser Abend gehört nicht zu einem Ihrer Semester.");
-  }
+  const teilnahme = await wer.teilnahme(termin.semesterId);
+  if (!teilnahme || teilnahme.abgemeldetAm || !terminZaehlt(termin.beginn, teilnahme.dabeiAb)) return nein(404, wer.fremd);
 
   const tag = berlinerTag(termin.beginn);
   const rundum = await prisma.unterrichtstermin.findMany({
@@ -404,7 +593,7 @@ export async function setzeAbmeldung(personId: string, terminId: string, kommt: 
     select: { id: true, beginn: true },
   });
   const offen = rundum.filter((t) => berlinerTag(t.beginn) === tag && !terminVergangen(t.beginn, jetzt)).map((t) => t.id);
-  if (offen.length === 0) return nein(409, "Der Abend hat schon begonnen. Bitte wenden Sie sich an die Schule.");
+  if (offen.length === 0) return nein(409, wer.begonnen);
 
   if (kommt) {
     await prisma.abendAbmeldung.deleteMany({ where: { teilnahmeId: teilnahme.id, terminId: { in: offen } } });

@@ -478,6 +478,13 @@ model Unterrichtstermin {
   aenderungHinweis String?
   /// Der urspruengliche Beginn, solange der Abend an einem anderen Termin steht.
   verlegtVon       DateTime?
+  /// Der Beginn vor der juengsten Verlegung. Weicht von `verlegtVon` ab, wenn der
+  /// Abend mehr als einmal verlegt wurde: Dann rechnen alle mit diesem Termin.
+  zuletztVon       DateTime?
+  /// Der Stand, den die Teilnehmer kennen, solange eine Absage oder Verlegung noch
+  /// nicht per E-Mail mitgeteilt ist. `bekanntBeginn` leer = nichts offen.
+  bekanntBeginn    DateTime?
+  bekanntAbgesagt  Boolean   @default(false)
 
   /// Teams-Link nur fuer diesen Abend; leer = der Link des Semesters.
   onlineLink       String?

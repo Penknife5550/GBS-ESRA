@@ -243,7 +243,7 @@ const routen = (ordner: string): string[] =>
     "gespeichert wird der Platzhalter, nie der persönliche Link",
     /text: personenText\(text, p, gehoertDazu\(p\) \? null : ABBESTELL_PLATZHALTER\)/.test(io) && ABBESTELL_PLATZHALTER.length > 5,
   );
-  const audit = io.slice(io.indexOf('aktion: "INFOMAIL_VERSENDET"'), io.indexOf("return { ok: true, id: eingabe.id, anzahl: empfaenger.length, ausgelassen: gewuenscht.size - empfaenger.length };\n}"));
+  const audit = io.slice(io.indexOf('aktion: "INFOMAIL_VERSENDET"'), io.indexOf("return { ok: true, id: eingabe.id, anzahl: empfaenger.length, ausgelassen: gewuenscht.size - empfaenger.length, mitgeteilt };\n}"));
   pruefe("das unlöschbare Protokoll enthält weder Betreff noch Text", audit.includes("nachher:") && !/\b(betreff|text)\b\s*[,:}]/.test(audit.replace(/\/\/.*$/gm, "")), audit.slice(0, 400));
 }
 

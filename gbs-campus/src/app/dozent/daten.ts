@@ -64,6 +64,7 @@ export async function ladeDozentUebersicht(dozentId: string, jetzt: Date): Promi
         thema: true,
         abgesagtAm: true,
         verlegtVon: true,
+        zuletztVon: true,
         aenderungHinweis: true,
         onlineLink: true,
         aufzeichnungLink: true,

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { pruefeZugriff } from "@/lib/berechtigung";
 import { pruefeLink } from "@/lib/abend-aenderung";
+import { pruefeEnde } from "@/lib/abend-aenderung-io";
 import { protokolliere } from "@/lib/audit";
 import { erfolg, fehler } from "@/lib/api";
 import { RECHT } from "@/lib/constants";
@@ -15,11 +16,13 @@ const putSchema = z.object({
   thema: z.string().max(200).nullable().optional(),
   onlineLink: z.string().nullable().optional(),
   aufzeichnungLink: z.string().nullable().optional(),
+  bis: z.string().optional(),
 });
 
 /**
  * Ordnet einem Termin ein Fach (Kurseinheit), einen Dozenten, ein Thema und die
- * Links nach Teams zu. Tag und Uhrzeit ändert `/api/stundenplan/abend`.
+ * Links nach Teams zu und ändert sein Ende (`bis`, „20:10“) — etwa um Platz für
+ * eine zweite Einheit zu machen. Tag und Beginn ändert `/api/stundenplan/abend`.
  */
 export async function PUT(request: NextRequest, kontext: { params: Promise<{ id: string }> }) {
   const benutzer = await pruefeZugriff(RECHT.SEMESTER_VERWALTEN);
@@ -35,6 +38,7 @@ export async function PUT(request: NextRequest, kontext: { params: Promise<{ id:
     thema?: string | null;
     onlineLink?: string | null;
     aufzeichnungLink?: string | null;
+    ende?: Date;
   } = {};
   for (const feld of ["onlineLink", "aufzeichnungLink"] as const) {
     if (geprueft.data[feld] === undefined) continue;
@@ -97,11 +101,18 @@ export async function PUT(request: NextRequest, kontext: { params: Promise<{ id:
       if (sperre) return { art: "gesperrt" as const, meldung: sperre };
     }
 
+    if (geprueft.data.bis !== undefined) {
+      const neu = await pruefeEnde(tx, id, geprueft.data.bis);
+      if ("nein" in neu) return { art: "ende" as const, nein: neu.nein };
+      daten.ende = neu.ende;
+    }
+
     await tx.unterrichtstermin.update({ where: { id }, data: daten });
     return { art: "geaendert" as const };
   });
   if (ausgang.art === "fehlt") return fehler("Diesen Termin gibt es nicht.", 404);
   if (ausgang.art === "gesperrt") return fehler(ausgang.meldung, 409);
+  if (ausgang.art === "ende") return fehler(ausgang.nein.meldung, ausgang.nein.status, [{ feld: "bis", meldung: ausgang.nein.meldung }]);
 
   await protokolliere({
     aktion: "STUNDENPLAN_TERMIN_GEAENDERT",

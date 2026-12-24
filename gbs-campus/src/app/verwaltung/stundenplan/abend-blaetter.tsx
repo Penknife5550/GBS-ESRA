@@ -11,13 +11,13 @@
 
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { HINWEIS_MAX, tagDeutsch, tagHinweis } from "@/lib/abend-aenderung";
+import { eintraegeFrage, HINWEIS_MAX, tagDeutsch, tagHinweis, zeitNach } from "@/lib/abend-aenderung";
 import { sendeAnfrage } from "@/lib/api-client";
 import { ABEND_BEGINN, ABEND_ENDE } from "@/lib/stundenplan";
 import { Blatt } from "@/components/ui/blatt";
 import { knopf } from "@/components/ui/knopf";
 import { MeldungsBox, type Meldung } from "@/components/ui/meldung";
-import { feldKlasse, type AbendAnzeige, type Dozent, type Einheit, type Kurseinheit, type SemesterRahmen } from "./typen";
+import { feldKlasse, type AbendAnzeige, type Dozent, type Einheit, type Kurseinheit, type SemesterRahmen, type Teilnehmer } from "./typen";
 
 export type Vorhaben = { art: "absagen" | "verlegen" | "nachholen"; abend: AbendAnzeige };
 
@@ -51,7 +51,9 @@ export function AenderungsBlatt({
   const [gewaehlt, setGewaehlt] = useState<string[]>([]);
   const [hinweis, setHinweis] = useState("");
   const [tag, setTag] = useState("");
-  const [beginn, setBeginn] = useState(ABEND_BEGINN);
+  // null = der Beginn der ersten gewählten Einheit; erst wer ihn ändert, legt ihn fest.
+  const [eigenerBeginn, setEigenerBeginn] = useState<string | null>(null);
+  const [loeschen, setLoeschen] = useState(false);
   const [laeuft, setLaeuft] = useState(false);
   const [meldung, setMeldung] = useState<Meldung | null>(null);
   const id = useId();
@@ -62,7 +64,8 @@ export function AenderungsBlatt({
     setGewaehlt(einheiten.map((e) => e.id));
     setHinweis("");
     setTag(rahmen.vorschlagTag);
-    setBeginn(einheiten[0]?.beginn ?? ABEND_BEGINN);
+    setEigenerBeginn(null);
+    setLoeschen(false);
     setMeldung(null);
   }, [vorhaben, rahmen.vorschlagTag]);
 
@@ -71,8 +74,14 @@ export function AenderungsBlatt({
   const { art, abend } = vorhaben;
   const worte = WORTE[art];
   const einheiten = betroffene(vorhaben);
-  const abgerechnet = einheiten.find((e) => gewaehlt.includes(e.id) && e.abrechnung);
-  const erfasst = art !== "absagen" && einheiten.some((e) => gewaehlt.includes(e.id) && e.anwesenheitAnzahl > 0);
+  const auswahl = einheiten.filter((e) => gewaehlt.includes(e.id));
+  const beginn = eigenerBeginn ?? auswahl[0]?.beginn ?? einheiten[0]?.beginn ?? ABEND_BEGINN;
+  const abgerechnet = auswahl.find((e) => e.abrechnung);
+  const eintraege = auswahl.reduce((summe, e) => summe + e.anwesenheitAnzahl, 0);
+  const erfasst = art === "verlegen" && eintraege > 0;
+  // Abgesagt heißt: Er hat nicht stattgefunden, auch wenn schon jemand „Ich war da“ getippt hatte.
+  const mussLoeschen = art === "nachholen" && eintraege > 0;
+  const entfallen = art !== "absagen" && tag !== abend.tag ? new Set(auswahl.flatMap((e) => e.abgemeldet)).size : 0;
   const gesperrt = abgerechnet
     ? abgerechnet.abrechnung?.status === "OFFEN"
       ? "Dieser Abend ist schon abgerechnet. Stornieren Sie erst die Abrechnung."
@@ -84,6 +93,9 @@ export function AenderungsBlatt({
 
   async function speichern(mitMail: boolean) {
     if (gewaehlt.length === 0) return setMeldung({ art: "fehler", text: "Bitte wählen Sie mindestens eine Einheit aus." });
+    if (mussLoeschen && !loeschen) {
+      return setMeldung({ art: "fehler", text: "Bitte bestätigen Sie, dass die Einträge zur Anwesenheit gelöscht werden." });
+    }
     setLaeuft(true);
     setMeldung(null);
     const antwort = await sendeAnfrage<{ semesterEndeNeu: string | null }>("/api/stundenplan/abend", {
@@ -92,7 +104,7 @@ export function AenderungsBlatt({
         art: art === "absagen" ? "absagen" : "verlegen",
         terminIds: gewaehlt,
         hinweis: hinweis.trim() || null,
-        ...(art === "absagen" ? {} : { tag, beginn }),
+        ...(art === "absagen" ? {} : { tag, beginn, ...(mussLoeschen ? { eintraegeLoeschen: true } : {}) }),
       },
     });
     setLaeuft(false);
@@ -176,7 +188,7 @@ export function AenderungsBlatt({
                 />
               </Feld>
               <Feld id={`${id}-beginn`} label="Beginn">
-                <input id={`${id}-beginn`} type="time" value={beginn} onChange={(e) => setBeginn(e.target.value)} className={feldKlasse} />
+                <input id={`${id}-beginn`} type="time" value={beginn} onChange={(e) => setEigenerBeginn(e.target.value)} className={feldKlasse} />
               </Feld>
             </div>
             {amTag && (
@@ -185,6 +197,22 @@ export function AenderungsBlatt({
               </p>
             )}
           </div>
+        )}
+
+        {entfallen > 0 && (
+          <p className="rounded-xl bg-neutral-soft px-4 py-3 text-sm text-ink">
+            {entfallen === 1
+              ? "1 Teilnehmer ist für den alten Tag abgemeldet. Die Abmeldung gilt dann nicht mehr"
+              : `${entfallen} Teilnehmer sind für den alten Tag abgemeldet. Die Abmeldungen gelten dann nicht mehr`}
+            {mailHref ? ", das steht auch in der vorbereiteten E-Mail." : ". Bitte sagen Sie Bescheid."}
+          </p>
+        )}
+
+        {mussLoeschen && (
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl bg-wait-soft px-4 py-3 text-sm text-ink">
+            <input type="checkbox" checked={loeschen} onChange={() => setLoeschen((l) => !l)} className="mt-0.5 h-5 w-5 shrink-0 accent-action" />
+            <span>{eintraegeFrage(eintraege)} Der Abend ist ausgefallen, die Einträge stimmen also nicht.</span>
+          </label>
         )}
 
         <Feld
@@ -328,15 +356,15 @@ export function AnlegenBlatt({
 
 /** Eine einzelne Einheit: ein zusätzlicher Abend oder eine zweite Einheit am selben Abend. */
 export function EinheitNeuBlatt({
-  tag: vorgabe,
+  abend: vorgabe,
   onSchliessen,
   onErledigt,
   rahmen,
   kurseinheiten,
   dozenten,
 }: {
-  /** Der vorbelegte Tag; null = geschlossen. */
-  tag: string | null;
+  /** Der Abend, von dem aus es losging: Tag und Uhrzeit sind danach vorbelegt; null = geschlossen. */
+  abend: AbendAnzeige | null;
   onSchliessen: () => void;
   onErledigt: (text: string) => void;
   rahmen: SemesterRahmen;
@@ -352,7 +380,8 @@ export function EinheitNeuBlatt({
 
   useEffect(() => {
     if (vorgabe === null) return;
-    setWerte({ tag: vorgabe, von: ABEND_BEGINN, bis: ABEND_ENDE, kurseinheitId: "", dozentId: "", thema: "" });
+    const zeit = zeitNach(vorgabe.einheiten.filter((e) => !e.abgesagt));
+    setWerte({ tag: vorgabe.tag, ...zeit, kurseinheitId: "", dozentId: "", thema: "" });
     setMeldung(null);
   }, [vorgabe]);
 
@@ -435,6 +464,96 @@ export function EinheitNeuBlatt({
         </Feld>
         <MeldungsBox meldung={meldung} />
       </form>
+    </Blatt>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Jemanden abmelden
+// ---------------------------------------------------------------------------
+
+/**
+ * Für alle, die anrufen statt im Portal auf „Ich kann nicht kommen“ zu tippen. Es
+ * ist dieselbe Abmeldung: ohne Grund, für den ganzen Abend, bis er beginnt. Das
+ * Blatt bleibt offen — oft kommen an einem Montag mehrere Anrufe zusammen.
+ */
+export function AbmeldenBlatt({ abend, onSchliessen, teilnehmer }: { abend: AbendAnzeige | null; onSchliessen: () => void; teilnehmer: Teilnehmer[] }) {
+  const router = useRouter();
+  const [wahl, setWahl] = useState("");
+  const [laeuft, setLaeuft] = useState(false);
+  const [meldung, setMeldung] = useState<Meldung | null>(null);
+  const id = useId();
+  const tag = abend?.tag;
+
+  useEffect(() => {
+    setWahl("");
+    setMeldung(null);
+  }, [tag]);
+
+  const offen = abend?.einheiten.filter((e) => e.kommend && !e.abgesagt) ?? [];
+  const abgemeldet = teilnehmer.filter((p) => offen.some((e) => e.abgemeldet.includes(p.teilnahmeId)));
+  const waehlbar = teilnehmer.filter((p) => !abgemeldet.includes(p) && offen.some((e) => !e.nichtDabei.includes(p.teilnahmeId)));
+
+  async function setze(person: Teilnehmer, kommt: boolean) {
+    if (!offen[0]) return;
+    setLaeuft(true);
+    setMeldung(null);
+    const antwort = await sendeAnfrage("/api/stundenplan/abmeldung", {
+      methode: "POST",
+      rumpf: { teilnahmeId: person.teilnahmeId, terminId: offen[0].id, kommt },
+    });
+    setLaeuft(false);
+    if (!antwort.ok) return setMeldung({ art: "fehler", text: antwort.meldung });
+    setWahl("");
+    setMeldung({ art: "ok", text: kommt ? `${person.name} kommt doch.` : `${person.name} ist abgemeldet. Der Dozent sieht es.` });
+    router.refresh();
+  }
+
+  function abmelden(ereignis: FormEvent) {
+    ereignis.preventDefault();
+    const person = waehlbar.find((p) => p.teilnahmeId === wahl);
+    if (!person) return setMeldung({ art: "fehler", text: "Bitte wählen Sie zuerst aus, wer nicht kommt." });
+    void setze(person, false);
+  }
+
+  return (
+    <Blatt offen={abend !== null} onSchliessen={onSchliessen} titel={`${abend?.titel ?? ""}: wer kommt nicht?`}>
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-ink-2">Gilt für den ganzen Abend. Einen Grund brauchen wir nicht, der Teilnehmer sieht die Abmeldung im Portal.</p>
+        <form onSubmit={abmelden}>
+          <Feld id={`${id}-wer`} label="Teilnehmer">
+            <div className="flex gap-2">
+              <select id={`${id}-wer`} value={wahl} onChange={(e) => setWahl(e.target.value)} className={`min-w-0 flex-1 ${feldKlasse}`}>
+                <option value="">— auswählen —</option>
+                {waehlbar.map((p) => (
+                  <option key={p.teilnahmeId} value={p.teilnahmeId}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <button type="submit" disabled={laeuft} className={knopf("primaer")}>
+                Abmelden
+              </button>
+            </div>
+          </Feld>
+        </form>
+        <MeldungsBox meldung={meldung} />
+        {abgemeldet.length > 0 && (
+          <div>
+            <p className="text-sm font-semibold text-ink">Abgemeldet</p>
+            <ul className="mt-1.5 divide-y divide-hairline overflow-hidden rounded-xl ring-1 ring-hairline">
+              {abgemeldet.map((p) => (
+                <li key={p.teilnahmeId} className="flex min-h-11 items-center gap-3 px-4 py-1.5 text-sm">
+                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                  <button type="button" disabled={laeuft} onClick={() => setze(p, true)} aria-label={`${p.name} kommt doch`} className={knopf("sekundaer", "klein")}>
+                    Kommt doch
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
     </Blatt>
   );
 }

@@ -305,7 +305,7 @@ pruefe(
 );
 pruefe(
   "eine Abmeldung für einen Abend steht mit Zeitpunkt in der Auskunft",
-  bloecke.some((b) => b.art === "kv" && b.label.includes("29.09.2026") && b.wert.startsWith("Sie haben sich am 28.09.2026") && b.wert.endsWith("für diesen Abend abgemeldet")),
+  bloecke.some((b) => b.art === "kv" && b.label.includes("29.09.2026") && b.wert.startsWith("Abgemeldet am 28.09.2026")),
 );
 pruefe(
   "ein abgesagter Unterrichtsabend des Dozenten ist als solcher benannt",

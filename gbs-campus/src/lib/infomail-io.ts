@@ -14,6 +14,8 @@
  */
 
 import { createHmac, timingSafeEqual } from "crypto";
+import type { MitgeteilterStand } from "@/lib/abend-aenderung";
+import { erreichtAlleTeilnehmer, schliesseMitteilung } from "@/lib/abend-aenderung-io";
 import { stempelGeheimnis } from "@/lib/anmelde-schutz";
 import { protokolliere } from "@/lib/audit";
 import { prisma } from "@/lib/db";
@@ -109,10 +111,15 @@ export type InfomailEingabe = {
   text: string;
   antwortAn: string | null;
   personIds: readonly string[];
+  /**
+   * Gesetzt, wenn die E-Mail aus dem Entwurf zu einem abgesagten oder verlegten
+   * Abend entstand: Geht sie an alle Teilnehmer, ist die Änderung mitgeteilt.
+   */
+  mitteilung?: readonly MitgeteilterStand[];
 };
 
 export type AnlageErgebnis =
-  | { ok: true; id: string; anzahl: number; ausgelassen: number }
+  | { ok: true; id: string; anzahl: number; ausgelassen: number; mitgeteilt?: boolean }
   | { ok: false; art: "EINGABE"; fehler: InfomailFehler }
   | { ok: false; art: "KEINE_EMPFAENGER" | "NICHT_EINGERICHTET" | "KENNUNG_VERGEBEN" }
   | { ok: false; art: "ZU_VIELE"; anzahl: number };
@@ -133,6 +140,7 @@ export async function legeInfomailAn(eingabe: InfomailEingabe, akteur: Akteur, h
   if (empfaenger.length > INFOMAIL_EMPFAENGER_MAX) return { ok: false, art: "ZU_VIELE", anzahl: empfaenger.length };
 
   const empfaengerText = beschreibeAuswahl(new Set(empfaenger.map((p) => p.id)), daten.gruppen);
+  let mitgeteilt: boolean | undefined;
   const neu = await prisma.$transaction(async (tx) => {
     const { count } = await tx.infomail.createMany({
       data: [{ id: eingabe.id, betreff, text, antwortAn: eingabe.antwortAn, empfaengerText, erstelltVonId: akteur.id }],
@@ -149,6 +157,11 @@ export async function legeInfomailAn(eingabe: InfomailEingabe, akteur: Akteur, h
         text: personenText(text, p, gehoertDazu(p) ? null : ABBESTELL_PLATZHALTER),
       })),
     });
+    if (eingabe.mitteilung?.length) {
+      // Wer nur dem Dozenten Bescheid gibt, hat es den Teilnehmern noch nicht gesagt.
+      mitgeteilt = await erreichtAlleTeilnehmer(tx, eingabe.mitteilung[0].id, gewuenscht);
+      if (mitgeteilt) await schliesseMitteilung(tx, eingabe.mitteilung);
+    }
     return true;
   });
 
@@ -181,7 +194,7 @@ export async function legeInfomailAn(eingabe: InfomailEingabe, akteur: Akteur, h
     nachher: { empfaenger: empfaengerText, anzahl: empfaenger.length },
     headers,
   });
-  return { ok: true, id: eingabe.id, anzahl: empfaenger.length, ausgelassen: gewuenscht.size - empfaenger.length };
+  return { ok: true, id: eingabe.id, anzahl: empfaenger.length, ausgelassen: gewuenscht.size - empfaenger.length, mitgeteilt };
 }
 
 /**

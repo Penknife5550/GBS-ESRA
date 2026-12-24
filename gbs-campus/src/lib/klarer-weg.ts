@@ -1227,6 +1227,8 @@ export function ueberleitungWeg(e: {
 export function unterrichtJetzt(e: {
   semesterId: string;
   einheiten: number;
+  /** Absagen und Verlegungen ohne E-Mail an die Teilnehmer, die eiligste zuerst (`offeneMitteilungen`). */
+  mitteilungen: readonly string[];
   /** Gehaltene Einheiten ohne vollständige Anwesenheit; die älteste zuerst. */
   offen: readonly string[];
   /** Kommende Einheiten, bei denen Fach oder Dozent fehlt. */
@@ -1238,6 +1240,20 @@ export function unterrichtJetzt(e: {
       satz: "Legen Sie die Unterrichtsabende an",
       bei: "Sie",
       unterzeile: "Vorgeschlagen sind zehn Dienstage ohne Ferien und Feiertage. Fach und Dozent tragen Sie danach ein.",
+    };
+  }
+  // Vor allem anderen: Wer nichts davon weiß, steht am Abend vor verschlossener Tür.
+  if (e.mitteilungen.length > 0) {
+    return {
+      satz: `E-Mail fehlt noch: ${e.mitteilungen[0]}`,
+      bei: "Sie",
+      unterzeile: [
+        "Im Portal steht es schon.",
+        e.mitteilungen.length > 1 ? `Danach noch ${anzahl(e.mitteilungen.length - 1, "weitere Änderung", "weitere Änderungen")}.` : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      dringlichkeit: "wait",
     };
   }
   if (e.offen.length > 0) {

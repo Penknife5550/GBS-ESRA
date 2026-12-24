@@ -13,6 +13,8 @@ export type Einheit = {
   zeit: string;
   /** „19:00“. */
   beginn: string;
+  /** „20:30“ oder null, wenn kein Ende eingetragen ist. */
+  ende: string | null;
   fach: string | null;
   thema: string | null;
   kurseinheitId: string | null;
@@ -34,7 +36,7 @@ export type Einheit = {
   aufzeichnungLink: string | null;
   /** Teilnahmen, die an diesem Abend noch nicht dazugehörten — sie stehen nicht in der Erfassung. */
   nichtDabei: string[];
-  /** Teilnahmen, die sich für diesen Abend abgemeldet haben. */
+  /** Teilnahmen, die für diesen Abend abgemeldet sind. */
   abgemeldet: string[];
 };
 
@@ -49,6 +51,8 @@ export type AbendAnzeige = {
   /** „Zwei Wochen ohne Unterricht“ vor diesem Abend, sonst null. */
   pause: string | null;
   einheiten: Einheit[];
+  /** Zu welcher Einheit es etwas zu sagen gibt und ob die E-Mail dazu noch fehlt; null = nichts abgesagt oder verlegt. */
+  mail: { terminId: string; fehlt: boolean } | null;
 };
 
 /** Was die Blätter zum Ändern über das Semester wissen müssen (Kalendertage „JJJJ-MM-TT“). */
