@@ -41,6 +41,7 @@ export default async function MeinHonorarSeite() {
     zurueckgegeben: mit("ZURUECKGEGEBEN").filter((a) => a.selbst),
     offen: mitOffenen.map((s) => ({ semesterId: s.semesterId, semester: s.semester, einheiten: s.einheiten.length, betrag: euro(summe(s)) })),
     wartend: mit("OFFEN").length,
+    genehmiger,
     genehmigt: mit("FREIGEGEBEN").length,
     hatAntraege: antraege.length > 0,
   });

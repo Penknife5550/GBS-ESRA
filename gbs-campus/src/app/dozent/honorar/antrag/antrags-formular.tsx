@@ -67,7 +67,8 @@ export function AntragsFormular({
   verkehrsmittel,
   letzteFahrt,
   antrag,
-}: Pick<FormularDaten, "tage" | "verkehrsmittel" | "letzteFahrt" | "antrag"> & { semesterId: string }) {
+  genehmiger,
+}: Pick<FormularDaten, "tage" | "verkehrsmittel" | "letzteFahrt" | "antrag"> & { semesterId: string; genehmiger: string }) {
   const router = useRouter();
   const naechster = useRef(0);
   const neueFahrt = (werte: Partial<Fahrt> = {}): Fahrt => ({
@@ -280,7 +281,7 @@ export function AntragsFormular({
             <Abschnitt titel="Jeden Abend gleich gefahren?" />
             <div className={KARTE}>
               <p className="text-sm text-ink-2">Einmal ausfüllen und bei allen Abenden eintragen. Danach lässt sich jeder Abend einzeln ändern.</p>
-              <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_8.5rem_minmax(0,1.2fr)]">
+              <div className={`mt-3 grid gap-3 ${vorgabeMittel?.art === "KILOMETER" ? "sm:grid-cols-[minmax(0,1fr)_8.5rem_minmax(0,1.2fr)]" : "sm:grid-cols-2"}`}>
                 <MittelWahl
                   id="vorgabe-mittel"
                   verkehrsmittel={verkehrsmittel}
@@ -489,7 +490,7 @@ export function AntragsFormular({
           <button type="submit" disabled={laeuft || hochladend > 0 || gewaehlt.length === 0} className={`${knopf("primaer")} max-sm:w-full`}>
             {laeuft ? "Wird eingereicht …" : hochladend > 0 ? "Beleg wird hochgeladen …" : antrag ? "Geändert einreichen" : "Antrag einreichen"}
           </button>
-          <p className="text-sm text-ink-2">Danach prüft die Schulleitung. Genehmigt geht alles automatisch an die Finanzbuchhaltung.</p>
+          <p className="text-sm text-ink-2">Danach prüft die {genehmiger}. Genehmigt geht alles automatisch an die Finanzbuchhaltung.</p>
         </div>
       </section>
     </form>

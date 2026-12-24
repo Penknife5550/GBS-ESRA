@@ -782,8 +782,9 @@ export function meinHonorarJetzt(e: {
   zurueckgegeben: readonly { id: string; semester: string }[];
   /** Semester mit gehaltenen, noch nicht beantragten Einheiten, das jüngste zuerst. */
   offen: readonly { semesterId: string; semester: string; einheiten: number; betrag: string }[];
-  /** Eigene Anträge, die auf die Genehmigung warten. */
+  /** Eigene Anträge, die auf die Genehmigung warten, und bei wem. */
   wartend: number;
+  genehmiger: string;
   genehmigt: number;
   /** Gab es schon einen Antrag oder eine Abrechnung? */
   hatAntraege: boolean;
@@ -797,11 +798,12 @@ export function meinHonorarJetzt(e: {
       ziel: { text: "Antrag ändern", href: `/dozent/honorar/antrag?antrag=${e.zurueckgegeben[0].id}` },
     };
   }
-  if (e.offen.length > 0 && !e.hatBankverbindung) {
+  // Auch eine von der Verwaltung angelegte Abrechnung lässt sich ohne sie nicht genehmigen.
+  if (!e.hatBankverbindung && (e.offen.length > 0 || e.wartend > 0)) {
     return {
       satz: "Tragen Sie zuerst Ihre Bankverbindung ein",
       bei: "Sie",
-      unterzeile: "Danach können Sie Honorar und Fahrtkosten beantragen.",
+      unterzeile: e.offen.length > 0 ? "Danach können Sie Honorar und Fahrtkosten beantragen." : "Ohne sie kann niemand überweisen.",
       dringlichkeit: "wait",
       ziel: { text: "Zu „Meine Daten“", href: "/meine-daten/ich" },
     };
@@ -818,7 +820,7 @@ export function meinHonorarJetzt(e: {
   if (e.wartend > 0) {
     return {
       satz: e.wartend === 1 ? "Ihr Antrag wartet auf die Genehmigung" : `${e.wartend} Anträge warten auf die Genehmigung`,
-      bei: "Schulleitung",
+      bei: e.genehmiger,
       unterzeile: "Sie bekommen eine E-Mail, sobald entschieden ist.",
     };
   }

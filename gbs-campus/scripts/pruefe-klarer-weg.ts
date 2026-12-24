@@ -378,11 +378,12 @@ console.log("\n6. Honorar");
   weg("Mein Honorar genehmigt", meinHonorarWeg({ ...mein, status: "FREIGEGEBEN", freigegebenAm: tag("2026-12-02") }));
   weg("Mein Honorar bei FiBu", meinHonorarWeg({ ...mein, status: "FREIGEGEBEN", freigegebenAm: tag("2026-12-02"), anFibu: true }));
   pruefe("Dozent, ausgezahlt: zu Ende", weg("Mein Honorar fertig", meinHonorarWeg({ ...mein, status: "AUSGEZAHLT", freigegebenAm: tag("2026-12-02"), ausgezahltAm: JETZT, anFibu: true })).ende?.wort === "Ausgezahlt");
-  const mh = { hatBankverbindung: true, zurueckgegeben: [] as { id: string; semester: string }[], offen: [{ semesterId: "s1", semester: "Herbst", einheiten: 1, betrag: "50 €" }], wartend: 1, genehmigt: 0, hatAntraege: true };
+  const mh = { hatBankverbindung: true, zurueckgegeben: [] as { id: string; semester: string }[], offen: [{ semesterId: "s1", semester: "Herbst", einheiten: 1, betrag: "50 €" }], wartend: 1, genehmiger: "Verwaltung", genehmigt: 0, hatAntraege: true };
   pruefe("offene Einheiten: beantragen", kasten("Mein Honorar", meinHonorarJetzt(mh)).ziel?.href === "/dozent/honorar/antrag?semester=s1");
   pruefe("ein zurückgegebener Antrag geht vor", kasten("Mein Honorar zurück", meinHonorarJetzt({ ...mh, zurueckgegeben: [{ id: "a1", semester: "Herbst" }] })).ziel?.href === "/dozent/honorar/antrag?antrag=a1");
   pruefe("ohne Bankverbindung erst diese", kasten("Mein Honorar IBAN", meinHonorarJetzt({ ...mh, hatBankverbindung: false })).ziel?.href === "/meine-daten/ich");
-  kasten("Mein Honorar wartet", meinHonorarJetzt({ ...mh, offen: [] }));
+  pruefe("wartet: Dran ist, wer genehmigt", kasten("Mein Honorar wartet", meinHonorarJetzt({ ...mh, offen: [] })).bei === "Verwaltung");
+  pruefe("wartet ohne Bankverbindung: Dran ist der Dozent, wie beim Antrag darunter", kasten("Mein Honorar wartet ohne IBAN", meinHonorarJetzt({ ...mh, offen: [], hatBankverbindung: false })).bei === "Sie");
   kasten("Mein Honorar genehmigt", meinHonorarJetzt({ ...mh, offen: [], wartend: 0, genehmigt: 1 }));
   kasten("Mein Honorar fertig", meinHonorarJetzt({ ...mh, offen: [], wartend: 0 }));
 
@@ -559,7 +560,7 @@ console.log("\n12. Quelltext: ein Aufbau für alle Seiten");
 }
 
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 153;
+const ERWARTET = 155;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

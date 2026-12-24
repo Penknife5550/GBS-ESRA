@@ -23,10 +23,13 @@ export default async function AntragSeite({ searchParams }: { searchParams: Prom
   // Inzwischen genehmigt oder zurückgezogen (alter Link aus einer E-Mail): Der Stand steht auf der Übersicht.
   if (!formular) redirect("/dozent/honorar");
   const { antrag, semester, tage, hatBankverbindung } = formular;
+  const nurFahrten = tage.length > 0 && tage.every((t) => t.einheiten.length === 0);
+  // Den Antrag der Schulleitung genehmigt ersatzweise die Verwaltung.
+  const genehmiger = hatRecht(benutzer, RECHT.HONORAR_GENEHMIGEN) ? "Verwaltung" : "Schulleitung";
 
   return (
     <main className="min-w-0">
-      <Seitenkopf zurueck={ZURUECK} titel={antrag ? "Antrag ändern" : "Honorar beantragen"} untertitel={semester.bezeichnung} />
+      <Seitenkopf zurueck={ZURUECK} titel={antrag ? "Antrag ändern" : nurFahrten ? "Fahrtkosten nachreichen" : "Honorar beantragen"} untertitel={semester.bezeichnung} />
       <Inhalt breite="mittel" className="pt-4 lg:pt-5">
         {antrag?.status === "ZURUECKGEGEBEN" && antrag.rueckgabeGrund && (
           <Hinweis ton="wait" className="mb-5">
@@ -66,6 +69,7 @@ export default async function AntragSeite({ searchParams }: { searchParams: Prom
             verkehrsmittel={formular.verkehrsmittel}
             letzteFahrt={formular.letzteFahrt}
             antrag={antrag}
+            genehmiger={genehmiger}
           />
         )}
       </Inhalt>
