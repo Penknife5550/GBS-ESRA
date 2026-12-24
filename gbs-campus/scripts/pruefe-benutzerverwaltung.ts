@@ -479,7 +479,7 @@ console.log("\n9. Rechte-Codes: Seed und RECHT deckungsgleich, keine rohen Liter
     "die Rollen im Seed nennen ihre Rechte nur über RECHT.*",
     rollenRechte.includes("RECHT.") && !/"[A-Z_]+"/.test(rollenRechte.replace(/\/\/.*$/gm, "")),
   );
-  const ohneFunktion = ["MAIL_VERTEILER_SENDEN", "FINANZ_DATEN_LESEN", "IMPERSONATION"];
+  const ohneFunktion = ["FINANZ_DATEN_LESEN", "IMPERSONATION"];
   const nutzung = quelltext("src")
     .filter((pfad) => !pfad.endsWith("constants.ts"))
     .map((pfad) => lies(pfad))

@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AnmeldungStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -8,6 +9,10 @@ import { abmeldegrundText, alsHeutigerTag, alsTagText, deutscherTag, semesterHat
 import { SYSTEM_GRUENDE, SYSTEM_GRUND, waehlbareZiele } from "@/lib/status";
 import { datum, heuteBerlin } from "@/lib/datum";
 import { art9EinwilligungenWirksam } from "@/lib/anmeldung-antworten";
+import { versandAdresse } from "@/lib/emails-liste";
+import { darfEmailsLesen, ladeMailsAn, type VersandZeile } from "@/lib/emails-liste-io";
+import { gehoertDazu } from "@/lib/gruppen";
+import { ladeGruppenDerPerson } from "@/lib/gruppen-io";
 import { ladeEigeneLeistungen, ladePersonNoten } from "@/lib/leistung-io";
 import { ladeEigeneUnterrichtstermine, type EigeneTerminGruppe } from "@/lib/stundenplan-io";
 import { ladeZeugnisseDerPerson } from "@/lib/zeugnis-io";
@@ -23,6 +28,9 @@ import { ausbildungsWeg } from "@/lib/klarer-weg";
 import { StatusPunkt } from "@/components/ui/status-punkt";
 import { NotenInline } from "@/components/personen/noten-inline";
 import { DabeiAb } from "@/components/personen/dabei-ab";
+import { InfomailsSchalter } from "@/components/personen/infomails-schalter";
+import { PersonGruppen } from "@/components/personen/person-gruppen";
+import { VersandZeilen } from "@/components/personen/versand-zeilen";
 import { AnwesenheitListe, type Einheit } from "@/components/personen/anwesenheit-liste";
 import { PersonAktionen } from "@/components/personen/person-aktionen";
 import { Angabe, GruppenText, NotenZeilen, VerlaufListe } from "@/components/personen/akte-bausteine";
@@ -39,10 +47,13 @@ function abgemeldetText(grund: string | null): string {
   return grund ? `abgemeldet (${abmeldegrundText(grund)})` : "abgemeldet";
 }
 
+/** So viele E-Mails stehen in der Akte; die übrigen hinter „Alle anzeigen“. */
+const MAILS_IN_DER_AKTE = 3;
+
 /**
  * Personenakte: oben der Ausbildungsweg mit dem nächsten Schritt, links das laufende
- * Semester mit Anwesenheit und Noten, rechts Kontakt, Ausbildung, Zeugnisse und
- * Verlauf. Bearbeitet wird im Blatt — über „Bearbeiten“ (Stammdaten), das Menü
+ * Semester mit Anwesenheit und Noten, rechts Kontakt, Gruppen, E-Mails, Ausbildung,
+ * Zeugnisse und Verlauf. Bearbeitet wird im Blatt — über „Bearbeiten“ (Stammdaten), das Menü
  * „…“ (`PersonAktionen`) und „Noten eintragen“ (`NotenInline`).
  */
 export default async function PersonDetailSeite({ params }: { params: Promise<{ id: string }> }) {
@@ -64,6 +75,7 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
   const darfStatus = hatRecht(benutzer, RECHT.PERSON_STATUS_WECHSELN);
   // Der Hinweis auf eine offene Anmeldung führt dorthin — nur wer sie lesen darf.
   const darfAnmeldungen = hatRecht(benutzer, RECHT.ANMELDUNG_LESEN);
+  const darfEmails = darfEmailsLesen(benutzer);
 
   // Beide Abfragen sind unabhängig voneinander — gebündelt statt nacheinander.
   const [person, aktuellesSemester] = await Promise.all([
@@ -130,7 +142,7 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
   // beginnende Einheit in der einen Abfrage fehlen und in der anderen nicht.
   const jetzt = new Date();
   const semesterIds = person.teilnahmen.map((t) => t.semesterId);
-  const [leistungGruppen, anwesenheitGruppen, zeugnisse, personNoten, alleRollen, statusListe, art9, offeneAnmeldung, termine] =
+  const [leistungGruppen, anwesenheitGruppen, zeugnisse, personNoten, alleRollen, statusListe, art9, offeneAnmeldung, termine, mails, gruppen] =
     await Promise.all([
       darfNoten ? ladeEigeneLeistungen(person.id) : Promise.resolve([]),
       ladeEigeneUnterrichtstermine(person.id, jetzt),
@@ -176,6 +188,9 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
             },
           })
         : Promise.resolve([]),
+      // Eine mehr als gezeigt — daran hängt „Alle anzeigen“.
+      darfEmails ? ladeMailsAn(person.id, MAILS_IN_DER_AKTE + 1) : Promise.resolve<VersandZeile[]>([]),
+      person.status.istTerminal ? Promise.resolve([]) : ladeGruppenDerPerson(person.id),
     ]);
   const anmeldungOffen = person.statusCode === STATUS.INTERESSENT && offeneAnmeldung !== null;
 
@@ -205,6 +220,13 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
   const fruehereGruppen = anwesenheitGruppen.filter((g) => g !== aktuelleGruppe);
 
   const name = `${person.vorname} ${person.nachname}`;
+  const rollenCodes = person.rollen.map((r) => r.rolle.code);
+  const zurSchule = gehoertDazu({
+    aktiv: person.status.istAktiv,
+    status: person.status,
+    dozent: rollenCodes.some((r) => r === ROLLE.DOZENT || r === ROLLE.GASTDOZENT),
+    mitarbeiter: rollenCodes.some((r) => r === ROLLE.SCHULLEITER || r === ROLLE.VERWALTUNG || r === ROLLE.ADMIN),
+  });
   const adresse = [person.strasse, [person.plz, person.ort].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   const alter = person.geburtsdatum ? alterInJahren(person.geburtsdatum, heuteBerlin()) : null;
   const zeigeAusbildungAngaben =
@@ -276,9 +298,10 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
           status: person.status.bezeichnung,
           istTerminal: person.status.istTerminal,
           istAnonym,
-          rollenCodes: person.rollen.map((r) => r.rolle.code),
+          rollenCodes,
         }}
         darfAendern={darfAendern}
+        darfSenden={hatRecht(benutzer, RECHT.MAIL_VERTEILER_SENDEN)}
         darfAuskunft={darfAuskunft}
         darfAnonymisieren={darfAnonymisieren}
         darfRollenVerwalten={darfRollen}
@@ -442,6 +465,32 @@ export default async function PersonDetailSeite({ params }: { params: Promise<{ 
                 <p className="px-4 py-3.5 text-sm text-ink-2">Kein Telefon und keine Adresse hinterlegt.</p>
               )}
             </Gruppe>
+
+            {!person.status.istTerminal && (gruppen.length > 0 || darfAendern) && (
+              <PersonGruppen person={{ id: person.id, name }} gruppen={gruppen} darfZuordnen={darfAendern} />
+            )}
+
+            {darfEmails && !istAnonym && (
+              <>
+                <Abschnitt
+                  titel="E-Mails"
+                  aktion={mails.length > MAILS_IN_DER_AKTE ? <Link href={versandAdresse({ person: person.id })}>Alle anzeigen</Link> : undefined}
+                />
+                {!person.status.istTerminal && (!zurSchule || person.infomailAbbestelltAm) && (
+                  <InfomailsSchalter
+                    personId={person.id}
+                    abbestelltAm={person.infomailAbbestelltAm ? datum(person.infomailAbbestelltAm) : null}
+                    gehoertDazu={zurSchule}
+                    darfAendern={darfAendern}
+                  />
+                )}
+                {mails.length === 0 ? (
+                  <GruppenText>Noch keine E-Mail an diese Person (Anmeldelinks stehen hier nicht).</GruppenText>
+                ) : (
+                  <VersandZeilen zeilen={mails.slice(0, MAILS_IN_DER_AKTE)} mitEmpfaenger={false} />
+                )}
+              </>
+            )}
 
             {zeigeAusbildungAngaben && (
               <>

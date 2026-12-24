@@ -90,7 +90,7 @@ pruefe(
 );
 pruefe(
   "Einstellungen und Betrieb nur mit Systemrecht",
-  schluessel(sichtbarePunkte(VERWALTUNG_WEITERE, schulleitung)) === "honorar,formulare,protokoll" &&
+  schluessel(sichtbarePunkte(VERWALTUNG_WEITERE, schulleitung)) === "emails,honorar,formulare,protokoll" &&
     schluessel(sichtbarePunkte(VERWALTUNG_WEITERE, mit(RECHT.SYSTEM_EINSTELLUNGEN))) === "einstellungen,betrieb",
 );
 pruefe(

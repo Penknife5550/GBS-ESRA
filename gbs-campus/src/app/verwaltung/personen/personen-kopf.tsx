@@ -2,12 +2,14 @@
  * Kopf der Personenliste (Oberflächenplan 09/2026) — für /verwaltung/personen
  * und die frühere Seite „Aktive dieses Semester“ (/verwaltung/teilnehmer), die
  * jetzt die Ansicht „Dieses Semester“ ist: Titel, Umschalter mit Zahlen, Suche
- * (wirkt beim Absenden, ohne „Anzeigen“), rechts Excel und „Person“.
+ * (wirkt beim Absenden, ohne „Anzeigen“), rechts E-Mail an die Ansicht, Excel und
+ * „Person“. Der Umschalter steht auch über den Gruppen (/verwaltung/gruppen).
  *
  * Die Zahl „Dieses Semester“ ist dieselbe Menge wie die Liste und die
  * Excel-Datei (aktive Personen, für das Semester nicht abgemeldet).
  */
 
+import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { STATUS } from "@/lib/constants";
 import { PERSON_ZAEHLT_AKTIV, TEILNAHME_ZAEHLT } from "@/lib/teilnahme-filter";
@@ -30,12 +32,43 @@ const UNTERZEILE: Record<PersonenAnsicht, string> = {
   alle: "Alle Personen, auch Ehemalige und Mitarbeiter. Ein Klick auf die Zeile öffnet die Akte.",
 };
 
-export async function PersonenKopf({
+/** „Dieses Semester · Interessenten · Alle · Gruppen“ mit Zahlen. */
+export async function PersonenUmschalter({ ansicht, semesterId }: { ansicht: PersonenAnsicht | "gruppen"; semesterId: string | null }) {
+  const [imSemester, interessenten, alle, gruppen] = await Promise.all([
+    semesterId
+      ? prisma.teilnahme.count({ where: { semesterId, ...TEILNAHME_ZAEHLT, person: PERSON_ZAEHLT_AKTIV } })
+      : Promise.resolve(0),
+    prisma.person.count({ where: { statusCode: STATUS.INTERESSENT } }),
+    prisma.person.count(),
+    prisma.gruppe.count(),
+  ]);
+  return (
+    <Segment
+      label="Personen filtern"
+      eintraege={[
+        { text: "Dieses Semester", href: "/verwaltung/personen", aktiv: ansicht === "semester", zahl: imSemester },
+        { text: "Interessenten", href: "/verwaltung/personen?ansicht=interessenten", aktiv: ansicht === "interessenten", zahl: interessenten },
+        { text: "Alle", href: "/verwaltung/personen?ansicht=alle", aktiv: ansicht === "alle", zahl: alle },
+        { text: "Gruppen", href: "/verwaltung/gruppen", aktiv: ansicht === "gruppen", zahl: gruppen },
+      ]}
+    />
+  );
+}
+
+/** Wen „E-Mail schreiben“ aus dieser Ansicht heraus schon auswählt. */
+const MAIL_AN: Record<PersonenAnsicht, string> = {
+  semester: "/verwaltung/emails/neu?an=semester",
+  interessenten: "/verwaltung/emails/neu?an=interessenten",
+  alle: "/verwaltung/emails/neu",
+};
+
+export function PersonenKopf({
   ansicht,
   suche,
   semesterId,
   excelHref,
   darfAnlegen,
+  darfSenden,
 }: {
   ansicht: PersonenAnsicht;
   suche: string;
@@ -45,15 +78,9 @@ export async function PersonenKopf({
   excelHref: string | null;
   /** „Person“ anlegen (BENUTZER_VERWALTEN). */
   darfAnlegen: boolean;
+  /** „E-Mail an alle“ (MAIL_VERTEILER_SENDEN). */
+  darfSenden: boolean;
 }) {
-  const [imSemester, interessenten, alle] = await Promise.all([
-    semesterId
-      ? prisma.teilnahme.count({ where: { semesterId, ...TEILNAHME_ZAEHLT, person: PERSON_ZAEHLT_AKTIV } })
-      : Promise.resolve(0),
-    prisma.person.count({ where: { statusCode: STATUS.INTERESSENT } }),
-    prisma.person.count(),
-  ]);
-
   return (
     <Seitenkopf
       titel="Personen"
@@ -76,6 +103,12 @@ export async function PersonenKopf({
               className="h-11 w-full rounded-lg border border-ink-2 bg-card pl-8 pr-3 text-base text-ink placeholder:text-ink-2 sm:text-sm lg:h-10"
             />
           </form>
+          {darfSenden && (
+            <Link href={MAIL_AN[ansicht]} className={knopf("sekundaer")}>
+              <Icon name="senden" className="h-4 w-4" />
+              {ansicht === "alle" ? "E-Mail schreiben" : "E-Mail an alle"}
+            </Link>
+          )}
           {excelHref && (
             <a href={excelHref} className={knopf("sekundaer")} title="Teilnehmerliste als Excel-Datei herunterladen">
               <Icon name="herunterladen" className="h-4 w-4" />
@@ -86,14 +119,7 @@ export async function PersonenKopf({
         </>
       }
     >
-      <Segment
-        label="Personen filtern"
-        eintraege={[
-          { text: "Dieses Semester", href: "/verwaltung/personen", aktiv: ansicht === "semester", zahl: imSemester },
-          { text: "Interessenten", href: "/verwaltung/personen?ansicht=interessenten", aktiv: ansicht === "interessenten", zahl: interessenten },
-          { text: "Alle", href: "/verwaltung/personen?ansicht=alle", aktiv: ansicht === "alle", zahl: alle },
-        ]}
-      />
+      <PersonenUmschalter ansicht={ansicht} semesterId={semesterId} />
     </Seitenkopf>
   );
 }

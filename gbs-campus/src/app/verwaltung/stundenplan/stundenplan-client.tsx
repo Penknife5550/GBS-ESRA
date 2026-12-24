@@ -89,6 +89,7 @@ export function StundenplanClient({
   dozenten,
   anwesenheit,
   darfHonorar,
+  mailHref,
   children,
 }: {
   semesterId: string;
@@ -102,6 +103,8 @@ export function StundenplanClient({
   anwesenheit: Record<string, Record<string, string>>;
   /** Ob der Link zur Abrechnung angeboten wird (Recht HONORAR_ABRECHNEN). */
   darfHonorar: boolean;
+  /** „E-Mail an alle“ dieses Semesters — null ohne Recht oder ohne Teilnehmer. */
+  mailHref: string | null;
   /** Unter der Liste, etwa die Anwesenheit je Teilnehmer. */
   children?: ReactNode;
 }) {
@@ -221,6 +224,12 @@ export function StundenplanClient({
         aktionen={
           <>
             {semesterWahl}
+            {mailHref && (
+              <Link href={mailHref} className={knopf("sekundaer")}>
+                <Icon name="senden" className="h-4 w-4" />
+                E-Mail an alle
+              </Link>
+            )}
             {abende.length > 0 && anlegen("sekundaer")}
           </>
         }

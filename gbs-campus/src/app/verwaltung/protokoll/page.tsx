@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { hatRecht, ladeMitRecht } from "@/lib/berechtigung";
 import { RECHT } from "@/lib/constants";
 import { datumZeitSekunden } from "@/lib/datum";
+import { darfEmailsLesen, ladeInfomailTexte } from "@/lib/emails-liste-io";
 import { ladeBetroffenePersonen, objektSchluessel } from "@/lib/personen-namen";
 import { aktionText } from "@/lib/protokoll-text";
 import { Icon } from "@/components/icons";
@@ -29,7 +30,8 @@ const SCHNELLFILTER = [
   { text: "Fehlgeschlagen", begriff: "FEHLGESCHLAGEN" },
   { text: "Zugangshilfe", begriff: "ZUGANG_HILFE" },
   { text: "Passwort", begriff: "PASSWORT" },
-  { text: "E-Mail", begriff: "EMAIL" },
+  { text: "Infomails", begriff: "INFOMAIL" },
+  { text: "E-Mail-Adresse", begriff: "EMAIL" },
   { text: "Durch die Verwaltung", begriff: "DURCH_VERWALTUNG" },
 ] as const;
 
@@ -84,9 +86,24 @@ export default async function ProtokollSeite({
   // Statt der Kennung der Name (Testrückmeldung der Schulleitung, S5). Namen und
   // der Weg in die Akte gehören zu PERSON_LESEN_ALLE: Eine Rolle, die nur das
   // Protokoll lesen darf, sieht weiter die Kennung.
-  const betroffene = hatRecht(benutzer, RECHT.PERSON_LESEN_ALLE)
-    ? await ladeBetroffenePersonen(eintraege)
-    : new Map<string, never>();
+  const darfPersonen = hatRecht(benutzer, RECHT.PERSON_LESEN_ALLE);
+  const idsVon = (typ: string) => [...new Set(eintraege.flatMap((e) => (e.objektTyp === typ && e.objektId ? [e.objektId] : [])))];
+  const [betroffene, infomails, gruppen] = await Promise.all([
+    darfPersonen ? ladeBetroffenePersonen(eintraege) : new Map<string, never>(),
+    // Betreff und Text stehen nicht im Eintrag selbst: Der ist unlöschbar, und ein
+    // Name im Text überlebte dort jede Anonymisierung.
+    darfEmailsLesen(benutzer) ? ladeInfomailTexte(idsVon("Infomail")) : new Map<string, never>(),
+    prisma.gruppe.findMany({ where: { id: { in: idsVon("Gruppe") } }, select: { id: true, name: true } }),
+  ]);
+  /** Wohin der Eintrag führt: Akte, Infomail oder Gruppe — sonst steht dort nur die Kennung. */
+  const ziel = (e: (typeof eintraege)[number]): { text: string; href: string } | null => {
+    const person = betroffene.get(objektSchluessel(e.objektTyp, e.objektId));
+    if (person) return { text: person.name, href: `/verwaltung/personen/${person.id}` };
+    const mail = e.objektTyp === "Infomail" ? infomails.get(e.objektId ?? "") : undefined;
+    if (mail) return { text: `„${mail.betreff}“`, href: `/verwaltung/emails/${e.objektId}` };
+    const gruppe = e.objektTyp === "Gruppe" ? gruppen.find((g) => g.id === e.objektId) : undefined;
+    return gruppe && darfPersonen ? { text: `„${gruppe.name}“`, href: `/verwaltung/gruppen/${gruppe.id}` } : null;
+  };
 
   return (
     <main>
@@ -143,7 +160,8 @@ export default async function ProtokollSeite({
 
             <Gruppe>
               {eintraege.map((eintrag) => {
-                const person = betroffene.get(objektSchluessel(eintrag.objektTyp, eintrag.objektId));
+                const link = ziel(eintrag);
+                const mail = eintrag.objektTyp === "Infomail" ? infomails.get(eintrag.objektId ?? "") : undefined;
                 return (
                 <div key={eintrag.id} className="flex flex-col gap-0.5 px-4 py-2.5 sm:flex-row sm:gap-4">
                   <span className="shrink-0 text-sm tabular-nums text-ink-2 sm:w-40 sm:pt-px">
@@ -161,21 +179,32 @@ export default async function ProtokollSeite({
                         ? `${eintrag.akteur.vorname} ${eintrag.akteur.nachname}`
                         : eintrag.quelle === "SYSTEM"
                           ? "System"
-                          : "unbekannt"}{" "}
+                          : eintrag.aktion === "INFOMAIL_ABBESTELLT"
+                            ? "über den Link in der E-Mail"
+                            : "unbekannt"}{" "}
                       · {eintrag.objektTyp}{" "}
-                      {person ? (
+                      {link ? (
                         <Link
-                          href={`/verwaltung/personen/${person.id}`}
+                          href={link.href}
                           title={`Kennung ${eintrag.objektId}`}
                           className="font-medium text-ink underline underline-offset-2 hover:no-underline"
                         >
-                          {person.name}
+                          {link.text}
                         </Link>
                       ) : (
                         eintrag.objektId
                       )}
                       {eintrag.ipAdresse ? ` · ${eintrag.ipAdresse}` : ""}
                     </p>
+
+                    {mail && (
+                      <details className="mt-1">
+                        <summary className="w-fit cursor-pointer text-xs font-medium text-ink underline underline-offset-2">
+                          Text der E-Mail lesen
+                        </summary>
+                        <p className="mt-2 whitespace-pre-wrap rounded-lg bg-neutral-soft p-3 text-sm wrap-break-word">{mail.text}</p>
+                      </details>
+                    )}
 
                     {/* Alt- und Neuwerte sind JSON und können Namen, Adressen oder
                         E-Mail-Adressen enthalten. Deshalb eingeklappt: Wer die

@@ -19,6 +19,7 @@ import { Menue } from "@/components/ui/menue";
 import { Inhalt } from "@/components/ui/seitenkopf";
 import TeilnehmerSeite from "../teilnehmer/page";
 import { PersonenKopf, personenAnsicht } from "./personen-kopf";
+import { ladeListenAuswahl } from "./listen-auswahl-laden";
 import { PersonenTabelle, type PersonenZeile } from "./personen-tabelle";
 
 export const metadata = { title: "Personen" };
@@ -105,7 +106,7 @@ export default async function PersonenSeite({ searchParams }: { searchParams: Pr
         nachname: true,
         ort: true,
         teilnahmeform: true,
-        status: { select: { code: true, bezeichnung: true } },
+        status: { select: { code: true, bezeichnung: true, istTerminal: true } },
         teilnahmen: {
           where: { semesterId: semesterScope, ...TEILNAHME_ZAEHLT },
           select: {
@@ -147,6 +148,7 @@ export default async function PersonenSeite({ searchParams }: { searchParams: Pr
       ort: p.ort,
       anwesenheit: stand ? { text: stand.text, ton: stand.ton } : null,
       status: p.status,
+      istTerminal: p.status.istTerminal,
       noten:
         darfNoten && t && t.leistungen.length > 0
           ? { bestanden: t.leistungen.filter((l) => giltAlsBestanden(l.ergebnis)).length, gesamt: t.leistungen.length }
@@ -159,6 +161,8 @@ export default async function PersonenSeite({ searchParams }: { searchParams: Pr
     ansicht === "interessenten" && hatRecht(benutzer, RECHT.ANMELDUNG_LESEN)
       ? await prisma.anmeldung.count({ where: { status: "EINGEREICHT", ...ANMELDUNG_SICHTBAR } })
       : null;
+
+  const auswahl = await ladeListenAuswahl(benutzer);
 
   const adresse = (aenderung: Partial<Parameter>) => {
     const p = new URLSearchParams();
@@ -177,6 +181,7 @@ export default async function PersonenSeite({ searchParams }: { searchParams: Pr
         semesterId={aktuelles?.id ?? null}
         excelHref={null}
         darfAnlegen={hatRecht(benutzer, RECHT.BENUTZER_VERWALTEN)}
+        darfSenden={hatRecht(benutzer, RECHT.MAIL_VERTEILER_SENDEN)}
       />
       <Inhalt>
         {ansicht === "interessenten" && offeneAnmeldungen !== null && !begriff && (
@@ -282,6 +287,7 @@ export default async function PersonenSeite({ searchParams }: { searchParams: Pr
               zeilen={zeilen}
               mitNoten={zeilen.some((z) => z.noten !== null)}
               beschriftung={ansicht === "interessenten" ? "Interessenten" : "Alle Personen"}
+              auswahl={auswahl}
             />
             {zeilen.length === HOECHSTZAHL && (
               <p className="mt-3 text-sm text-ink-2">

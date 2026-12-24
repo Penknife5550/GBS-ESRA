@@ -31,6 +31,7 @@ import {
   betreffSuchbegriffe,
   scrubbeAntworten,
   scrubbeZeugnisSnapshot,
+  textMuster,
 } from "@/lib/anonymisierung";
 
 export type AnonymErgebnis =
@@ -155,6 +156,8 @@ export async function anonymisierePerson(
       // Rollen entfernen: Ein anonymisiertes Konto ist niemandes Zugang mehr —
       // auch nicht als „Dozent" in Auswahllisten oder als Empfänger eines Verteilers.
       const rollen = await tx.personRolle.deleteMany({ where: { personId } });
+      // Ebenso aus eigenen Gruppen: „war im Chor“ ist eine Angabe über die Person.
+      await tx.gruppenMitglied.deleteMany({ where: { personId } });
 
       // Anmelde-Antworten überschreiben (Name, Adresse, IBAN, Art.-9-Angaben) und
       // den Freitext-Ablehnungsgrund leeren. Gelesen IN der Transaktion, nach dem
@@ -230,6 +233,24 @@ export async function anonymisierePerson(
       if (betreffTreffer.length > 0) {
         await tx.emailVersand.updateMany({ where: { OR: betreffTreffer }, data: { betreff: ANONYM_PLATZHALTER } });
       }
+
+      // Infomails: Was genau diese Person bekommen hat, beginnt mit ihrem Namen und
+      // verschwindet ganz. In den Texten an andere wird nur die Stelle ersetzt, an
+      // der sie genannt ist (Glückwunsch, Unterschrift eines früheren Mitarbeiters).
+      // Eine noch wartende Mail verschickt der Versand nicht mehr: Er liest den Status.
+      await tx.emailVersand.updateMany({ where: { personId, text: { not: null } }, data: { text: ANONYM_PLATZHALTER } });
+      const muster = textMuster(person);
+      if (muster) {
+        await tx.$executeRaw`
+          UPDATE "email_versand" SET "text" = regexp_replace("text", ${muster}, ${ANONYM_PLATZHALTER}, 'gi')
+           WHERE "text" ~* ${muster}`;
+        await tx.$executeRaw`
+          UPDATE "infomails"
+             SET "text" = regexp_replace("text", ${muster}, ${ANONYM_PLATZHALTER}, 'gi'),
+                 "betreff" = regexp_replace("betreff", ${muster}, ${ANONYM_PLATZHALTER}, 'gi')
+           WHERE "text" ~* ${muster} OR "betreff" ~* ${muster}`;
+      }
+      await tx.infomail.updateMany({ where: { antwortAn: { equals: person.email, mode: "insensitive" } }, data: { antwortAn: null } });
 
       // Steht die Adresse als Kopie oder Antwortadresse an einer automatischen
       // Mail (etwa ein früherer Mitarbeiter), bekäme sie weiter Namen und Daten

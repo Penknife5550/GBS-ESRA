@@ -17,6 +17,7 @@
 
 import { datum, tagLang } from "@/lib/datum";
 import { abendText, anzahl, kalendertag, kalendertageZwischen, namensListe, tagMonat, wartetSeit, type AbendStand } from "@/lib/heute";
+import { verschicktText } from "@/lib/infomail";
 import { semesterHatBegonnen } from "@/lib/semester";
 
 export type SchrittStatus = "erledigt" | "aktiv" | "kommend" | "uebersprungen";
@@ -1305,5 +1306,104 @@ export function saetzeJetzt(e: {
     satz: `Es gilt ${e.geltend}`,
     bei: "Niemand",
     unterzeile: e.geplant ? `Danach gilt ${e.geplant}.` : "Ein neuer Satz ist erst nötig, wenn sich das Honorar ändert.",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Infomail: Empfänger → Nachricht → Versand → Angekommen
+// ---------------------------------------------------------------------------
+
+const infomailSchritte = (empfaenger: string | undefined, versand?: string) => [
+  { schluessel: "empfaenger", titel: "Empfänger", zusatz: empfaenger },
+  { schluessel: "nachricht", titel: "Nachricht" },
+  { schluessel: "versand", titel: "Versand", zusatz: versand },
+  { schluessel: "angekommen", titel: "Angekommen" },
+];
+
+/** Beim Schreiben: Der Kasten läuft mit, während man auswählt und tippt. */
+export function infomailSchreiben(e: { empfaenger: number; nachrichtFertig: boolean }): ProzessStand {
+  const schritte = infomailSchritte(e.empfaenger > 0 ? anzahl(e.empfaenger, "Person", "Personen") : undefined);
+  if (e.empfaenger === 0) {
+    return {
+      schritte: reihe(schritte, 0),
+      jetztDran: {
+        satz: "Wählen Sie aus, wer die E-Mail bekommt",
+        bei: "Sie",
+        unterzeile: "Ein Klick auf eine Gruppe wählt alle darin. Einzelne Personen suchen Sie darunter heraus.",
+      },
+    };
+  }
+  if (!e.nachrichtFertig) {
+    return {
+      schritte: reihe(schritte, 1),
+      jetztDran: {
+        satz: "Schreiben Sie Betreff und Text",
+        bei: "Sie",
+        unterzeile: "Anrede und Gruß stehen schon da. Jede Person bekommt eine eigene E-Mail mit ihrem Namen.",
+      },
+    };
+  }
+  return {
+    schritte: reihe(schritte, 2),
+    jetztDran: {
+      satz: "Lesen Sie die Vorschau und senden Sie ab",
+      bei: "Sie",
+      unterzeile: "Mit „Testmail an mich“ sehen Sie vorher, wie die E-Mail ankommt.",
+    },
+  };
+}
+
+/** Nach dem Absenden: Wie weit ist der Versand, und ist noch etwas zu tun? */
+export function infomailWeg(e: {
+  gesamt: number;
+  gesendet: number;
+  wartend: number;
+  fehler: number;
+  ausgelassen: number;
+  /** Es warten Mails, aber seit Minuten geht keine raus (etwa nach einem Neustart). */
+  stehtStill: boolean;
+  /** „etwa 2 Minuten“ — wie lange es noch dauert. */
+  dauer: string;
+  darfSenden: boolean;
+}): ProzessStand {
+  const erledigt = e.gesamt - e.wartend;
+  const schritte = infomailSchritte(anzahl(e.gesamt, "Person", "Personen"), `${erledigt} von ${e.gesamt}`);
+  if (e.wartend > 0) {
+    return {
+      schritte: reihe(schritte, 2),
+      jetztDran: e.stehtStill
+        ? {
+            satz: "Der Versand ist stehen geblieben",
+            bei: zustaendig(e.darfSenden, "Schulleitung oder Verwaltung"),
+            unterzeile: `${anzahl(e.wartend, "E-Mail wartet", "E-Mails warten")} noch. Spätestens in einer Stunde geht es von selbst weiter.`,
+            dringlichkeit: "wait",
+          }
+        : {
+            satz: `Wird verschickt: ${erledigt} von ${e.gesamt}`,
+            bei: "Niemand",
+            unterzeile: `Das läuft von selbst und dauert noch ${e.dauer}. Sie können die Seite schließen.`,
+          },
+    };
+  }
+  if (e.fehler > 0) {
+    return {
+      schritte: reihe(schritte, 3),
+      jetztDran: {
+        satz: `${anzahl(e.fehler, "E-Mail ist", "E-Mails sind")} nicht angekommen`,
+        bei: zustaendig(e.darfSenden, "Schulleitung oder Verwaltung"),
+        unterzeile:
+          "Meist stimmt die Adresse nicht: in der Akte berichtigen, dann erneut senden. Wer die E-Mail schon hat, bekommt sie nicht noch einmal.",
+        dringlichkeit: "critical",
+      },
+    };
+  }
+  return {
+    schritte: reihe(schritte, 4),
+    jetztDran: null,
+    ende: {
+      art: "abgeschlossen",
+      wort: verschicktText(e),
+      satz: "Text und Empfänger bleiben hier und in jeder Akte nachlesbar.",
+    },
   };
 }

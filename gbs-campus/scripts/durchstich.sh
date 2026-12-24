@@ -3450,8 +3450,8 @@ AUSK2=$(status_von -X POST "${BASIS}/api/personen/${TEILNEHMER_ID}/auskunft" -H 
 AUSK2_TOKEN=$(neuer_token)
 $PSQL "update datenauskuenfte set \"tokenHash\"='$(hash_von "$AUSK2_TOKEN")' where id=(select id from datenauskuenfte where \"personId\"='${TEILNEHMER_ID}' order by \"erstelltAm\" desc limit 1);" > /dev/null
 AUSK2_ABRUF=$(curl -s -o /tmp/gbs-auskunft-2.pdf -w '%{http_code}' -X POST "${BASIS}/api/auskunft/abrufen" -H 'Content-Type: application/json' -d "{\"token\":\"${AUSK2_TOKEN}\"}")
-pruefe "Petras Auskunft enthaelt Anwesenheit, Noten, Zeugnisse, Unterricht und die Angaben nach Art. 15" \
-  "$([ "$AUSK2" = "200" ] && [ "$AUSK2_ABRUF" = "200" ] && grep -aq '6. Anwesenheit' /tmp/gbs-auskunft-2.pdf && grep -aq '7. Leistungen und Noten' /tmp/gbs-auskunft-2.pdf && grep -aq '8. Zeugnisse und Bescheinigungen' /tmp/gbs-auskunft-2.pdf && grep -aq '9. Unterricht als Dozent' /tmp/gbs-auskunft-2.pdf && grep -aq '10. Angaben nach Art. 15' /tmp/gbs-auskunft-2.pdf && echo 1 || echo 0)" "${AUSK2}/${AUSK2_ABRUF}"
+pruefe "Petras Auskunft enthaelt Anwesenheit, Noten, Zeugnisse, Unterricht, E-Mails und die Angaben nach Art. 15" \
+  "$([ "$AUSK2" = "200" ] && [ "$AUSK2_ABRUF" = "200" ] && grep -aq '6. Anwesenheit' /tmp/gbs-auskunft-2.pdf && grep -aq '7. Leistungen und Noten' /tmp/gbs-auskunft-2.pdf && grep -aq '8. Zeugnisse und Bescheinigungen' /tmp/gbs-auskunft-2.pdf && grep -aq '9. Unterricht als Dozent' /tmp/gbs-auskunft-2.pdf && grep -aq '10. E-Mails und Gruppen' /tmp/gbs-auskunft-2.pdf && grep -aq '11. Angaben nach Art. 15' /tmp/gbs-auskunft-2.pdf && echo 1 || echo 0)" "${AUSK2}/${AUSK2_ABRUF}"
 pruefe "und die Beleg-Nr ihres gueltigen Zeugnisses" \
   "$([ -n "$Z2_BELEG" ] && grep -aqF "$Z2_BELEG" /tmp/gbs-auskunft-2.pdf && echo 1 || echo 0)"
 AUSK_DOZ=$(status_von -X POST "${BASIS}/api/personen/${DOZENT_ID}/auskunft" -H "Cookie: ${KEKS}")
@@ -3996,6 +3996,81 @@ docker exec -e WORKER_EINMAL=1 gbs-durchstich node worker.js >> /tmp/gbs-worker-
 pruefe "von Hand zurueckgestellt laesst er sie in Ruhe" \
   "$(gleich "$($PSQL "select \"statusCode\" from personen where id='${SP_ID}';")" "ANGENOMMEN")"
 
+echo
+echo "=== 54. Gruppen und Infomails (24.12.2026) ==="
+IM="${BASIS}/api/infomails"
+IM_GERDA=$(person_anlegen Gerda Gruppe AKTIV); IM_IDA=$(person_anlegen Ida Interesse INTERESSENT); IM_EMIL=$(person_anlegen Emil Ehemalig ABSOLVENT)
+IM_SL="$KEKS_SL"
+im_stand() { $PSQL "select string_agg(p.vorname || '=' || v.status, ',' order by p.vorname) from email_versand v join personen p on p.id=v.\"personId\" where v.\"infomailId\"='$1';"; }
+im_warte() { # $1 = Infomail-Id; wartet bis 30 s, bis keine Mail mehr wartet, und gibt den Stand aus
+  local i
+  for i in $(seq 1 30); do
+    [ "$($PSQL "select count(*) from email_versand where \"infomailId\"='$1' and status='WARTEND';")" = "0" ] && break
+    sleep 1
+  done
+  im_stand "$1"
+}
+
+GR_FREMD=$(json_post "${BASIS}/api/gruppen" "$KEKS_FREMD" "{\"name\":\"Chor\",\"beschreibung\":\"\",\"personIds\":[]}")
+GR_NEU=$(json_post "${BASIS}/api/gruppen" "$IM_SL" "{\"name\":\"Chor\",\"beschreibung\":\"\",\"personIds\":[\"${IM_GERDA}\"]}")
+GR_ID=$($PSQL "select id from gruppen where name='Chor';")
+GR_DOPPELT=$(json_post "${BASIS}/api/gruppen" "$IM_SL" "{\"name\":\"CHOR\",\"beschreibung\":\"\",\"personIds\":[]}")
+pruefe "die Schulleitung legt eine Gruppe mit Personen an; ohne Recht 403, derselbe Name geht nicht zweimal" \
+  "$([ "$GR_FREMD" = "403" ] && [ "${GR_NEU#20}" != "$GR_NEU" ] && [ "${GR_DOPPELT#4}" != "$GR_DOPPELT" ] && [ "$($PSQL "select count(*) from gruppen_mitglieder where \"gruppeId\"='${GR_ID}';")" = "1" ] && echo 1 || echo 0)" "${GR_FREMD}/${GR_NEU}/${GR_DOPPELT}"
+GR_DAZU=$(json_post "${BASIS}/api/gruppen/${GR_ID}/mitglieder" "$IM_SL" "{\"dazu\":[\"${IM_IDA}\",\"${IM_EMIL}\"]}")
+GR_AKTE=$(json_put "${BASIS}/api/personen/${IM_EMIL}/gruppen" "$IM_SL" '{"gruppenIds":[]}')
+pruefe "mehrere auf einmal dazu, einer ueber die Akte wieder heraus" \
+  "$([ "${GR_DAZU}/${GR_AKTE}" = "200/200" ] && [ "$($PSQL "select count(*) from gruppen_mitglieder where \"gruppeId\"='${GR_ID}';")" = "2" ] && echo 1 || echo 0)" "${GR_DAZU}/${GR_AKTE}"
+IM_FORM=$(curl -s "${BASIS}/verwaltung/emails/neu?an=${GR_ID}" -H "Cookie: ${IM_SL}")
+IM_OHNE=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "${BASIS}/verwaltung/emails/neu" -H "Cookie: ${KEKS_FREMD}")
+pruefe "die Seite „E-Mail schreiben“ hat die Gruppe vorausgewaehlt; ohne Recht geht es zur Anmeldung" \
+  "$([ "$(enthaelt "$IM_FORM" '2 Personen')" = "1" ] && [ "$(echo "$IM_OHNE" | grep -c '^307 .*/anmelden')" = "1" ] && echo 1 || echo 0)" "$IM_OHNE"
+
+IM_1=$(neuer_token)
+IM_RUMPF="{\"id\":\"${IM_1}\",\"betreff\":\"Chorprobe faellt aus\",\"text\":\"Hallo {{vorname}},\\n\\nheute ist keine Probe.\\n\\nGruss an Ida Interesse\",\"antwortAn\":\"\",\"personIds\":[\"${IM_GERDA}\",\"${IM_IDA}\"]}"
+IM_FREMD=$(json_post "$IM" "$KEKS_FREMD" "$IM_RUMPF")
+IM_OK=$(json_post "$IM" "$IM_SL" "$IM_RUMPF")
+IM_ZWEI=$(json_post "$IM" "$IM_SL" "$IM_RUMPF")
+IM_STAND=$(im_warte "$IM_1")
+pruefe "die Infomail geht an beide (201), der doppelte Klick verschickt nichts noch einmal, ohne Recht 403" \
+  "$([ "${IM_FREMD}/${IM_OK}/${IM_ZWEI}" = "403/201/201" ] && [ "$IM_STAND" = "Gerda=GESENDET,Ida=GESENDET" ] && [ "$(mp_warte 'subject:"Chorprobe faellt aus"' 2)" = "2" ] && echo 1 || echo 0)" "${IM_FREMD}/${IM_OK}/${IM_ZWEI} ${IM_STAND} $(cat /tmp/gbs-rumpf.txt)"
+IM_AN_GERDA=$(mp_text 'to:gerda.gruppe@beispiel.de subject:"Chorprobe faellt aus"')
+IM_AN_IDA=$(mp_text 'to:ida.interesse@beispiel.de subject:"Chorprobe faellt aus"')
+pruefe "jede bekommt eine eigene Mail mit ihrem Namen; nur die Interessentin den Link zum Abbestellen" \
+  "$([ "$(enthaelt "$IM_AN_GERDA" 'Hallo Gerda,')" = "1" ] && [ "$(fehlt_in "$IM_AN_GERDA" 'abbestellen')" = "1" ] && [ "$(enthaelt "$IM_AN_IDA" 'Hallo Ida,.*abbestellen#token=')" = "1" ] && echo 1 || echo 0)"
+IM_AKTE=$(curl -s "${BASIS}/verwaltung/personen/${IM_GERDA}" -H "Cookie: ${IM_SL}")
+IM_LISTE=$(curl -s "${BASIS}/verwaltung/emails?ansicht=alle&suche=gerda+chorprobe" -H "Cookie: ${IM_SL}")
+IM_PROT=$(curl -s "${BASIS}/verwaltung/protokoll?aktion=INFOMAIL" -H "Cookie: ${IM_SL}")
+pruefe "der Text steht in der Akte, in „Alle E-Mails“ und im Protokoll" \
+  "$([ "$(enthaelt "$IM_AKTE" 'Hallo Gerda,')" = "1" ] && [ "$(enthaelt "$IM_LISTE" 'Hallo Gerda,')" = "1" ] && [ "$(enthaelt "$IM_PROT" 'heute ist keine Probe')" = "1" ] && echo 1 || echo 0)"
+pruefe "im unloeschbaren Audit stehen weder Betreff noch Text, im Versandprotokoll kein Link" \
+  "$(gleich "$($PSQL "select (select count(*) from audit_log where aktion='INFOMAIL_VERSENDET' and \"objektId\"='${IM_1}') || '/' || (select count(*) from audit_log where coalesce(nachher::text,'') like '%Chorprobe%') || '/' || (select count(*) from email_versand where text like '%token=%');")" "1/0/0")"
+
+IM_TOKEN=$(printf %s "$IM_AN_IDA" | grep -o 'abbestellen#token=[A-Za-z0-9._-]*' | head -1 | sed 's/^.*#token=//')
+IM_AB_FALSCH=$(rumpf_und_status -X POST "${IM}/abbestellen" -H 'Content-Type: application/json' -d "{\"token\":\"${IM_GERDA}.falsch\",\"abbestellt\":true}")
+IM_AB=$(rumpf_und_status -X POST "${IM}/abbestellen" -H 'Content-Type: application/json' -d "{\"token\":\"${IM_TOKEN}\",\"abbestellt\":true}")
+IM_2=$(neuer_token)
+IM_NACH=$(json_post "$IM" "$IM_SL" "{\"id\":\"${IM_2}\",\"betreff\":\"Zweite Infomail\",\"text\":\"Hallo {{vorname}}, bis Dienstag.\",\"antwortAn\":\"leiter@beispiel.de\",\"personIds\":[\"${IM_GERDA}\",\"${IM_IDA}\"]}")
+pruefe "Abbestellen ohne Anmeldung ueber den Link (200, falscher Link 401) — die naechste Infomail laesst sie aus" \
+  "$([ "${IM_AB_FALSCH}/${IM_AB}/${IM_NACH}" = "401/200/201" ] && grep -q '"ausgelassen":1' /tmp/gbs-rumpf.txt && [ "$(im_warte "$IM_2")" = "Gerda=GESENDET" ] && echo 1 || echo 0)" "${IM_AB_FALSCH}/${IM_AB}/${IM_NACH} $(cat /tmp/gbs-rumpf.txt)"
+
+# App mitten im Versand beendet: Was noch wartet, verschickt der Worker.
+IM_3=$(neuer_token)
+$PSQL "update email_versand set \"versuchAm\"=now() - interval '1 hour' where \"infomailId\" is not null;" > /dev/null
+$PSQL "insert into infomails (id, betreff, text, \"empfaengerText\", \"erstelltVonId\", \"erstelltAm\") values ('${IM_3}', 'Liegengeblieben', 'Hallo', 'Chor', '${SCHULLEITER_ID}', now() - interval '1 hour');" > /dev/null
+$PSQL "insert into email_versand (id, \"personId\", empfaenger, betreff, \"vorlageCode\", status, \"infomailId\", text, \"erstelltAm\") values (gen_random_uuid(), '${IM_GERDA}', 'gerda.gruppe@beispiel.de', 'Liegengeblieben', 'INFOMAIL', 'WARTEND', '${IM_3}', 'Hallo Gerda, spaet, aber da.', now() - interval '1 hour');" > /dev/null
+docker exec -e WORKER_EINMAL=1 gbs-durchstich node worker.js >> /tmp/gbs-worker-mail2.log 2>&1
+pruefe "der Worker verschickt eine liegengebliebene Infomail — einmal" \
+  "$([ "$(im_stand "$IM_3")" = "Gerda=GESENDET" ] && [ "$(mp_warte 'subject:Liegengeblieben' 1)" = "1" ] && echo 1 || echo 0)" "$(im_stand "$IM_3") $(tail -3 /tmp/gbs-worker-mail2.log)"
+
+# Anonymisieren: Der Name steht auch im Text an andere.
+IM_ANON=$(status_von -X POST "${BASIS}/api/personen/${IM_IDA}/anonymisieren" -H "Cookie: ${IM_SL}")
+pruefe "nach dem Anonymisieren ist die Person aus der Gruppe und ihr Name aus allen Infomails verschwunden" \
+  "$([ "$IM_ANON" = "200" ] && [ "$($PSQL "select (select count(*) from gruppen_mitglieder where \"personId\"='${IM_IDA}') || '/' || (select count(*) from email_versand where coalesce(text,'') like '%Interesse%' or empfaenger like 'ida.%') || '/' || (select count(*) from infomails where text like '%Interesse%') || '/' || (select count(*) from email_versand where \"infomailId\"='${IM_1}' and text like '%Hallo Gerda%');")" = "0/0/0/1" ] && echo 1 || echo 0)" "$IM_ANON"
+GR_WEG=$(status_von -X DELETE "${BASIS}/api/gruppen/${GR_ID}" -H "Cookie: ${IM_SL}")
+pruefe "eine Gruppe loeschen laesst die Personen und die verschickten Mails stehen" \
+  "$([ "$GR_WEG" = "200" ] && [ "$($PSQL "select (select count(*) from gruppen) || '/' || (select count(*) from personen where id='${IM_GERDA}') || '/' || (select count(*) from infomails);")" = "0/1/3" ] && echo 1 || echo 0)" "$GR_WEG"
+
 # --- Das SMTP-Passwort steht nirgends im Klartext (Abnahme 4).
 pruefe "kein Audit-Eintrag und keine Zeile im Versandprotokoll enthaelt das SMTP-Passwort" \
   "$(gleich "$($PSQL "select (select count(*) from audit_log where coalesce(vorher::text,'') || coalesce(nachher::text,'') like '%${MP_PASSWORT}%') + (select count(*) from email_versand where coalesce(fehler,'') || betreff like '%${MP_PASSWORT}%');")" "0")"
@@ -4004,10 +4079,10 @@ pruefe "weder das Server-Log noch das Worker-Log enthaelt das SMTP-Passwort" \
 docker rm -f gbs-durchstich-mailpit > /dev/null 2>&1
 rm -rf "${MAIL_ZERT}"
 
-# 898 Pruefungen plus diese eine, die sich selbst mitzaehlt. Der Aufruf in der
+# 909 Pruefungen plus diese eine, die sich selbst mitzaehlt. Der Aufruf in der
 # Protokoll-Schleife von Abschnitt 19 laeuft 17-mal. Kein Aufruf steht in einem
 # if-Zweig — die Zahl ist fest.
-SOLL=899
+SOLL=910
 pruefe "alle ${SOLL} Pruefungen sind gelaufen" "$(gleich "$((ok + fehler + 1))" "${SOLL}")" "$((ok + fehler + 1))"
 
 echo

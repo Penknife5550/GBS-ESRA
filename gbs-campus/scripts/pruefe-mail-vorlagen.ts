@@ -260,8 +260,8 @@ console.log("\n6. Ein Versandweg (Quelltext)");
   const dateien = quelltext("src").map((pfad) => ({ pfad: pfad.replace(/\\/g, "/"), text: lies(pfad) }));
   const direkt = dateien.filter((d) => /\bsendeMail\(/.test(d.text)).map((d) => d.pfad).sort();
   pruefe(
-    "sendeMail rufen nur Mailer, Verteiler, mail-vorlagen-io und der DMS-Versand auf",
-    direkt.join() === "src/lib/dms.ts,src/lib/mail-vorlagen-io.ts,src/lib/mailer.ts,src/lib/verteiler.ts",
+    "sendeMail rufen nur Mailer, Verteiler, mail-vorlagen-io, die Infomails und der DMS-Versand auf",
+    direkt.join() === "src/lib/dms.ts,src/lib/infomail-io.ts,src/lib/mail-vorlagen-io.ts,src/lib/mailer.ts,src/lib/verteiler.ts",
     direkt,
   );
   const io = lies("src/lib/mail-vorlagen-io.ts");

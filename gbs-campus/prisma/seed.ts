@@ -149,8 +149,8 @@ const STATUS = [
 // Die Codes kommen aus RECHT (src/lib/constants.ts): Ein vertippter Code ist so
 // ein Compile-Fehler statt lautlosem Rechteentzug, und
 // scripts/pruefe-benutzerverwaltung.ts gleicht diese Liste in beide Richtungen
-// mit RECHT ab. Drei Rechte prueft heute noch keine Route
-// (MAIL_VERTEILER_SENDEN, FINANZ_DATEN_LESEN, IMPERSONATION) — ihre
+// mit RECHT ab. Zwei Rechte prueft heute noch keine Route
+// (FINANZ_DATEN_LESEN, IMPERSONATION) — ihre
 // Bezeichnung sagt das. Ob sie entfallen, ist eine
 // Rollenentscheidung.
 // -----------------------------------------------------------------------------
@@ -180,7 +180,7 @@ const RECHTE = [
   { code: RECHT.ANMELDUNG_ENTSCHEIDEN, bezeichnung: "Anmeldungen annehmen oder ablehnen", bereich: "ANMELDUNG" },
   { code: RECHT.FORMULAR_BEARBEITEN, bezeichnung: "Anmeldeformulare gestalten", bereich: "ANMELDUNG" },
   { code: RECHT.FORMULAR_VEROEFFENTLICHEN, bezeichnung: "Formularfassung veroeffentlichen", bereich: "ANMELDUNG" },
-  { code: RECHT.MAIL_VERTEILER_SENDEN, bezeichnung: "Rundmail an einen Verteiler senden (noch ohne Funktion)", bereich: "KOMMUNIKATION" },
+  { code: RECHT.MAIL_VERTEILER_SENDEN, bezeichnung: "Infomails an Gruppen und Personen senden", bereich: "KOMMUNIKATION" },
   { code: RECHT.MAIL_VORLAGEN_BEARBEITEN, bezeichnung: "Texte und Empfänger der automatischen Mails anpassen", bereich: "KOMMUNIKATION" },
   { code: RECHT.FINANZ_DATEN_LESEN, bezeichnung: "Beitragsstatus sehen (noch ohne Funktion)", bereich: "FINANZEN" },
   // Bewusst getrennt vom Beitragsstatus: die IBAN sieht nur, wer sie zum

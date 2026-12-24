@@ -192,6 +192,15 @@ was darin steht? Ist klar, dass der Grund intern bleibt?
 „In der Zusage soll ein Satz zum ersten Abend stehen. Ändere das und schau dir das Ergebnis an, bevor es jemand
 bekommt.“ — Findet sie Verwaltung → Einstellungen → E-Mails, den Filter und die Testmail?
 
+**B1c · Allen auf einmal schreiben.**
+„Der Abend am Dienstag fällt aus. Sag allen Teilnehmern Bescheid.“ — Findet sie den Weg (Personen oder Unterricht →
+„E-Mail an alle“)? Ist vor dem letzten Klick klar, wer die Mail bekommt? Danach: „Zeig mir, was Esther bekommen hat.“ —
+Findet sie den Text in der Akte?
+
+**B1d · Eine Gruppe anlegen.**
+„Drei Leute singen im Chor. Mach daraus eine Gruppe, damit du ihnen beim nächsten Mal mit einem Klick schreiben kannst.“ —
+Kreuzt sie in der Personenliste an, oder sucht sie „Gruppen“? Beides führt zum Ziel.
+
 **B2 · Die Teilnehmerliste ansehen und als Excel herunterladen.**
 Erwartung: Die eben aufgenommene Person steht in der Liste; die heruntergeladene Datei enthält die
 Teilnehmer, aber **keine IBAN**.
@@ -308,7 +317,7 @@ Zusammengetragen aus [`UEBERGABE.md`](UEBERGABE.md). Der Laientest ist nur der e
 
 ### Inhalt und Daten
 - [ ] Laientest durchgeführt, Blocker-Findings behoben
-- [ ] Durchstich gegen das gebaute Image grün (Soll 899) und `npm run pruefen:db` grün — zuletzt am 24.12.2026,
+- [ ] Durchstich gegen das gebaute Image grün (Soll 910) und `npm run pruefen:db` grün — zuletzt am 24.12.2026,
   siehe [`UEBERGABE.md`](UEBERGABE.md)
 - [ ] Handprüfungen aus Teil 5 erledigt
 - [ ] Mindestens **ein Semester** in der Produktivdatenbank angelegt und als laufend gesetzt (bei leerer

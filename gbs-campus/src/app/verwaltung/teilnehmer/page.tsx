@@ -20,6 +20,7 @@ import { LeererZustand } from "@/components/ui/hinweis";
 import { LadeHinweis } from "@/components/ui/lade-hinweis";
 import { Inhalt } from "@/components/ui/seitenkopf";
 import { PersonenKopf } from "../personen/personen-kopf";
+import { ladeListenAuswahl } from "../personen/listen-auswahl-laden";
 import { PersonenTabelle, type PersonenZeile } from "../personen/personen-tabelle";
 import { UebernehmenKnopf } from "./uebernehmen-knopf";
 import { EinzelnUebernehmenKnopf } from "./einzeln-uebernehmen-knopf";
@@ -104,6 +105,8 @@ export default async function TeilnehmerSeite({ searchParams }: { searchParams: 
         ort: z.ort,
         anwesenheit: stand ? { text: stand.text, ton: stand.ton } : null,
         status: { code: d?.person.statusCode ?? "", bezeichnung: z.status },
+        // `ladeTeilnehmer` liefert nur aktive Personen.
+        istTerminal: false,
         noten:
           darfNoten && d && d.leistungen.length > 0
             ? { bestanden: d.leistungen.filter((l) => giltAlsBestanden(l.ergebnis)).length, gesamt: d.leistungen.length }
@@ -119,6 +122,7 @@ export default async function TeilnehmerSeite({ searchParams }: { searchParams: 
         semesterId={semester?.id ?? null}
         excelHref={semester && darfExportieren && zeilen.length > 0 ? `/api/semester/${semester.id}/export` : null}
         darfAnlegen={hatRecht(benutzer, RECHT.BENUTZER_VERWALTEN)}
+        darfSenden={hatRecht(benutzer, RECHT.MAIL_VERTEILER_SENDEN)}
       />
       <Inhalt>
         {!semester ? (
@@ -201,7 +205,12 @@ export default async function TeilnehmerSeite({ searchParams }: { searchParams: 
                 {begriff ? "In diesem Semester passt niemand zur Suche." : `${semester.bezeichnung} ist noch niemand zugeordnet.`}
               </LeererZustand>
             ) : (
-              <PersonenTabelle zeilen={liste} mitNoten={liste.some((z) => z.noten !== null)} beschriftung={`Teilnehmer ${semester.bezeichnung}`} />
+              <PersonenTabelle
+                zeilen={liste}
+                mitNoten={liste.some((z) => z.noten !== null)}
+                beschriftung={`Teilnehmer ${semester.bezeichnung}`}
+                auswahl={await ladeListenAuswahl(benutzer)}
+              />
             )}
 
             {abgemeldet > 0 && (

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { ladeMitRecht } from "@/lib/berechtigung";
-import { MINUTE_MS, RECHT, ROLLE, STUNDE_MS } from "@/lib/constants";
+import { RECHT, ROLLE, STUNDE_MS } from "@/lib/constants";
 import { datumZeit } from "@/lib/datum";
 import { dmsAdresse } from "@/lib/mail-konfiguration-io";
 import { zaehleOffeneDmsArchivierungen } from "@/lib/zeugnis-io";
@@ -16,7 +16,7 @@ import { StatusPunkt } from "@/components/ui/status-punkt";
 import { betriebJetzt } from "@/lib/klarer-weg";
 import { Hinweis } from "@/components/ui/hinweis";
 import { knopf } from "@/components/ui/knopf";
-import { NICHT_ZUGESTELLT } from "@/lib/versandprotokoll";
+import { NICHT_ZUGESTELLT, haengtFest } from "@/lib/versandprotokoll";
 
 /**
  * Die Abweisungen des öffentlichen Anmeldeformulars (lib/anmelde-schutz.ts) in
@@ -32,17 +32,6 @@ const ANMELDESCHUTZ_AKTIONEN = [
 
 export const metadata = { title: "Betrieb" };
 export const dynamic = "force-dynamic";
-
-/**
- * Ab wann eine wartende Mail als hängengeblieben gilt.
- *
- * `sendeMail` legt zuerst eine Zeile mit WARTEND an und setzt danach das
- * Ergebnis. Zwischen beiden Schritten liegt der Versand — also Sekunden. Fünf
- * Minuten sind großzügig genug, dass ein gerade laufender Versand hier nicht
- * auftaucht, und kurz genug, dass ein abgestürzter Prozess noch am selben Tag
- * auffällt.
- */
-const WARTEND_GRENZE_MS = 5 * MINUTE_MS;
 
 /** Ab wann der Aufräumlauf als überfällig gilt — er läuft höchstens stündlich. */
 const AUFRAEUMEN_GRENZE_MS = 48 * STUNDE_MS;
@@ -103,7 +92,7 @@ export default async function BetriebSeite() {
       select: { id: true, empfaenger: true, betreff: true, status: true, fehler: true, erstelltAm: true },
     }),
     prisma.emailVersand.findMany({
-      where: { status: "WARTEND", erstelltAm: { lt: new Date(jetzt - WARTEND_GRENZE_MS) } },
+      where: haengtFest(new Date(jetzt)),
       orderBy: { erstelltAm: "desc" },
       take: 50,
       select: { id: true, empfaenger: true, betreff: true, erstelltAm: true },

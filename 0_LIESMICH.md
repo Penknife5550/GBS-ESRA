@@ -6,8 +6,9 @@
 
 ## Wo das Projekt steht
 
-> **Neu (24.12.2026): Mailtexte je Vorgang in den Einstellungen anpassbar**, Absage-Mail bei Ablehnung, Kursnamen
-> änderbar, „Angenommen“ wird von selbst „Aktiv“, frühere Abende zählen bei später Dazugekommenen nicht. Davor: Oberfläche
+> **Neu (24.12.2026): Infomails und Gruppen** — an einen Kurs, alle Schüler, Interessenten oder eine eigene Gruppe
+> schreiben, der Text steht danach in jeder Akte und im Gesamtprotokoll. Dazu Mailtexte je Vorgang in den Einstellungen
+> anpassbar, Absage-Mail bei Ablehnung, Kursnamen änderbar, „Angenommen“ wird von selbst „Aktiv“, frühere Abende zählen bei später Dazugekommenen nicht. Davor: Oberfläche
 > wie im CREDO HR-Portal mit dem „klaren Weg“ und die Testrückmeldung der Schulleitung. Alles liegt geprüft auf dem Branch `claude/dazzling-dirac-of6kbd`; Merge nach `main` und Deploy
 > stehen aus.
 >
@@ -29,8 +30,8 @@ ergeben, darunter drei, die den Betrieb komplett lahmlegen konnten, und zwei zur
 kamen vier verbindliche Fachentscheidungen (Anonymisierung auch der Zeugnis-Snapshots; „bin raus“ meldet die Teilnahme ab, nicht die Person; ABSOLVENT ist kein Endzustand; die Gemeindezugehörigkeit bleibt in
 Export und Oberfläche).
 
-**Verifiziert (24.12.2026, Branch `claude/dazzling-dirac-of6kbd`):** 1902 Prüfungen der Fachlogik in 25 Skripten,
-Durchstich 899/899 gegen das gebaute Image, DB-Prüfungen 19 + 18 + 83 + 30.
+**Verifiziert (24.12.2026, Branch `claude/dazzling-dirac-of6kbd`):** 1960 Prüfungen der Fachlogik in 26 Skripten,
+Durchstich 910/910 gegen das gebaute Image, DB-Prüfungen 19 + 18 + 83 + 30 + 36.
 
 **Verifiziert (27.09.2026, spät):** **1341 Prüfungen der Fachlogik in 20 Skripten** grün, Produktionsbuild
 grün, alle 25 Migrationen fehlerfrei, zuletzt mit Docker gegen PostgreSQL 16 (frische Datenbank und
@@ -57,7 +58,7 @@ Aktualisierung einer bestehenden).
 
 | Datei | Was drinsteht | Wann brauchst du sie |
 |---|---|---|
-| [`1_Bauplan.html`](1_Bauplan.html) | **Der fachliche Wahrheitsstand.** Auftrag, Scope-Schnitt, Rollen, Statusmaschine, Module M0–M11, drei Releases, Docker-Betriebsmodell, Termine, Entscheidungsregister E-01…E-38 (E-33 bis E-38: Entscheidungen vom 24.12.2026), Risiken. | Für jede fachliche Frage. Hier wird jede Statusänderung nachgetragen. |
+| [`1_Bauplan.html`](1_Bauplan.html) | **Der fachliche Wahrheitsstand.** Auftrag, Scope-Schnitt, Rollen, Statusmaschine, Module M0–M11, drei Releases, Docker-Betriebsmodell, Termine, Entscheidungsregister E-01…E-40 (E-33 bis E-40: Entscheidungen vom 24.12.2026), Risiken. | Für jede fachliche Frage. Hier wird jede Statusänderung nachgetragen. |
 | [`2_Code-Review.html`](2_Code-Review.html) | **Der Review-Report vom 27.07., vormittags.** Alle 11 GoLive-Blocker mit Nachweis, gebündelte MAJOR-Befunde, was gut ist, Reihenfolge zum Beheben. | Um zu verstehen, warum der Code an bestimmten Stellen so aussieht, wie er aussieht. |
 | [`3_Code-Review-2.html`](3_Code-Review-2.html) | **Das zweite Review vom selben Abend samt Komplettfix.** 160 Befunde, die sechs Blocker mit Begründung, was daraus im Code entstand — und der blinde Fleck: Nichts davon ist geprüft. | Bevor du am Code vom Abend des 27.07. etwas anfasst. Und für die drei offenen Betriebsentscheidungen. |
 | [`gbs-campus/README.md`](gbs-campus/README.md) | **Der technische Einstieg.** Wie man startet, was im Fundament steckt, was verifiziert wurde und wie. | Bevor du eine Zeile Code anfasst. |

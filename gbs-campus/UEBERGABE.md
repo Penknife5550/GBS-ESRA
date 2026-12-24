@@ -13,7 +13,39 @@ Fachliche Fragen beantwortet [`../1_Bauplan.html`](../1_Bauplan.html), technisch
 
 ---
 
-## Neuester Stand (24.12.2026, vormittags): Mailtexte in den Einstellungen und fünf Entscheidungen
+## Neuester Stand (24.12.2026, mittags): Infomails und Gruppen
+
+Auftrag des Projektverantwortlichen vom 24.12.: Infomails an einen Kurs, an alle Schüler oder an Interessenten, einfach
+auszuwählen, nachzuverfolgen samt Text beim Schüler und im Gesamtprotokoll; dazu Gruppen, die sich einfach bilden und
+füllen lassen (E-39, E-40 im Bauplan). Beides gab es nicht: Das Recht `MAIL_VERTEILER_SENDEN` hatte keine Funktion.
+Umgesetzt auf dem Branch `claude/dazzling-dirac-of6kbd`. **Merge nach `main` und Deploy stehen aus.**
+
+| Was | Wo |
+|---|---|
+| Schreiben | Personen → „E-Mail an alle“, Unterricht → „E-Mail an alle“, Gruppe, Akte (Menü „…“), Verwaltung → E-Mails |
+| Auswählen | Gruppen als Häkchen, dazu Suche und Filter (Kurs/Semester, Schüler/Hörer, Status), „Alle Treffer“; in der Personenliste ankreuzen, die Auswahl bleibt beim Wechsel der Liste stehen |
+| Gruppen | Personen → Gruppen. Die üblichen ergeben sich von selbst; eigene aus der Liste („Zu Gruppe …“), auf der Gruppenseite oder in der Akte |
+| Nachlesen | Akte → E-Mails (mit Text), Verwaltung → E-Mails (Infomails / Alle E-Mails, Suche, Filter), Protokoll → Infomails, Auskunft Abschnitt 10 |
+
+Aufbau und Regeln im [README](README.md), „Infomails und Gruppen“. **Eine Migration** (`20261224120000_gruppen_infomails`),
+nur ergänzend; geprüft auf leerer Datenbank und auf dem Stand davor.
+
+**Geprüft:** `npm run pruefen` **1960 in 26 Skripten** (neu: `pruefe-infomails.ts`), `pruefen:db` 19 + 18 + 83 + 30 + 36
+(neu: `pruefe-infomails-db.ts`), Image-Build, Durchstich **910/910** (neu: Abschnitt 54 mit echtem Versand über Mailpit).
+Dazu im Browser durchgespielt, 1280 und 390 px, als Schulleitung, Verwaltung, Administrator und Dozent.
+
+**Offen und Grenzen:**
+
+- **Werbung an Interessenten** (etwa „Melden Sie sich zum nächsten Jahrgang an“) braucht nach § 7 UWG eine Einwilligung. Das
+  Anmeldeformular fragt sie nicht ab; der Link zum Abbestellen ersetzt sie nicht. Vor der ersten solchen Mail mit dem
+  Datenschutzbeauftragten klären. Sachliche Auskünfte zur laufenden Anmeldung sind davon nicht betroffen.
+- „Kurs“ meint alle Teilnehmer des Semesters: Eine Einschreibung je Kurs kennt das Portal nicht.
+- Reine Textmails, keine Anhänge.
+- „Verschickt“ heißt, der Mailserver hat angenommen. Rückläufer landen im Postfach der Schule, das Portal liest sie nicht.
+- Automatische Mails stehen ohne Text in der Akte (Anmeldelinks), nur mit Betreff und Zeitpunkt.
+- [`../12_Datenmodell.html`](../12_Datenmodell.html) zeigt den Stand von `main` mit 26 Migrationen; nach dem Merge neu erzeugen.
+
+## Stand 24.12.2026, vormittags: Mailtexte in den Einstellungen und fünf Entscheidungen
 
 Antworten des Projektverantwortlichen auf die offenen Fragen (E-33 bis E-38 im Bauplan), umgesetzt auf dem Branch
 `claude/dazzling-dirac-of6kbd`. **Merge nach `main` und Deploy stehen aus.**
@@ -448,7 +480,7 @@ rotes Prüfskript bricht ihn also ab.
 bash scripts/durchstich.sh > /tmp/durchstich.log 2>&1; echo "Exit: $?"
 ```
 
-Soll: **899 Prüfungen, 0 fehlgeschlagen** (seit 24.12.2026; davor 885, 884, 880, 850, 787 und 766). Abschnitt 52 braucht
+Soll: **910 Prüfungen, 0 fehlgeschlagen** (seit 24.12.2026; davor 899, 885, 884, 880, 850, 787 und 766). Abschnitt 52 braucht
 zusätzlich das Image `axllent/mailpit:v1.35.1` und freie Ports 2525, 18025 und 3103. Voraussetzungen: die Dev-Datenbank auf Port 5434 **ohne eigene
 Zeitzone** (sie rechnet in UTC wie die Produktion; Abschnitt 0 prüft das zusammen mit der Container-Zeitzone
 und legt alle Daten relativ zum heutigen Berliner Kalendertag an) und das Image `gbs-campus-test:local`.
@@ -643,8 +675,8 @@ gibt `<LadeHinweis />` (`useLinkStatus`) in Listen und Seitenkopf; weitere Links
 `<Link>` setzen. **Die Fehlerseite zeigt jetzt einen Fehlercode** (`digest`), wenn es einen gibt. Wer einen
 Fehler meldet, nennt ihn; der Betrieb findet ihn im Server-Log (`docker compose logs app`).
 
-**Rechte ohne Funktion.** Der Seed legt die Rechte aus `RECHT` an; drei tragen „(noch ohne Funktion)“:
-`MAIL_VERTEILER_SENDEN`, `FINANZ_DATEN_LESEN`, `IMPERSONATION`. Die Prüfung
+**Rechte ohne Funktion.** Der Seed legt die Rechte aus `RECHT` an; zwei tragen „(noch ohne Funktion)“:
+`FINANZ_DATEN_LESEN`, `IMPERSONATION`. Die Prüfung
 erzwingt das Entfernen der Kennzeichnung, sobald eine Route eines davon prüft.
 
 ### Löschkonzept: Umfang und Grenzen der Anonymisierung
@@ -960,8 +992,8 @@ ins Image wandert).
 | formularlogik | 66 | honorar | 68 |
 | semesterlogik | 189 | honorar-abrechnung | 70 |
 | eigene-daten | 85 | benutzerverwaltung | 97 |
-| passwort | 38 | anonymisierung | 47 |
-| auskunft | 55 | herkunft | 42 |
+| passwort | 38 | anonymisierung | 52 |
+| auskunft | 56 | herkunft | 42 |
 | beitrag | 16 | anmeldung-antworten | 58 |
 | faecher | 24 | betrieb | 137 |
 | stundenplan | 60 | anmelde-schutz | 52 |
@@ -969,10 +1001,10 @@ ins Image wandert).
 | leistung | 67 | navigation | 44 |
 | zeugnis | 195 | heute | 65 |
 | selbstbestaetigung | 15 | klarer-weg | 133 |
-| mail-vorlagen | 58 | | |
-| | | **`npm run pruefen` gesamt** | **1902 in 25 Skripten** |
-| | | `npm run pruefen:db` (einstellungen + auskunft-db + mailversand-db + mail-vorlagen-db) | 19 + 18 + 83 + 30 |
-| | | `bash scripts/durchstich.sh` | **899** |
+| mail-vorlagen | 58 | infomails | 52 |
+| | | **`npm run pruefen` gesamt** | **1960 in 26 Skripten** |
+| | | `npm run pruefen:db` (einstellungen + auskunft-db + mailversand-db + mail-vorlagen-db + infomails-db) | 19 + 18 + 83 + 30 + 36 |
+| | | `bash scripts/durchstich.sh` | **910** |
 
 `pruefe-stundenplan.ts` muss in Europe/Berlin laufen (Abschnitt 8 prüft feste UTC-Zeitpunkte über die
 Zeitumstellung) und wird in UTC absichtlich rot; `pruefe-alle.ts` setzt die Zeitzone je Skript selbst. Jedes
@@ -1105,10 +1137,10 @@ eine eigene Soll-Zahl. Seit Code-Review 4 führt schon `docker build --target bu
 docker build -t gbs-campus-test:local . > /tmp/build.log 2>&1 && bash scripts/durchstich.sh
 ```
 
-Soll (Stand 24.12.2026): **899 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
+Soll (Stand 24.12.2026): **910 Prüfungen** (grün). Der Durchstich braucht die Dev-Datenbank auf Port 5434
 (`docker start gbs-campus-db-dev`, ohne eigene Zeitzone, also UTC) und legt sich darin eine eigene Datenbank
 `gbs_durchstich` an. Für den Mailversand (Abschnitt 52) startet er Mailpit (`axllent/mailpit:v1.35.1`). Auch
-er zählt gegen eine Soll-Zahl (`SOLL=899` am Skriptende) — beim Ergänzen einer
+er zählt gegen eine Soll-Zahl (`SOLL=910` am Skriptende) — beim Ergänzen einer
 Prüfung mit anheben. Seit M19 ist er kalenderunabhängig und läuft an jedem Tag gleich.
 
 Drei Prüfungen sind maschinenabhängig und können auf einer belasteten Maschine ausschlagen: die

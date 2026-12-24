@@ -174,10 +174,10 @@ frisch erzeugter `ENCRYPTION_KEY` macht bereits verschlüsselte Felder unlesbar.
 | `npm run db:deploy` | Migrationen einspielen (Produktion) |
 | `npm run db:seed` | Grunddaten setzen — idempotent, mehrfach ausführbar. Semester nur bei leerer Tabelle, Einwilligungstexte nur anlegen (bei Abweichung WARNUNG; bei einer neuen Fassung setzt er `aktivBis` der älteren), Statusschalter, Rechte und Kursraster werden nachgezogen (Kursnamen nicht: die gehören der Schulleitung) |
 | `npm run db:studio` | Prisma Studio |
-| `npm run pruefen` | **1902 Prüfungen in 25 DB-freien Skripten** (Stand 24.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
+| `npm run pruefen` | **1960 Prüfungen in 26 DB-freien Skripten** (Stand 24.12.2026): startet `scripts/pruefe-alle.ts`, jedes Skript in eigenem Prozess mit `TZ=Europe/Berlin`, am Ende Zusammenfassung und Gesamtsumme, Exit 1 bei einem roten Skript. Ein nicht eingetragenes `scripts/pruefe-*.ts` macht den Lauf rot. Läuft auch im Docker-Build vor `next build` und in der CI |
 | `npm test` | dasselbe wie `npm run pruefen` |
-| `bash scripts/durchstich.sh` | **899 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
-| `npm run pruefen:db` | 19 + 18 + 83 + 30 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript, Mailtexte), **braucht** eine örtliche Datenbank |
+| `bash scripts/durchstich.sh` | **910 Prüfungen** gegen das gebaute Image und eine frische Datenbank, kalenderunabhängig (braucht Docker und für den Mailversand das Image `axllent/mailpit:v1.35.1`) |
+| `npm run pruefen:db` | 19 + 18 + 83 + 30 + 36 Prüfungen (Einstellungen, Auskunft-Roundtrip inkl. Verstorbenen-Sperre, Mailversand und Admin-Skript, Mailtexte, Gruppen und Infomails), **braucht** eine örtliche Datenbank |
 
 Die Soll-Zahlen je Skript stehen in [`UEBERGABE.md`](UEBERGABE.md) unter „Prüfzahlen“; jedes Skript prüft
 seine eigene (`ERWARTET`), der Durchstich `SOLL` am Skriptende. Neue Prüfskripte in `scripts/pruefe-alle.ts`
@@ -295,8 +295,8 @@ Rechteentzug. Seit Code-Review 4 nehmen `pruefeZugriff`, `ladeMitRecht` und `hat
 `RechtCode`. Bewusst getrennt: `FINANZ_DATEN_LESEN` (Beitragsstatus) und
 `BANKVERBINDUNG_LESEN` (IBAN) — der Schulleiter sieht den Status, die IBAN sieht nur die Verwaltung.
 
-Drei Rechte tragen in der Bezeichnung „(noch ohne Funktion)“, weil keine Route sie prüft:
-`MAIL_VERTEILER_SENDEN`, `FINANZ_DATEN_LESEN`, `IMPERSONATION`. Eine Prüfung
+Zwei Rechte tragen in der Bezeichnung „(noch ohne Funktion)“, weil keine Route sie prüft:
+`FINANZ_DATEN_LESEN`, `IMPERSONATION`. Eine Prüfung
 erzwingt, die Kennzeichnung zu entfernen, sobald eine Prüfstelle entsteht.
 
 Die Rollen `DOZENT` und `GASTDOZENT` waren über `aktivAbRelease = "0.2"` markiert; `DOZENT` ist seit 0.2/0.3
@@ -490,6 +490,32 @@ eigene Adresse, Kopie und Antwortadresse, bei Mails an die Schule die empfangend
   persönlichem Link gehen nie in Kopie, und ihr Link muss im Text bleiben.
 - Kopien sind eigene Mails; die Person sieht deren Adressen nicht. Testmails tragen `[TEST]` und zählen weder als
   Versand der Vorlage noch als „nicht zugestellt“ (`src/lib/versandprotokoll.ts`).
+
+### Infomails und Gruppen
+
+„E-Mail schreiben“ geht an Gruppen, an angekreuzte Personen oder an beides (Recht `MAIL_VERTEILER_SENDEN`: Schulleitung,
+Verwaltung). Gruppen pflegt, wer Personen bearbeiten darf (`PERSON_BEARBEITEN_ALLE`).
+
+- **Gruppen.** `src/lib/gruppen.ts` berechnet die üblichen (`AUTO_GRUPPEN`) aus Semester, Status und Rolle; sie stehen
+  nirgends gespeichert und können deshalb nicht veralten. Nur eigene Gruppen haben eine Tabelle (`gruppen`,
+  `gruppen_mitglieder`). Die Bausteine zum Suchen, Filtern und Ankreuzen liegen in `src/components/auswahl/` und sind
+  überall dieselben.
+- **Versand** (`src/lib/infomail-io.ts`). „Senden“ legt die Infomail und je Person eine wartende Zeile in `email_versand`
+  an und antwortet sofort. Danach geht im Hintergrund eine Mail nach der anderen raus, höchstens 25 in der Minute
+  (Microsoft 365 nimmt 30). Startet die App dazwischen neu, sendet der Worker den Rest beim nächsten Lauf (spätestens nach
+  einer Stunde), oder jemand drückt „Weiter senden“.
+- **Nichts doppelt.** Der Browser vergibt die Id der Infomail beim Öffnen der Seite; ein zweiter Klick trifft dieselbe.
+  Jede Zeile wird vor dem Senden belegt (`versuchAm`). Bricht der Prozess genau dann ab, gilt sie als „unklar“ und wird
+  nicht auf Verdacht wiederholt.
+- **Nachlesen.** `email_versand.text` hält den Text, den genau diese Person bekam: in der Akte, unter
+  `/verwaltung/emails` und in der Auskunft nach Art. 15. Das Protokoll (`INFOMAIL_VERSENDET`) schlägt Betreff und Text dort
+  nach, statt sie zu kopieren, denn es ist unlöschbar. Bei automatischen Mails bleibt `text` leer: Darin stehen
+  Anmeldelinks.
+- **Abbestellen.** Wer nicht (mehr) zur Schule gehört, bekommt unter jeder Infomail einen persönlichen Link. Er braucht
+  keine Anmeldung und kann nichts anderes. Teilnehmer, Dozenten und Verwaltung bekommen Infomails immer. Wer abbestellt,
+  während eine Infomail noch wartet, bekommt sie nicht mehr: Die Zeile steht dann auf `AUSGELASSEN` („Nicht gesendet“).
+- **Anonymisieren** löscht die Mitgliedschaften und den eigenen Text und ersetzt den Namen in Texten an andere
+  (`textMuster`).
 
 ### Später dazugekommen: ab wann die Abende zählen
 

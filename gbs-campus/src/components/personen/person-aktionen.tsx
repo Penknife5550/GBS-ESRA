@@ -55,6 +55,7 @@ const hinweis = "mt-3 text-sm text-ink-2";
 export function PersonAktionen({
   person,
   darfAendern,
+  darfSenden,
   darfAuskunft,
   darfAnonymisieren,
   darfRollenVerwalten,
@@ -66,6 +67,8 @@ export function PersonAktionen({
 }: {
   person: PersonAktionenDaten;
   darfAendern: boolean;
+  /** „E-Mail schreiben“ (MAIL_VERTEILER_SENDEN). */
+  darfSenden: boolean;
   darfAuskunft: boolean;
   darfAnonymisieren: boolean;
   darfRollenVerwalten: boolean;
@@ -327,6 +330,9 @@ export function PersonAktionen({
 
   // Das Menü „…“: nur Einträge, für die das Konto das Recht hat (wie vorher die Knöpfe).
   const punkte: MenuePunkt[] = [];
+  if (darfSenden && !person.istTerminal) {
+    punkte.push({ text: "E-Mail schreiben", icon: "adresse", href: `/verwaltung/emails/neu?an=person:${person.id}` });
+  }
   if (darfAendern && !person.istTerminal) {
     punkte.push({ text: "Anmeldelink senden", icon: "senden", aktion: anmeldelinkSchicken, deaktiviert: beschaeftigt });
   }

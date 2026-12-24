@@ -52,7 +52,7 @@ export const RECHT = {
   ANMELDUNG_ENTSCHEIDEN: "ANMELDUNG_ENTSCHEIDEN",
   FORMULAR_BEARBEITEN: "FORMULAR_BEARBEITEN",
   FORMULAR_VEROEFFENTLICHEN: "FORMULAR_VEROEFFENTLICHEN",
-  /** Noch ohne Funktion: Keine Route prüft dieses Recht (Seed-Bezeichnung sagt es). */
+  /** Infomails an Gruppen und einzelne Personen schreiben (Verwaltung → E-Mails). */
   MAIL_VERTEILER_SENDEN: "MAIL_VERTEILER_SENDEN",
   /** Texte und Empfänger der automatischen Mails anpassen (Einstellungen → E-Mails). */
   MAIL_VORLAGEN_BEARBEITEN: "MAIL_VORLAGEN_BEARBEITEN",

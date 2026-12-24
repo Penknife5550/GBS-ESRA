@@ -172,6 +172,14 @@ export type AuskunftDaten = {
     vermerk: boolean;
     posten: { datum: Date; fach: string | null; betrag: number }[];
   }[];
+  /** Eigene Gruppen der Schule, in die jemand die Person eingetragen hat. */
+  gruppen: string[];
+  infomailAbbestelltAm: Date | null;
+  /**
+   * Mails an diese Person. Bei automatischen nur, worum es ging: Ältere Betreffs an
+   * die Schule nennen andere Personen. `text` gibt es nur bei Infomails.
+   */
+  emails: { zeitpunkt: Date; empfaenger: string; worum: string; stand: string; text: string | null }[];
 };
 
 const ART9_HINWEIS = " (besondere Kategorie nach Art. 9 DSGVO)";
@@ -380,6 +388,21 @@ export function baueAuskunftBloecke(daten: AuskunftDaten): PdfBlock[] {
     b.push({ art: "kv", label: `Summe (${h.posten.length} ${abendWort(h.posten.length)})`, wert: euro(h.summe) });
   }
 
+  b.push({ art: "h2", text: "10. E-Mails und Gruppen" });
+  b.push({ art: "kv", label: "Gruppen", wert: daten.gruppen.length ? daten.gruppen.join(", ") : "—" });
+  b.push({
+    art: "kv",
+    label: "Infomails",
+    wert: daten.infomailAbbestelltAm ? `abbestellt am ${datum(daten.infomailAbbestelltAm)}` : "nicht abbestellt",
+  });
+  if (daten.emails.length === 0) {
+    b.push({ art: "absatz", text: "Es ist keine E-Mail an Sie gespeichert." });
+  }
+  for (const m of daten.emails) {
+    b.push({ art: "kv", label: datumZeit(m.zeitpunkt), wert: `${m.worum} · an ${m.empfaenger} · ${m.stand}` });
+    if (m.text) b.push({ art: "klein", text: m.text });
+  }
+
   for (const block of BEGLEITANGABEN) b.push(block);
 
   return b;
@@ -392,7 +415,7 @@ export function baueAuskunftBloecke(daten: AuskunftDaten): PdfBlock[] {
  * (weitere Empfaenger ab Release 0.3, Optigem) hier nachziehen.
  */
 const BEGLEITANGABEN: PdfBlock[] = [
-  { art: "h2", text: "10. Angaben nach Art. 15 Abs. 1 DSGVO" },
+  { art: "h2", text: "11. Angaben nach Art. 15 Abs. 1 DSGVO" },
   {
     art: "kv",
     label: "Verantwortlicher",
@@ -406,7 +429,7 @@ const BEGLEITANGABEN: PdfBlock[] = [
   {
     art: "kv",
     label: "Kategorien personenbezogener Daten",
-    wert: "Stammdaten, Kontaktdaten, Bankverbindung, Angaben zu Glaube und Gemeindezugehörigkeit (Art. 9), Anmeldeangaben, Einwilligungen, Verwaltungsverlauf, Teilnahmen, Anwesenheit, Leistungen und Zeugnisse sowie bei Dozenten Unterrichtsabende und Honorarabrechnungen — wie oben aufgeführt.",
+    wert: "Stammdaten, Kontaktdaten, Bankverbindung, Angaben zu Glaube und Gemeindezugehörigkeit (Art. 9), Anmeldeangaben, Einwilligungen, Verwaltungsverlauf, Teilnahmen, Anwesenheit, Leistungen und Zeugnisse, E-Mails der Schule an Sie sowie bei Dozenten Unterrichtsabende und Honorarabrechnungen — wie oben aufgeführt.",
   },
   {
     art: "kv",

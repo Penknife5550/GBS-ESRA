@@ -40,6 +40,12 @@ export type MailAuftrag = {
   /** Wohin Antworten gehen, statt an die Antwortadresse des Mailversands. */
   antwortAn?: string | null;
   /**
+   * Zeile in `email_versand`, die es schon gibt (WARTEND). Dann entsteht keine
+   * neue: Eine Infomail legt die Zeilen aller Empfaenger vor dem ersten Versand
+   * an, damit sofort zu sehen ist, wer sie bekommt (`infomail-io.ts`).
+   */
+  protokollId?: string;
+  /**
    * Optionale Dateianhaenge. Bewusst sparsam einzusetzen: personenbezogene oder
    * sensible Daten (IBAN, Art. 9) gehoeren im Regelfall NICHT als Anhang in den
    * unverschluesselten Mailkanal — die DSGVO-Auskunft verschickt aus genau diesem
@@ -154,7 +160,7 @@ async function legeProtokollAn(auftrag: MailAuftrag): Promise<string | null> {
  */
 async function schliesseProtokollAb(
   id: string,
-  daten: { status: "GESENDET" | "FEHLER"; fehler?: string; gesendetAm?: Date },
+  daten: { status: "GESENDET" | "FEHLER"; fehler?: string | null; gesendetAm?: Date },
 ): Promise<void> {
   try {
     await prisma.emailVersand.update({ where: { id }, data: daten });
@@ -261,7 +267,7 @@ async function versende(
   festerZugang: SmtpZugang | null,
   geteilt: nodemailer.Transporter | null = null,
 ): Promise<VersandErgebnis> {
-  const protokollId = await legeProtokollAn(auftrag);
+  const protokollId = auftrag.protokollId ?? (await legeProtokollAn(auftrag));
 
   // Ohne Protokollzeile wird nicht verschickt. Eine Mail, von der es keine Spur
   // gibt, waere im Ein-Personen-Betrieb unauffindbar — und eine Datenbank, die
@@ -304,7 +310,7 @@ async function versende(
       })),
     });
 
-    await schliesseProtokollAb(protokollId, { status: "GESENDET", gesendetAm: new Date() });
+    await schliesseProtokollAb(protokollId, { status: "GESENDET", gesendetAm: new Date(), fehler: null });
     // Der Rueckgabewert folgt dem, was der Mailserver getan hat, nicht dem, was
     // die Protokollzeile sagt: Die Mail IST raus, auch wenn das Festhalten
     // gerade fehlgeschlagen ist.

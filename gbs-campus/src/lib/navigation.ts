@@ -40,7 +40,7 @@ export const VERWALTUNG_HAUPT: readonly NavPunkt[] = [
     titel: "Personen",
     pfad: "/verwaltung/personen",
     icon: "personen",
-    auch: ["/verwaltung/teilnehmer"],
+    auch: ["/verwaltung/teilnehmer", "/verwaltung/gruppen"],
     recht: RECHT.PERSON_LESEN_ALLE,
   },
   {
@@ -81,6 +81,14 @@ export const EINSTELLUNGEN_RECHTE: readonly RechtCode[] = [
 
 /** Seltener gebraucht: steht im Kopf hinter „Verwaltung“. */
 export const VERWALTUNG_WEITERE: readonly NavPunkt[] = [
+  {
+    schluessel: "emails",
+    titel: "E-Mails",
+    pfad: "/verwaltung/emails",
+    icon: "senden",
+    // Schreiben oder das Versandprotokoll lesen — die Seite zeigt je nach Recht, was geht.
+    recht: [RECHT.MAIL_VERTEILER_SENDEN, RECHT.AUDIT_LESEN],
+  },
   { schluessel: "honorar", titel: "Honorar", pfad: "/verwaltung/honorar", icon: "honorar", recht: RECHT.HONORAR_LESEN },
   {
     schluessel: "formulare",

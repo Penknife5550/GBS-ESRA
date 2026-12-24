@@ -195,6 +195,18 @@ const daten: AuskunftDaten = {
       posten: [{ datum: new Date("2026-10-06T17:00:00Z"), fach: "Dogmatik I", betrag: 60 }],
     },
   ],
+  gruppen: ["Chor", "Praktikum"],
+  infomailAbbestelltAm: new Date("2026-12-20T10:00:00Z"),
+  emails: [
+    { zeitpunkt: new Date("2026-12-18T10:00:00Z"), empfaenger: "anna@example.org", worum: "Zusage", stand: "verschickt", text: null },
+    {
+      zeitpunkt: new Date("2026-12-19T10:00:00Z"),
+      empfaenger: "anna@example.org",
+      worum: "Infomail „Weihnachtsfeier“",
+      stand: "verschickt",
+      text: "Hallo Anna,\n\nwir feiern am Dienstag.",
+    },
+  ],
 };
 const bloecke = baueAuskunftBloecke(daten);
 const kv = (label: string) => bloecke.find((b): b is Extract<PdfBlock, { art: "kv" }> => b.art === "kv" && b.label === label);
@@ -217,7 +229,7 @@ pruefe(
 pruefe("Begleitangabe Beschwerderecht ist enthalten", Boolean(kv("Beschwerderecht")));
 pruefe("Begleitangabe zu automatisierten Entscheidungen ist enthalten", Boolean(kv("Automatisierte Entscheidungen")));
 pruefe(
-  "alle zehn Abschnitts-Überschriften sind vorhanden",
+  "alle elf Abschnitts-Überschriften sind vorhanden",
   [
     "1. Stammdaten",
     "2. Anmeldungen",
@@ -228,8 +240,16 @@ pruefe(
     "7. Leistungen",
     "8. Zeugnisse",
     "9. Unterricht als Dozent",
-    "10. Angaben nach Art. 15",
+    "10. E-Mails und Gruppen",
+    "11. Angaben nach Art. 15",
   ].every((t) => bloecke.some((b) => b.art === "h2" && b.text.startsWith(t))),
+);
+pruefe(
+  "Gruppen, Abbestellung und E-Mails stehen darin, bei Infomails mit Text",
+  kv("Gruppen")?.wert === "Chor, Praktikum" &&
+    kv("Infomails")?.wert === "abbestellt am 20.12.2026" &&
+    bloecke.some((b) => b.art === "kv" && b.wert === "Zusage · an anna@example.org · verschickt") &&
+    bloecke.some((b) => b.art === "klein" && b.text.includes("wir feiern am Dienstag")),
 );
 pruefe(
   "vorhandener interner Vermerk wird als 'gesondert herausgegeben' ausgewiesen",
@@ -412,7 +432,7 @@ pruefe("nicht abbildbare Zeichen (Emoji) lassen den Erzeuger nicht abstürzen", 
 // ---------------------------------------------------------------------------
 // Soll-Anzahl — beim Ergänzen einer Prüfung mit anheben. `geprueft` steht hier
 // noch auf dem Stand VOR dieser Zeile, deshalb +1.
-const ERWARTET = 55;
+const ERWARTET = 56;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

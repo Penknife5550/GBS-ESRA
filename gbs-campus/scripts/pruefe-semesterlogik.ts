@@ -756,7 +756,7 @@ console.log("\n12. Aufräumlauf und Worker — Lebenszeichen ohne Audit-Flut");
     "der Worker schreibt nach jedem Lauf mit mindestens einem gelungenen Teillauf sein Lebenszeichen (Docker-Healthcheck)",
     worker.includes('const LEBENSZEICHEN_DATEI = "/tmp/gbs-worker-lebenszeichen";') &&
       /if \(gelungen > 0\) \{\s*schreibeLebenszeichen\(\);\s*\} else \{[^}]*\}\s*\}\s*$/.test(lauf) &&
-      (lauf.match(/gelungen \+= 1;/g) ?? []).length === 4 &&
+      (lauf.match(/gelungen \+= 1;/g) ?? []).length === 5 &&
       (lauf.match(/schreibeLebenszeichen\(\)/g) ?? []).length === 1,
     lauf.slice(-200),
   );

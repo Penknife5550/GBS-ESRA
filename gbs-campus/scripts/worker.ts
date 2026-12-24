@@ -9,10 +9,13 @@
  *    (`aktiviereAngenommene`)
  *  - die Überleitungs-Erinnerungen T−14/−7/−3 (`fuehreErinnerungslauf`)
  *  - den DSGVO-Aufräumlauf (`raeumeAuf`)
+ *  - Infomails, deren Versand liegen geblieben ist, etwa weil die App währenddessen
+ *    neu gestartet wurde (`setzeInfomailVersandFort`)
  *
- * Alle vier sind idempotent, deshalb genügt ein stündlicher Takt — kein präzises
+ * Alle fünf sind idempotent, deshalb genügt ein stündlicher Takt — kein präzises
  * Tages-Timing nötig, und trotzdem kein Doppelversand (die Erinnerungen tragen je
- * Stufe eine DB-Marke) und keine doppelte Abmeldung (bedingtes Update). Da die
+ * Stufe eine DB-Marke, Infomails werden vor dem Senden belegt) und keine doppelte
+ * Abmeldung (bedingtes Update). Da die
  * Überleitungs-Läufe tagesgenau greifen, ist eine Verzögerung von bis zu einer
  * Stunde beim ersten Start ohne Bedeutung.
  *
@@ -20,7 +23,7 @@
  * Betrieb nicht sehen kann, ist kaputt"):
  *  - Nach jedem Lauf, in dem mindestens ein Teillauf gelungen ist, schreibt er
  *    den Zeitpunkt in `LEBENSZEICHEN_DATEI`; der Docker-Healthcheck des Dienstes
- *    prüft, dass die Datei jünger als gut zwei Takte ist. Scheitern alle vier
+ *    prüft, dass die Datei jünger als gut zwei Takte ist. Scheitern alle fünf
  *    (etwa weil der Worker die Datenbank nicht erreicht), bleibt es aus — sonst
  *    stünde der Healthcheck dauerhaft auf grün, obwohl nichts passiert, und
  *    auch das Fehler-Audit ließe sich dann nicht schreiben.
@@ -43,6 +46,7 @@ import { readdirSync, writeFileSync } from "fs";
 import { join } from "path";
 import { aktiviereAngenommene, fuehreErinnerungslauf, schliesseRueckmeldungen } from "@/lib/ueberleitung";
 import { raeumeAuf } from "@/lib/aufraeumen";
+import { setzeInfomailVersandFort } from "@/lib/infomail-io";
 import { protokolliere } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { STUNDE_MS } from "@/lib/constants";
@@ -103,6 +107,15 @@ async function laufeEinmal(): Promise<void> {
   } catch (fehler) {
     console.error("[WORKER] Aufräumlauf fehlgeschlagen:", fehler);
     fehlgeschlagen.push("Aufräumlauf");
+  }
+  // Zuletzt: Bei vielen Empfängern dauert der gedrosselte Versand Minuten.
+  try {
+    const gesendet = await setzeInfomailVersandFort();
+    if (gesendet > 0) console.log(`[WORKER] Liegengebliebene Infomails verschickt: ${gesendet}`);
+    gelungen += 1;
+  } catch (fehler) {
+    console.error("[WORKER] Infomail-Versand fehlgeschlagen:", fehler);
+    fehlgeschlagen.push("Infomail-Versand");
   }
 
   // Nur im Fehlerfall ins Audit — ein Eintrag je Lauf wäre bei stündlichem Takt

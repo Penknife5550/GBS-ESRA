@@ -21,6 +21,7 @@ import {
   geaenderteFeldnamen,
   scrubbeAntworten,
   scrubbeZeugnisSnapshot,
+  textMuster,
 } from "../src/lib/anonymisierung";
 
 let geprueft = 0;
@@ -342,8 +343,37 @@ console.log("\n10. Storno-Grund der Zeugnisse (Freitext der Schulleitung) wird a
   );
 }
 
+console.log("\n11. Infomails: Klarname im selbst geschriebenen Text");
+{
+  const ersetzt = (person: { vorname: string; nachname: string; email: string }, text: string) => {
+    const muster = textMuster(person);
+    return muster ? text.replace(new RegExp(muster, "gi"), ANONYM_PLATZHALTER) : text;
+  };
+  const anna = { vorname: "Anna", nachname: "Li", email: "anna.li@example.org" };
+  pruefe(
+    "Name (auch „Li, Anna“, groß geschrieben, über den Zeilenumbruch) und Adresse werden ersetzt",
+    ersetzt(anna, "Danke, Anna Li! ANNA\nLI, Li, Anna, anna.li@example.org.") ===
+      `Danke, ${ANONYM_PLATZHALTER}! ${ANONYM_PLATZHALTER}, ${ANONYM_PLATZHALTER}, ${ANONYM_PLATZHALTER}.`,
+    ersetzt(anna, "Danke, Anna Li! ANNA\nLI, Li, Anna, anna.li@example.org."),
+  );
+  pruefe("Namensvettern bleiben stehen", ersetzt(anna, "Anna Lindner und Hanna Li") === "Anna Lindner und Hanna Li");
+  pruefe(
+    "Sonderzeichen im Namen sind keine Suchbefehle",
+    ersetzt({ vorname: "A.", nachname: "B(x", email: "a+b@example.org" }, "A. B(x, AxB, aab@example.org") ===
+      `${ANONYM_PLATZHALTER}, AxB, aab@example.org`,
+  );
+  pruefe("ohne Namen und Adresse gibt es kein Muster", textMuster({ vorname: "", nachname: "", email: "" }) === null);
+  pruefe(
+    "Gruppen, eigener Infomail-Text und Antwortadresse gehen mit",
+    /tx\.gruppenMitglied\.deleteMany\(\{ where: \{ personId \} \}\)/.test(io) &&
+      /where: \{ personId, text: \{ not: null \} \}, data: \{ text: ANONYM_PLATZHALTER \}/.test(io) &&
+      /tx\.infomail\.updateMany\(\{ where: \{ antwortAn:/.test(io) &&
+      "infomailAbbestelltAm" in anonymePersonFelder("x", new Date()),
+  );
+}
+
 // Soll-Anzahl: fängt lautlos entfallene Prüfungen ab. Beim Ergänzen anheben.
-const ERWARTET = 47;
+const ERWARTET = 52;
 const gelaufen = geprueft + 1;
 pruefe(`alle ${ERWARTET} Prüfungen sind gelaufen`, gelaufen === ERWARTET, gelaufen);
 

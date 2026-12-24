@@ -181,6 +181,9 @@ export default async function StundenplanSeite({
         dozenten={dozenten}
         anwesenheit={anwesenheit}
         darfHonorar={hatRecht(benutzer, RECHT.HONORAR_ABRECHNEN)}
+        mailHref={
+          teilnehmer.length > 0 && hatRecht(benutzer, RECHT.MAIL_VERTEILER_SENDEN) ? `/verwaltung/emails/neu?an=semester:${semester.id}` : null
+        }
       >
         {abende.length > 0 && (
           <section aria-labelledby="quote-titel" className="mt-8">
